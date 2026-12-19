@@ -124,6 +124,7 @@ structure RunResult (k : Public) (s t : CPU) : Prop where
   other : ∀ a, ¬ (countRegion k).Contains a → ¬ (destination k).Contains a → t.mem.read8 a = s.mem.read8 a
   core : CoreFrame s t
   permissions : t.mem.perm = s.mem.perm
+  readable : ∀ v n, s.mem.canRead v n = true → t.mem.canRead v n = true
   pc : t.pc = k.resume
   live : t.status = .Running
 
@@ -166,7 +167,7 @@ theorem run (loaded : Loaded os l s) :
     refine ⟨t, ?_, ?_⟩
     · simpa [trace, k, headersTrace, checksTrace, if_pos badUsed, if_pos bad, a, base, resume] using combined
     · refine ⟨?_, fun _ => ⟨rfl,af.2.1⟩, ?_, framea.trans (returnFrame _ _ _),
-        congrArg Memory.perm af.2.1, rfl, alive⟩
+        congrArg Memory.perm af.2.1, (by change ∀ v n, _ → a.mem.canRead v n = true; rw [af.2.1]; exact fun _ _ h => h), rfl, alive⟩
       · intro room
         exact ((Nat.not_le_of_lt badUsed) room.1).elim
       · intro addr _ _
@@ -183,7 +184,7 @@ theorem run (loaded : Loaded os l s) :
       · simpa [trace, k, headersTrace, checksTrace, if_neg badUsed, if_pos badCount,
           if_neg b₁, withinTrace, a, base, resume] using combined
       · refine ⟨?_, fun _ => ⟨rfl,af.2.1⟩, ?_, framea.trans (returnFrame _ _ _),
-          congrArg Memory.perm af.2.1, rfl, alive⟩
+          congrArg Memory.perm af.2.1, (by change ∀ v n, _ → a.mem.canRead v n = true; rw [af.2.1]; exact fun _ _ h => h), rfl, alive⟩
         · intro room
           exact ((Nat.not_le_of_lt badCount) room.2).elim
         · intro addr _ _
@@ -279,7 +280,7 @@ theorem run (loaded : Loaded os l s) :
           have bad := offset_unique stateValid (show 8+k.used+ix < 8+capacity by omega)
             (show i < 8+capacity by omega) eq
           omega
-        refine ⟨?_, fun h => (h room).elim, ?_, df.trans (returnFrame _ _ _), dp, rfl, copied.live⟩
+        refine ⟨?_, fun h => (h room).elim, ?_, df.trans (returnFrame _ _ _), dp, ?_, rfl, copied.live⟩
         · intro _
           refine ⟨rfl, ?_, ?_⟩
           · change (c.mem.write64 (reg c 0) (reg c 6)).read64 k.state = _
@@ -307,5 +308,11 @@ theorem run (loaded : Loaded os l s) :
             change k.state.toNat + 8 ≤ 2^64
             change k.state.toNat + (8 + capacity) ≤ 2^64 at stateValid
             omega
+        · intro v w hv
+          change (c.mem.write64 (reg c 0) (reg c 6)).canRead v w = true
+          unfold Memory.write64
+          repeat' apply readPermPreserved
+          apply copied.readable
+          rw [bMem];exact hv
 
 end Quic.TlsAppend.ARM64

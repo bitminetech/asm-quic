@@ -157,12 +157,15 @@ def prefixTrace (base : Val) (s : Cpu) (w : Nat) : List Observation :=
       [3,8,12,14,19,25,27,32,38,40,45,55,58]
   [.fetch base, .read s.regs.rdi 8] ++ offsets.map (fun off => .fetch (addr base off))
 
+def retained (s : Cpu) := (s.flags.df, s.fsBase, s.gsBase, s.xmm, s.mxcsr, s.mmx)
+
 structure Selected (base : Val) (s t : Cpu) (w : Nat) : Prop where
   pc : t.rip = base + 72
   live : t.ms = none
   memory : t.mem = s.mem
   data : t.regs.rax = tagged (value s)
   width : t.regs.rcx = BitVec.ofNat 64 w
+  ambient : retained t = retained s
   frame : t.regs = {s.regs with rax := t.regs.rax, rcx := t.regs.rcx, r8 := t.regs.r8}
 
 private theorem canonicalSite (base : Val) (s : Cpu) (entry : Entry base s)
@@ -180,7 +183,7 @@ private theorem width1 (base : Val) (s : Cpu) (entry : Entry base s)
   let q3 := redirect ({q2 with flags := Flags.sub .q (value s) 64 q2.flags}) base 12
   let q4 := redirect q3 base 72
   refine ⟨q4, ?_, ?_⟩
-  · constructor <;>
+  · constructor <;> first | rfl |
       simp [q4, q3, q2, q1, redirect, addr, orState, Cpu.undefBit, tagged, widthClass,
         h1,  Size.mask, low64, BitVec.and_or_distrib_right, entry.running]
   · intro n
@@ -251,7 +254,7 @@ private theorem width2 (base : Val) (s : Cpu) (entry : Entry base s)
   let q7 := redirect q6 base 67
   let q8 := redirect (orState q7 .d 0x4000 5) base 72
   refine ⟨q8, ?_, ?_⟩
-  · constructor <;>
+  · constructor <;> first | rfl |
       simp [q8, q7, q6, q5, q4, q3, q2, q1, redirect, addr, orState, Cpu.undefBit, tagged, widthClass,
         h1, h2, vm, Size.mask, low64, BitVec.and_or_distrib_right, entry.running]
   · intro n
@@ -372,7 +375,7 @@ private theorem width4 (base : Val) (s : Cpu) (entry : Entry base s)
   let q11 := redirect (orState q10 .d 0x80000000 5) base 65
   let q12 := redirect q11 base 72
   refine ⟨q12, ?_, ?_⟩
-  · constructor <;>
+  · constructor <;> first | rfl |
       simp [q12, q11, q10, q9, q8, q7, q6, q5, q4, q3, q2, q1, redirect, addr, orState, Cpu.undefBit, tagged, widthClass,
         h1, h2, h4, vm, Size.mask, low64, BitVec.and_or_distrib_right, entry.running]
   · intro n
@@ -540,7 +543,7 @@ private theorem width8 (base : Val) (s : Cpu) (entry : Entry base s)
   let q13 := redirect (orState q12 .q 0xc000000000000000 3) base 58
   let q14 := redirect q13 base 72
   refine ⟨q14, ?_, ?_⟩
-  · constructor <;>
+  · constructor <;> first | rfl |
       simp [q14, q13, q12, q11, q10, q9, q8, q7, q6, q5, q4, q3, q2, q1, redirect, addr, orState, Cpu.undefBit, tagged, widthClass,
         h1, h2, h4,  Size.mask, low64, BitVec.and_or_distrib_right, entry.running]
   · intro n
@@ -821,7 +824,8 @@ theorem short (base : Val) (s : Cpu) (e : Entry base s)
        .returnTo (s.mem.readSize .q s.regs.rsp)]) ∧
       t.regs.rax = 1 ∧ t.mem = s.mem ∧ t.rip = s.mem.readSize .q s.regs.rsp ∧
       t.ms = none ∧ t.regs = {s.regs with
-        rax := t.regs.rax, rcx := t.regs.rcx, r8 := t.regs.r8, rsp := s.regs.rsp + 8} := by
+        rax := t.regs.rax, rcx := t.regs.rcx, r8 := t.regs.r8, rsp := s.regs.rsp + 8} ∧
+      retained t = retained s := by
   obtain ⟨q, picked, classify⟩ := selected base s e
   have sp : q.regs.rsp = s.regs.rsp := by
     simpa only using congrArg (fun regs : Regs => regs.rsp) picked.frame
@@ -830,7 +834,7 @@ theorem short (base : Val) (s : Cpu) (e : Entry base s)
   let t := {b with
     regs := {b.regs with rsp := s.regs.rsp + 8}
     rip := s.mem.readSize .q s.regs.rsp}
-  refine ⟨t, ?_, rfl, picked.memory, rfl, picked.live, ?_⟩
+  refine ⟨t, ?_, rfl, picked.memory, rfl, picked.live, ?_, picked.ambient⟩
   · have branch := capacity base s q e picked 2
     simp only [small, Bool.false_eq_true, if_false] at branch
     change run base 4 q = (run base 2 a).map _ at branch
@@ -1032,6 +1036,7 @@ private structure Success (s t : Cpu) (n : Nat) : Prop where
   status : t.regs.rax = 0
   memory : t.mem = loopMemory s.regs.rdx n s.regs.rax s.mem
   pc : t.rip = s.mem.readSize .q s.regs.rsp
+  ambient : retained t = retained s
   frame : t.regs = {s.regs with rax := t.regs.rax, rcx := t.regs.rcx, rsp := s.regs.rsp + 8}
 
 private theorem retValue (m : Mem) (out sp : Val) (i : Nat) (v : BitVec 8)
@@ -1063,7 +1068,7 @@ private theorem runSuccess (base : Val) (s : Cpu) (n : Nat)
       (show a.rip = addr base 99 by simp [a, clearState, Cpu.undefBit, pc, addr, BitVec.add_assoc])
     simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ] at at0 at1
     have last : step ⟨.ret, 1⟩ a = t := returnStep a live retCanonical
-    refine ⟨t, ?_, ⟨live, rfl, rfl, rfl, rfl⟩⟩
+    refine ⟨t, ?_, ⟨live, rfl, rfl, rfl, rfl, rfl⟩⟩
     simp only [Nat.mul_zero, Nat.add_zero]
     rw [at0, clearStatus s live, at1, last]
     simp [run, successTrace, observe, a, clearState, Cpu.undefBit, pc, addr, BitVec.add_assoc]
@@ -1079,7 +1084,7 @@ private theorem runSuccess (base : Val) (s : Cpu) (n : Nat)
       (patchImage base s.mem a.mem image fun i hi => Mem.read_write_ne _ _ _ _ (apartCode n (by omega) i hi))
       rfl rfl (fun i hi => apartCode i (by omega)) (fun i hi => apartStack i (by omega))
       (by rwa [ret])
-    refine ⟨t, ?_, ⟨done.live, done.status, ?_, done.pc.trans ret, ?_⟩⟩
+    refine ⟨t, ?_, ⟨done.live, done.status, ?_, done.pc.trans ret, done.ambient, ?_⟩⟩
     · rw [show 2 + 5 * (n + 1) = 2 + 5 * n + 5 by omega,
         runByte base s n (2 + 5 * n) hs live image (by simpa using pc) count
           (apartCode n (by omega)) againCanonical]
@@ -1149,7 +1154,8 @@ private theorem long (base : Val) (s : Cpu) (e : Entry base s)
         (s.mem.writeSize .q s.regs.rdx (BitVec.ofNat 64 w)) ∧
       t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
       t.regs = {s.regs with
-        rax := t.regs.rax, rcx := t.regs.rcx, r8 := t.regs.r8, rsp := s.regs.rsp + 8} := by
+        rax := t.regs.rax, rcx := t.regs.rcx, r8 := t.regs.r8, rsp := s.regs.rsp + 8} ∧
+      retained t = retained s := by
   intro w
   obtain ⟨q, picked, classify⟩ := selected base s e
   have sp : q.regs.rsp = s.regs.rsp := by
@@ -1182,7 +1188,7 @@ private theorem long (base : Val) (s : Cpu) (e : Entry base s)
     (fun i hi j hj => by change addr base j ≠ wireAddress q.regs.rdx i; rw [out]; exact csep hj (by omega))
     (fun i hi j hj => by change addr q.regs.rsp j ≠ wireAddress q.regs.rdx i; rw [sp, out]; exact ssep hj (by omega))
     (canonicalSite base s e 80 (by decide)) (by rw [ret]; exact e.canonicalReturn)
-  refine ⟨t, ?_, finish.status, ?_, finish.pc.trans ret, finish.live, ?_⟩
+  refine ⟨t, ?_, finish.status, ?_, finish.pc.trans ret, finish.live, ?_, finish.ambient.trans picked.ambient⟩
   · have cap := capacity base s q e picked (3 + 5 * w)
     simp only [enough, if_true] at cap
     change run base (3 + 5 * w + 2) q = (run base (3 + 5 * w) a).map _ at cap
@@ -1275,7 +1281,8 @@ theorem expectedRun (base : Val) (s : Cpu) (e : Entry base s) :
       t.regs.rax = (if enough then 0 else 1) ∧ t.mem = (if enough then outputMem s else s.mem) ∧
       t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
       t.regs = {s.regs with
-        rax := t.regs.rax, rcx := t.regs.rcx, r8 := t.regs.r8, rsp := s.regs.rsp + 8} := by
+        rax := t.regs.rax, rcx := t.regs.rcx, r8 := t.regs.r8, rsp := s.regs.rsp + 8} ∧
+      retained t = retained s := by
   dsimp only
   cases h : fits (value s) (available s)
   · simpa [tailTrace, List.append_assoc] using short base s e h
@@ -1322,7 +1329,7 @@ private theorem preservesOutside : FrameGuarantee := by
 
 private theorem call : CallGuarantee := by
   intro base s entry t trace exec
-  obtain ⟨u, run, _, _, pc, live, frame⟩ := expectedRun base s entry
+  obtain ⟨u, run, _, _, pc, live, frame, _⟩ := expectedRun base s entry
   rw [exec] at run
   have same : t = u := congrArg Prod.fst (Option.some.inj run)
   subst u

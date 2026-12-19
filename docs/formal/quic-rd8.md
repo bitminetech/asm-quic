@@ -1,5 +1,7 @@
 # `quic_rd8` development verification
 
+**Current caller coverage.** Seven calls remain in ServerHello (2), Certificate (1) and ClientHello (4). The CertificateRequest parser reads its own bounded fields and distinguishes malformed signature lists from valid lists with no match. The development records below describe the earlier linked builds.
+
 The leaf reads one byte when its accessible extent is nonzero. The reference applies ETHLIB `ByteOrder.ofBE` at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` to the single byte. With zero extent, the reader returns status 2 and reads only the extent word and, on x86-64, the return address. Its memory is unchanged.
 
 | ISA | Theorem | Expected statement | Maximum instructions |

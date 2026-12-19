@@ -5,7 +5,7 @@ namespace Quic.SigalgsOk
 open EthLib.Networking.Quic.Tls Wire
 open EthLib.Networking.Encoding
 
-private theorem uint16_bound (hi lo : UInt8) : uint16 hi lo < 2 ^ 16 := by
+theorem uint16_bound (hi lo : UInt8) : uint16 hi lo < 2 ^ 16 := by
   have hh := hi.toBitVec.isLt
   have hl := lo.toBitVec.isLt
   change hi.toNat < 256 at hh
@@ -13,13 +13,13 @@ private theorem uint16_bound (hi lo : UInt8) : uint16 hi lo < 2 ^ 16 := by
   unfold uint16
   omega
 
-private theorem readUint16 (hi lo : UInt8) (rest : List UInt8) :
+theorem readUint16 (hi lo : UInt8) (rest : List UInt8) :
     Wire.uint 2 (hi :: lo :: rest) = .ok (uint16 hi lo, rest) := by
   change Except.ok (EthLib.Base.ByteOrder.ofBE [hi, lo], rest) = _
   simp [EthLib.Base.ByteOrder.ofBE_eq_foldl,
     uint16, Nat.mul_comm]
 
-private theorem readPoint (hi lo : UInt8) (rest : List UInt8) :
+theorem readPoint (hi lo : UInt8) (rest : List UInt8) :
     codePoint (hi :: lo :: rest) = .ok (⟨uint16 hi lo, uint16_bound hi lo⟩, rest) := by
   have h : uint16 hi lo < 65536 := uint16_bound hi lo
   simp [codePoint, StateT.bind, bind, pure, Except.bind, readUint16, h, StateT.pure,
@@ -41,7 +41,7 @@ private theorem pointMatch (hi lo : UInt8) :
   unfold uint16
   omega
 
-private theorem decodeMany (bytes : List UInt8) (fuel : Nat) (hf : bytes.length ≤ fuel) :
+theorem decodeMany (bytes : List UInt8) (fuel : Nat) (hf : bytes.length ≤ fuel) :
     (Wire.many codePoint fuel bytes).toOption.map (fun codes => codes.contains 0x0403) =
       if bytes.length % 2 = 0 then some (containsP256 bytes) else none := by
   match bytes with

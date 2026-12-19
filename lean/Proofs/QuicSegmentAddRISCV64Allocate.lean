@@ -47,7 +47,7 @@ theorem allocate (e : Loaded load a) (k : AllocReady a s) (staged : Staged .linu
   have eq : Quic.HeapAlloc.RISCV64.buffers a.b.alloc d = a.b.allocBuffers .linuxRV := by
     rw [e.located.alloc]; exact args
   obtain ⟨heap⟩ := entry.heap
-  obtain ⟨t,run,ret,_,frame,mem⟩ :=
+  obtain ⟨t,run,ret,_,frame,_,mem⟩ :=
     (Quic.HeapAlloc.RISCV64.simulation entry).exec (route_valid heap).1 (s := s) ⟨rfl,rfl⟩
   change Quic.HeapAlloc.RISCV64.Steps l.actualEntry (record true b (route m b)) s t at run
   have v : (Region.mk l.actualEntry Quic.HeapAlloc.RISCV64.imageBytes.length).Valid :=

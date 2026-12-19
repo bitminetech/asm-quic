@@ -661,11 +661,20 @@ LOCAL_FUNCTION quic_frames_out
     call    quic_app_pending
     ld      a0, (FL + 16)(sp)
     beqz    a0, 2f
-1:  mv      a0, s3
-    mv      a1, s4
+1:  addi    a2, s4, (TAG_LEN - MAX_DATAGRAM)
+    sub     t0, s3, a2
+    ld      t1, ST_NOW(s9)
+    sd      t0, FL(sp)
+    sd      t1, (FL + 8)(sp)
+    sd      s2, (FL + 16)(sp)
+    mv      a0, s8
+    addi    a1, sp, FL
+    addi    a3, sp, (FL + 24)
     call    quic_ack_frame
-    beqz    a0, 2f
-    mv      s3, a0
+    ld      t0, (FL + 24)(sp)
+    beqz    t0, 2f
+    addi    s3, s4, (TAG_LEN - MAX_DATAGRAM)
+    add     s3, s3, t0
     sd      zero, SP_ACK_COUNT(s8)
     li      t0, NONE
     sd      t0, SP_ACK_AT(s8)
@@ -824,37 +833,40 @@ LOCAL_FUNCTION quic_frames_out
 END_FUNCTION quic_frames_out
 
 /*
- * quic_ack_frame(p, end) -> the position after an ACK frame of the received
- * ranges of the space, as many as fit, or 0 when none fits. The delay is
- * in units of 8 microseconds (ack_delay_exponent 3) in the Application space.
- * s2 space, s3 p, s4 end, s5 the ranges, s6 index, s7 count kept, s8 the space record.
+ * quic_ack_frame(space, request, packet, next) -> status.
+ * The aligned packet prefix ends at the datagram limit minus TAG_LEN.
+ * Request words are the packet offset, current time and packet space ID.
+ * The offset after an emitted ACK is positive. Zero means deferral.
  */
 LOCAL_FUNCTION quic_ack_frame
-    ENTER   0, 48
-    mv      s3, a0
-    mv      s4, a1
-    sub     t0, s4, s3
-    li      t1, 40
-    bltu    t0, t1, 8f
-    addi    s5, s8, SP_RANGES
-    ld      s7, SP_NRANGES(s8)
-    sub     t0, s4, s3                      # ranges that fit: 16 bytes each at most
-    addi    t0, t0, -32
-    srli    t0, t0, 4
-    addi    t0, t0, 1
-    bgeu    t0, s7, 11f
-    mv      s7, t0
-11: li      t0, 0x02
-    sb      t0, 0(s3)
-    addi    s3, s3, 1
-    mv      a0, s3
-    ld      a1, 8(s5)                       # the largest
+    ENTER   0, 48, 1
+    mv      s1, a2
+    mv      s2, a1
+    addi    s3, a0, SP_RANGES
+    mv      s4, a3
+    ld      t0, 0(a1)
+    li      t1, (MAX_DATAGRAM - TAG_LEN)
+    sub     t1, t1, t0
+    li      t2, 40
+    bltu    t1, t2, 8f
+    ld      s5, SP_NRANGES(a0)
+    addi    s5, s5, -1
+    addi    t1, t1, -32
+    srli    t1, t1, 4
+    bgeu    t1, s5, 11f
+    mv      s5, t1
+11: add     a0, s1, t0
+    li      t1, 2
+    sb      t1, 0(a0)
+    addi    a0, a0, 1
+    ld      a1, 8(s3)
     QUIC_VPUT_WIRE (FL + 0)
     li      a1, 0
-    li      t0, SPACE_APP
-    bne     s2, t0, 1f
-    ld      t0, ST_NOW(s9)
-    ld      t1, SP_RECV_TIME(s8)
+    ld      t0, 16(s2)
+    li      t1, SPACE_APP
+    bne     t0, t1, 1f
+    ld      t0, 8(s2)
+    ld      t1, (SP_RECV_TIME - SP_RANGES)(s3)
     sub     a1, t0, t1
     bgeu    t0, t1, 12f
     li      a1, 0
@@ -863,33 +875,31 @@ LOCAL_FUNCTION quic_ack_frame
     bgeu    t0, a1, 1f
     mv      a1, t0
 1:  QUIC_VPUT_WIRE (FL + 0)
-    addi    a1, s7, -1
+    mv      a1, s5
     QUIC_VPUT_WIRE (FL + 0)
-    ld      t0, 0(s5)
-    ld      t1, 8(s5)
-    sub     a1, t1, t0                      # the first range
+    ld      t0, 0(s3)
+    ld      t1, 8(s3)
+    sub     a1, t1, t0
     QUIC_VPUT_WIRE (FL + 0)
-    li      s6, 1
-2:  bgeu    s6, s7, 3f
-    slli    t0, s6, 4
-    add     t0, s5, t0
-    ld      t1, 0(t0)                       # this range
-    ld      t2, 8(t0)
-    ld      t3, -16(t0)                     # the smallest of the one before
-    sub     a1, t3, t2
-    addi    a1, a1, -2                      # gap
-    sd      t1, SC_FRAME(s10)
-    sd      t2, (SC_FRAME + 8)(s10)
+2:  beqz    s5, 3f
+    ld      t0, 0(s3)
+    addi    s3, s3, 16
+    ld      t1, 0(s3)
+    ld      t2, 8(s3)
+    sub     a1, t0, t2
+    addi    a1, a1, -2
+    sub     s6, t2, t1
     QUIC_VPUT_WIRE (FL + 0)
-    ld      t1, SC_FRAME(s10)
-    ld      t2, (SC_FRAME + 8)(s10)
-    sub     a1, t2, t1
+    mv      a1, s6
     QUIC_VPUT_WIRE (FL + 0)
-    addi    s6, s6, 1
+    addi    s5, s5, -1
     j       2b
-3:  j       9f
+3:  sub     a0, a0, s1
+    j       9f
 8:  li      a0, 0
-9:  LEAVE   0, 48
+9:  sd      a0, 0(s4)
+    li      a0, 0
+    LEAVE   0, 48, 1
 END_FUNCTION quic_ack_frame
 
 /*

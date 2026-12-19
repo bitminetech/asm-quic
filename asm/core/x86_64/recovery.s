@@ -1201,7 +1201,8 @@ LOCAL_FUNCTION quic_set_loss_timer
 END_FUNCTION quic_set_loss_timer
 
 /*
- * quic_on_loss_timer(): the loss detection timer fired: loss detection in the
+ * quic_on_loss_timer(state, connection) -> status. The connection word is
+ * the state-relative offset of the live connection. Detect loss in the
  * space of the earliest loss time, or a probe timeout: the space of the
  * earliest probe sends an ack-eliciting probe, with its unacknowledged CRYPTO
  * data again, and the backoff doubles (RFC 9002 section 6.2.4).
@@ -1209,11 +1210,12 @@ END_FUNCTION quic_set_loss_timer
  */
 LOCAL_FUNCTION quic_on_loss_timer
     ENTER   16 + SPACE_PTR_LOCALS
-    mov     $NONE, %r12
-    xor     %r13d, %r13d
+    mov     %rdi, %r15
+    mov     (%rsi), %rbx
+    add     %r15, %rbx
+    or      $-1, %r12
     xor     %ebp, %ebp
-1:  mov     %rbp, %rsi
-    SPACE_PTR 16
+1:  SPACE_PTR 16, 0, %rbp
     mov     SP_LOSS_TIME(%rax), %rcx
     cmp     %r12, %rcx
     jae     2f
@@ -1270,8 +1272,7 @@ LOCAL_FUNCTION quic_on_loss_timer
     test    $SPF_DISCARDED, %cl
     jnz     6f
     mov     $SPACE_HANDSHAKE, %r13d
-6:  mov     %r13, %rsi
-    SPACE_PTR 16
+6:  SPACE_PTR 16, 0, %r13
     mov     %rax, X23(%rsp)
     orq     $SPF_PROBE, SP_FLAGS(%rax)
     cmp     $SPACE_APP, %r13
@@ -1287,8 +1288,10 @@ LOCAL_FUNCTION quic_on_loss_timer
     mov     48(%rsp), %rax
     mov     X23(%rsp), %rcx
     mov     %rax, SP_CTX_SENT(%rcx)
-7:  incq    C_PTO_COUNT(%rbx)
-    mov     %rbx, %rdi
+7:  cmpq    $-1, C_PTO_COUNT(%rbx)
+    je      8f
+    incq    C_PTO_COUNT(%rbx)
+8:  mov     %rbx, %rdi
     lea     ST_NOW(%r15), %rsi
     call    quic_set_loss_timer
 9:  LEAVE   16 + SPACE_PTR_LOCALS

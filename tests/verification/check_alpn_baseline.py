@@ -23,12 +23,12 @@ IMAGES = {
 # Each digest covers the 32 preceding instructions, call and first continuation.
 CALLERS = ("quic_on_ee", "quic_on_client_hello")
 ADAPTERS = {
-    "arm64": ("839a1861bdf5b20a6660bdfb1a24ccf051820866cc86aeef0475959758fdfcc0",
-              "52211747c5d5899f38227125552ac81380dd9af8c86a16abbb95664cf6dd9338"),
-    "x86_64": ("af44c20a53e3abccd1b4449be05498b0b394aeed27ea19d7aa8056b1e746855e",
-               "bdd7d262e302fb0b9b086c2e9cb4fed59c61a57c04a8757c7e9a63dbb330b666"),
-    "riscv64": ("26de9e113fe2f47cb7aed5cc0e40ca07948167af88beaca015410357bbc586ca",
-                "a8ace6cdb902485f3a1c96ed33ba9b5e13a034dc8887afbc0c2d673a52700a75"),
+    "arm64": ("d8ab018845312b4cbf2d87caac05b60229cd347ad6f4b3dfdbd494fafc9a5f87",
+              "364edef547eca8252a069bd882a1b621f97b3b637f8f94ad0ce176d340f18984"),
+    "x86_64": ("45c836d83affc5d32a82ebf13d06053c7dbe2880d01e59fd82841a5f213eb5e6",
+               "2ec42dd235fba6d5f0c5a2e81d52a4c9fae99969534229c33b1bc7acac36cdd0"),
+    "riscv64": ("1d94d25ac08f22a883c0fcee31a1b839e63da135a227e04349d2d92f40c77ec4",
+                "ef12e42e82029307adf2abcb27e281e4f0e5068ce473d8ae89adc39b1c3ead00"),
 }
 
 

@@ -36,7 +36,7 @@ private theorem decodePrefix (m : RAMMachine) (i : Nat) (hi : i ∈ [0,4])
        runDecodeReg, pauseEnabled, landing, ↓reduceIte]
      rfl)
 
-private theorem fetchPrefix (h : AlignedLoaded l s) (fr : ProtectedFrame s.footprint s.machine m)
+private theorem fetchPrefix (h : AlignedLoaded l s) (fr : ResidentFrame s.footprint s.machine m)
     (i : Nat) (hi : i ∈ [0,4]) (pc : m.regs.get? .PC = some (atOffset l.actualEntry i)) :
     fetchDecode.run m = .ok (some (if i = 0 then loadOffset else applyOffset)) m := by
   have even : i % 2 = 0 := by
@@ -48,21 +48,21 @@ private theorem fetchPrefix (h : AlignedLoaded l s) (fr : ProtectedFrame s.footp
     simp [atOffset, BitVec.toNat_add, BitVec.toNat_ofNat,
       Nat.mod_mod_of_dvd _ (show 2 ∣ 2^64 by decide), Nat.add_mod, baseEven, even]
   have fetched := fetch_from_mapping (atOffset l.actualEntry i) (prefixHalfword i) (prefixHalfword (i+2))
-    pc aligned (zca_of_frame fr h.misa)
+    pc aligned (zca_of_frame fr.protectedFrame h.misa)
     (initialFetchGranules_to_fetchGranules (h.fetchGrant m fr i hi))
   have notCompressed : ¬ isRVC (prefixHalfword i) = true := by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
     rcases hi with rfl | rfl <;> decide
-  have landing := landing_disabled_of_frame fr h.misa h.senvcfg h.menvcfg h.user
+  have landing := landing_disabled_of_frame fr.protectedFrame h.misa h.senvcfg h.menvcfg h.user
   simp only [fetchDecode, run_bind, fetched, notCompressed, Bool.false_eq_true, if_false,
     decodePrefix m i hi landing, run_pure]
 
 private theorem advanceFrame (fp : Nat → Prop) (m : RAMMachine) (d : Register) (dst : RegisterType d)
     (pc : Word) (scratch : ScratchRegister d) :
-    ProtectedFrame fp m (advance m d dst pc) := by
+    ResidentFrame fp m (advance m d dst pc) := by
   unfold advance
-  exact frame_trans (frame_put _ _ _ _ (by simp [ScratchRegister]))
-    (frame_trans (frame_put _ _ _ _ scratch) (frame_put _ _ _ _ (by simp [ScratchRegister])))
+  exact resident_trans (resident_put _ _ _ _ (by simp [ScratchRegister]))
+    (resident_trans (resident_put _ _ _ _ scratch) (resident_put _ _ _ _ (by simp [ScratchRegister])))
 
 private theorem descriptorReg (l : Load .linuxRV) (s : Guest) :
     reg (afterPrefix l s).machine .x12 = reg s.machine .x12 := by
@@ -97,7 +97,7 @@ private theorem firstStep (h : AlignedLoaded l s) :
   let m := s.machine
   let stage := put m .nextPC (atOffset l.actualEntry 4)
   have atBase : m.regs.get? .PC = some (atOffset l.actualEntry 0) := by simpa [atOffset] using h.pc
-  have decoded := fetchPrefix h (frame_refl _ _) 0 (by simp) atBase
+  have decoded := fetchPrefix h (resident_refl _ _) 0 (by simp) atBase
   have base : m.regs.get? .x12 = some (reg m .x12) := by
     have hh : (m.regs.get? .x12).isSome := h.registers .x12 (by simp)
     unfold reg
@@ -110,15 +110,15 @@ private theorem firstStep (h : AlignedLoaded l s) :
     simp [loadOffset, observe, pc, regsRead, run_bind, Quic.RISCV64.LinuxRAM.run_map, run_pure,
       readAt, offsetAddress, atOffset]
     rfl
-  have fr : ProtectedFrame s.footprint m stage := frame_put _ _ _ _ (by simp [ScratchRegister])
+  have fr : ResidentFrame s.footprint m stage := resident_put _ _ _ _ (by simp [ScratchRegister])
   obtain ⟨status, statusReg, mp⟩ := h.mstatus
   have atStatus : stage.regs.get? .mstatus = some status := by
-    rw [← fr.1 .mstatus (by simp [ScratchRegister])]
+    rw [← fr.regs .mstatus (by simp [ScratchRegister])]
     exact statusReg
   have user : stage.regs.get? .cur_privilege = some .User := by
-    rw [← fr.1 .cur_privilege (by simp [ScratchRegister])]
+    rw [← fr.regs .cur_privilege (by simp [ScratchRegister])]
     exact h.user
-  obtain ⟨mode, translation⟩ := h.mode stage fr.1
+  obtain ⟨mode, translation⟩ := h.mode stage fr.regs
   obtain ⟨ram, unmasked⟩ := h.offsetRead stage fr
   have stageReg : stage.regs.get? .x12 = some (reg m .x12) :=
     (read_put_other _ _ _ _ (by decide)).trans base
@@ -154,7 +154,7 @@ private theorem secondStep (h : AlignedLoaded l s) :
   let m := midway l s
   let stage := put m .nextPC (atOffset l.actualEntry 8)
   have pc : m.regs.get? .PC = some (atOffset l.actualEntry 4) := read_put _ _ _
-  have fr : ProtectedFrame s.footprint s.machine m :=
+  have fr : ResidentFrame s.footprint s.machine m :=
     advanceFrame _ _ _ _ _ (by simp [ScratchRegister])
   have decoded := fetchPrefix h fr 4 (by simp) pc
   have pcRead : (get_arch_pc ()).run m = .ok (atOffset l.actualEntry 4) m := run_read _ _ _ pc
@@ -198,12 +198,12 @@ private theorem projected (l sub : Load .linuxRV) (s : Guest)
 
 private theorem frameTransfer (l : Load .linuxRV) (s t : Guest) (h : frame (afterPrefix l s) t) :
     frame s t := by
-  have first : ProtectedFrame s.footprint s.machine (midway l s) :=
+  have first : ResidentFrame s.footprint s.machine (midway l s) :=
     advanceFrame _ _ _ _ _ (by simp [ScratchRegister])
-  have second : ProtectedFrame s.footprint (midway l s) (afterPrefix l s).machine :=
+  have second : ResidentFrame s.footprint (midway l s) (afterPrefix l s).machine :=
     advanceFrame _ _ _ _ _ (by simp [ScratchRegister])
   obtain ⟨stable, shell, metadata⟩ := h
-  refine ⟨frame_trans (frame_trans first second) stable, ?_, ?_⟩
+  refine ⟨resident_trans (resident_trans first second) stable, ?_, ?_⟩
   · exact Shell.trans (show Shell s.machine (afterPrefix l s).machine from rfl) shell
   · cases s
     cases t

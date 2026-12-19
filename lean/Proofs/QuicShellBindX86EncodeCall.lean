@@ -65,7 +65,7 @@ theorem call_encode_linux {l : Load .linuxX86} (e : Loaded .bind .linux l p s) (
     exact .nil _
   have atChild : t3.rip+5+(-469) = ShellSockaddr.Registered.linkedEntry .linuxX86+p.slide := by
     rw [loc,e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x243990#64+l.slide)+256+5+(-469) = 0x2438c0#64+l.slide
+    change (0x243910#64+l.slide)+256+5+(-469) = 0x243840#64+l.slide
     bv_omega
   have cont : t3.rip+5 = plus p.entry 261 := by
     rw [loc];simp [plus,BitVec.add_assoc]

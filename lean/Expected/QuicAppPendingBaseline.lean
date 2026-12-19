@@ -20,9 +20,9 @@ def linkedCalls : Profile → List Address
   | .linuxArm => [0x257528, 0x257e20]
   | .macosArm => [0x100018448, 0x100018d40]
   | .windowsArm => [0x140021a28, 0x140022320]
-  | .linuxX86 => [0x249268, 0x249b0c]
-  | .macosX86 => [0x1000190e8, 0x10001998c]
-  | .windowsX86 => [0x140023938, 0x1400241dc]
+  | .linuxX86 => [0x249268, 0x249b10]
+  | .macosX86 => [0x1000190e8, 0x100019990]
+  | .windowsX86 => [0x140023938, 0x1400241e0]
   | .linuxRV => [0x58e3e, 0x59638]
 
 def imageExtent : Profile → Nat

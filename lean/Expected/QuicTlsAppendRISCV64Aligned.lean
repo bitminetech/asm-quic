@@ -45,9 +45,9 @@ structure AlignedLoaded (l : Load .linuxRV) (s : Guest) : Prop where
   code : ∀ i < prefixBytes.length,
     liveByte s s.machine (atOffset l.actualEntry i) = prefixBytes[i]! ∧
     s.footprint (s.physicalAt (atOffset l.actualEntry i)).toNat
-  fetchGrant : ∀ m, ProtectedFrame s.footprint s.machine m → ∀ i ∈ [0, 4],
+  fetchGrant : ∀ m, ResidentFrame s.footprint s.machine m → ∀ i ∈ [0, 4],
     InitialFetchGranules (view s m) m (atOffset l.actualEntry i) (prefixHalfword i) (prefixHalfword (i+2))
-  offsetRead : ∀ m, ProtectedFrame s.footprint s.machine m →
+  offsetRead : ∀ m, ResidentFrame s.footprint s.machine m →
     OrdinaryRead (view s m) m (offsetAddress s) 8 (.Load .Data) ∧
     (transform_effective_address (.Virtaddr (offsetAddress s)) (.Load .Data)).run m =
       .ok (.Virtaddr (offsetAddress s)) m

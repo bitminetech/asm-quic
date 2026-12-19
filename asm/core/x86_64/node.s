@@ -639,7 +639,7 @@ END_FUNCTION quic_connections
  * the previous receive keys. rbx the connection, rbp now.
  */
 LOCAL_FUNCTION quic_conn_timers
-    ENTER   0
+    ENTER   16, 0, 1
     mov     ST_NOW(%r15), %rbp
     mov     C_STATE(%rbx), %rax
     cmp     $CS_DONE, %rax
@@ -670,6 +670,11 @@ LOCAL_FUNCTION quic_conn_timers
     jmp     9f
 3:  cmp     C_LOSS_AT(%rbx), %rbp
     jb      4f
+    mov     %r15, %rdi
+    mov     %rbx, %rsi
+    sub     %r15, %rsi
+    mov     %rsi, 32(%rsp)
+    lea     32(%rsp), %rsi
     call    quic_on_loss_timer
 4:  cmp     C_PING_AT(%rbx), %rbp
     jb      6f
@@ -681,7 +686,7 @@ LOCAL_FUNCTION quic_conn_timers
     jb      7f
     movq    $NONE, C_PREV_UNTIL(%rbx)
 7:  call    quic_maybe_key_update
-9:  LEAVE   0
+9:  LEAVE   16, 0, 1
 END_FUNCTION quic_conn_timers
 
 /*

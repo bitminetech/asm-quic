@@ -97,6 +97,7 @@ structure CopyResult (base : Address) (n : Nat) (s t : CPU) : Prop where
   total : reg t 6 = reg s 6
   core : CoreFrame s t
   permissions : t.mem.perm = s.mem.perm
+  readable : ∀ v n, s.mem.canRead v n = true → t.mem.canRead v n = true
   copied : ∀ i < n, t.mem.read8 (atOffset (reg s 5) i) = s.mem.read8 (atOffset (reg s 1) i)
   unchanged : ∀ a, (∀ i < n, a ≠ atOffset (reg s 5) i) → t.mem.read8 a = s.mem.read8 a
 
@@ -120,7 +121,7 @@ theorem copyLoop (away : ∀ i < 20, site base i ≠ resume) {s : CPU} {n : Nat}
   induction n generalizing s with
   | zero =>
     refine ⟨s, .atEnd _, ?_⟩
-    exact ⟨by simpa using h.pc, h.image, h.live, rfl, rfl, .refl _, rfl,
+    exact ⟨by simpa using h.pc, h.image, h.live, rfl, rfl, .refl _, rfl, fun _ _ h => h,
       fun i hi => (Nat.not_lt_zero _ hi).elim, fun _ _ => rfl⟩
   | succ n ih =>
     let u := afterByte base s
@@ -181,7 +182,12 @@ theorem copyLoop (away : ∀ i < 20, site base i ≠ resume) {s : CPU} {n : Nat}
     have trace' := Segment.join step trace
     rw [source, dest] at trace'
     refine ⟨t, trace', facts.pc, facts.image, facts.live, facts.transcript.trans reg₀,
-      facts.total.trans reg₆, (byteFrame base s).trans facts.core, facts.permissions.trans permissions, ?_, ?_⟩
+      facts.total.trans reg₆, (byteFrame base s).trans facts.core, facts.permissions.trans permissions,
+      ?_, ?_, ?_⟩
+    · intro v w hv
+      apply facts.readable
+      rw [writeMem]
+      exact readPermPreserved _ _ _ _ _ hv
     · intro i hi
       cases i with
       | zero =>

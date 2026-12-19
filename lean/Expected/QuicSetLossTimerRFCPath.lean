@@ -35,7 +35,10 @@ theorem First.unique {S : Type} {advance : S → Option S} {stop : S → Prop} {
       cases Option.some.inj (step.symm.trans step')
       exact ih endA tail
 
+/-- The three linked timer bodies fit in 464 bytes. The first RV64 loss
+    continuation is at +472, inside the wider decoder dispatch interval.
+    The execution proofs bound every actual instruction before the return. -/
 def Outside (base space period ret : Word) : Prop :=
-  512 ≤ (ret - base).toNat ∧ 64 ≤ (ret - space).toNat ∧ 192 ≤ (ret - period).toNat
+  464 ≤ (ret - base).toNat ∧ 64 ≤ (ret - space).toNat ∧ 192 ≤ (ret - period).toNat
 
 end Quic.SetLossTimer.RFC9002

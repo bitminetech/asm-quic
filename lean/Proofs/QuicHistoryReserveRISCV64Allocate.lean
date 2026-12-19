@@ -64,7 +64,7 @@ theorem runAllocator (pc : s.regs.get? .PC = some c.g.d.b.allocator)
   let m := mappedBytesView c.g.physical s
   let b := buffers l.actualEntry a
   obtain ⟨he⟩ := e.heap
-  obtain ⟨t,run,pc',_,frame,mem⟩ :=
+  obtain ⟨t,run,pc',_,frame,_,mem⟩ :=
     (HeapAlloc.RISCV64.simulation e).exec (route_valid he).1 (s := s) ⟨rfl,rfl⟩
   change Steps l.actualEntry (record true b (route m b)) s t at run
   have v : (Region.mk l.actualEntry imageBytes.length).Valid :=

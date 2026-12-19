@@ -15,7 +15,7 @@ def entryCursor (entry : Loaded l s) : Cursor l s 0 :=
   ⟨s.machine, by simpa [atOffset] using entry.pc, by
     intro g
     apply entry.registers
-    cases g <;> decide +kernel, frame_refl _ _⟩
+    cases g <;> decide +kernel, resident_refl _ _⟩
 
 def headers (k : Public) : List Access :=
   [readAt k.entry 0 k.state 8, readAt k.entry 4 k.length 8, plain k.entry 8, plain k.entry 12]
@@ -125,7 +125,7 @@ structure RunResult (k : Public) (s : Guest) (t : RAMMachine) : Prop where
   reject : ¬ fits k.used k.count → reg t .x10 = 1 ∧ t.mem = s.machine.mem
   other : ∀ a, ¬ (countRegion k).Contains a → ¬ (destination k).Contains a →
     liveByte s t a = liveByte s s.machine a
-  frame : ProtectedFrame s.footprint s.machine t
+  frame : ResidentFrame s.footprint s.machine t
   shell : Shell s.machine t
   pc : t.regs.get? .PC = some k.resume
 

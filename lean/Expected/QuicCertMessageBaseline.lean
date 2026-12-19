@@ -20,13 +20,13 @@ def linkedEntry : Profile → Address
   | .windowsX86 => 0x1400195a0
 
 def linkedCalls : Profile → List Address
-  | .linuxArm => [0x24fda8, 0x250c64]
-  | .linuxRV => [0x52a66, 0x53538]
-  | .linuxX86 => [0x24172f, 0x24276b]
-  | .macosArm => [0x100010cc8, 0x100011b84]
-  | .macosX86 => [0x1000115af, 0x1000125eb]
-  | .windowsArm => [0x14001a2a8, 0x14001b164]
-  | .windowsX86 => [0x14001bdff, 0x14001ce3b]
+  | .linuxArm => [0x24fbf8, 0x250b8c]
+  | .linuxRV => [0x52916, 0x534a6]
+  | .linuxX86 => [0x24155f, 0x2426ad]
+  | .macosArm => [0x100010b18, 0x100011aac]
+  | .macosX86 => [0x1000113df, 0x10001252d]
+  | .windowsArm => [0x14001a0f8, 0x14001b08c]
+  | .windowsX86 => [0x14001bc2f, 0x14001cd7d]
 
 def atOffset (a : Address) (i : Nat) : Address := a + BitVec.ofNat 64 i
 

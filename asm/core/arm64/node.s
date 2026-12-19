@@ -662,7 +662,7 @@ END_FUNCTION quic_connections
  * the previous receive keys. x19 the connection.
  */
 LOCAL_FUNCTION quic_conn_timers
-    ENTER   0
+    ENTER   16, 0, 1
     ldr     x20, [x27, #ST_NOW]
     ldr     x9, [x19, #C_STATE]
     cmp     x9, #CS_DONE
@@ -703,6 +703,10 @@ LOCAL_FUNCTION quic_conn_timers
 3:  ldr     x10, [x19, #C_LOSS_AT]
     cmp     x20, x10
     b.lo    4f
+    sub     x9, x19, x27
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      quic_on_loss_timer
 4:  ldr     x10, [x19, #C_PING_AT]
     cmp     x20, x10
@@ -721,7 +725,7 @@ LOCAL_FUNCTION quic_conn_timers
     mov     x9, #NONE
     str     x9, [x19, #C_PREV_UNTIL]
 7:  bl      quic_maybe_key_update
-9:  LEAVE   0
+9:  LEAVE   16, 0, 1
 END_FUNCTION quic_conn_timers
 
 /*

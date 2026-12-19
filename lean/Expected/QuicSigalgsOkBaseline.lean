@@ -7,47 +7,34 @@ open Quic.Baseline
 open Quic.Put24.Contract (Profile Load LoadPreserved ExternalAction)
 
 inductive Caller where
-  | certificateRequest | clientHello
+  | clientHello
   deriving DecidableEq
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x240b80
-  | .windowsX86 => 0x14001b250
-  | .macosX86 => 0x100010a00
-  | .linuxArm => 0x24f2b0
-  | .windowsArm => 0x1400197b0
-  | .macosArm => 0x1000101d0
-  | .linuxRV => 0x52220
+  | .linuxX86 => 0x240bb0
+  | .windowsX86 => 0x14001b280
+  | .macosX86 => 0x100010a30
+  | .linuxArm => 0x24f2e0
+  | .windowsArm => 0x1400197e0
+  | .macosArm => 0x100010200
+  | .linuxRV => 0x52240
 
 def linkedCall : Profile → Caller → Address
-  | .linuxX86, .certificateRequest => 0x240df3
-  | .linuxX86, .clientHello => 0x24205e
-  | .windowsX86, .certificateRequest => 0x14001b4c3
-  | .windowsX86, .clientHello => 0x14001c72e
-  | .macosX86, .certificateRequest => 0x100010c73
-  | .macosX86, .clientHello => 0x100011ede
-  | .linuxArm, .certificateRequest => 0x24f510
-  | .linuxArm, .clientHello => 0x250520
-  | .windowsArm, .certificateRequest => 0x140019a10
-  | .windowsArm, .clientHello => 0x14001aa20
-  | .macosArm, .certificateRequest => 0x100010430
-  | .macosArm, .clientHello => 0x100011440
-  | .linuxRV, .certificateRequest => 0x523b4
-  | .linuxRV, .clientHello => 0x52fa6
+  | .linuxX86, .clientHello => 0x241f2e
+  | .windowsX86, .clientHello => 0x14001c5fe
+  | .macosX86, .clientHello => 0x100011dae
+  | .linuxArm, .clientHello => 0x2503e0
+  | .windowsArm, .clientHello => 0x14001a8e0
+  | .macosArm, .clientHello => 0x100011300
+  | .linuxRV, .clientHello => 0x52eb6
 
 def incoming : Profile → Caller → List UInt8 × List UInt8
-  | .linuxX86, .certificateRequest | .macosX86, .certificateRequest | .windowsX86, .certificateRequest =>
-    ([0xe8, 0x88, 0xfd, 0xff, 0xff], [0x48, 0x8b, 0x44, 0x24, 0x28])
   | .linuxX86, .clientHello | .macosX86, .clientHello | .windowsX86, .clientHello =>
-    ([0xe8, 0x1d, 0xeb, 0xff, 0xff], [0x48, 0x8b, 0x44, 0x24, 0x28])
-  | .linuxArm, .certificateRequest | .macosArm, .certificateRequest | .windowsArm, .certificateRequest =>
-    ([0x68, 0xff, 0xff, 0x97], [0xe0, 0x07, 0x40, 0xf9])
+    ([0xe8, 0x7d, 0xec, 0xff, 0xff], [0x48, 0x8b, 0x44, 0x24, 0x28])
   | .linuxArm, .clientHello | .macosArm, .clientHello | .windowsArm, .clientHello =>
-    ([0x64, 0xfb, 0xff, 0x97], [0xe0, 0x07, 0x40, 0xf9])
-  | .linuxRV, .certificateRequest =>
-    ([0xef, 0xf0, 0xdf, 0xe6], [0x66, 0x75])
+    ([0xc0, 0xfb, 0xff, 0x97], [0xe0, 0x07, 0x40, 0xf9])
   | .linuxRV, .clientHello =>
-    ([0xef, 0xf0, 0xaf, 0xa7], [0x66, 0x75])
+    ([0xef, 0xf0, 0xaf, 0xb8], [0x66, 0x75])
 
 def LoadedCaller {p : Profile} (l : Load p) (read : Address → BitVec 8) : Prop :=
   ∃ c, l.linkedCall = linkedCall p c ∧

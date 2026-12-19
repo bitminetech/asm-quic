@@ -49,7 +49,7 @@ theorem entry_loads {load : Load .linuxRV} {a : Invocation} (entry : LoadedEntry
   have stateWord : HasWord a.initial 10 p.state := entry.stateReg
   have reqWord : HasWord a.initial 11 p.requested := entry.requestReg
   have init : At (a := a) load a.initial 0 :=
-    ⟨by simpa [address] using entry.pc, resident_refl _ _⟩
+    ⟨by simpa [address] using entry.pc, resident_refl _ _, KeepsRegs.refl _⟩
   obtain ⟨first, at4⟩ := one_load8 entry (src := 10) (dst := 13) init
     (by decide) (by decide) (by decide) p.state stateWord 952 (p.state + 952) rfl rfl
     (state_read entry bound (by decide))

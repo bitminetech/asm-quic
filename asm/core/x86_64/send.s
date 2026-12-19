@@ -631,12 +631,21 @@ LOCAL_FUNCTION quic_frames_out
     call    quic_app_pending
     cmpq    $0, 48(%rsp)
     je      2f
-1:  mov     %r12, %rdi
-    mov     %r13, %rsi
+1:  lea     (TAG_LEN - MAX_DATAGRAM)(%r13), %rdx
+    mov     %r12, %rax
+    sub     %rdx, %rax
+    mov     %rax, 32(%rsp)
+    mov     ST_NOW(%r15), %rax
+    mov     %rax, 40(%rsp)
+    mov     %rbp, 48(%rsp)
+    mov     SC_SPREC(%r14), %rdi
+    lea     32(%rsp), %rsi
+    lea     56(%rsp), %rcx
     call    quic_ack_frame
+    mov     56(%rsp), %rax
     test    %rax, %rax
     jz      2f
-    mov     %rax, %r12
+    lea     (TAG_LEN - MAX_DATAGRAM)(%r13,%rax), %r12
     mov     SC_SPREC(%r14), %rax
     movq    $0, SP_ACK_COUNT(%rax)
     movq    $NONE, SP_ACK_AT(%rax)
@@ -787,40 +796,40 @@ LOCAL_FUNCTION quic_frames_out
 END_FUNCTION quic_frames_out
 
 /*
- * quic_ack_frame(p, end) -> the position after an ACK frame of the received
- * ranges of the space, as many as fit, or 0 when none fits. The delay is
- * in units of 8 microseconds (ack_delay_exponent 3) in the Application space.
- * rbp space, r12 p, r13 end, X23 the ranges, X24 index, X25 count kept, X26 the position.
+ * quic_ack_frame(space, request, packet, next) -> status.
+ * The aligned packet prefix ends at the datagram limit minus TAG_LEN.
+ * Request words are the packet offset, current time and packet space ID.
+ * The offset after an emitted ACK is positive. Zero means deferral.
  */
 LOCAL_FUNCTION quic_ack_frame
-    ENTER   0, 48
-    mov     %rdi, %r12
-    mov     %rsi, %r13
-    mov     %r13, %rax
-    sub     %r12, %rax
+    ENTER   0, 16, 2
+    mov     %rdx, %r12
+    mov     %rsi, %rbp
+    lea     SP_RANGES(%rdi), %rbx
+    mov     %rcx, %r13
+    mov     (%rsi), %rcx
+    mov     $(MAX_DATAGRAM - TAG_LEN), %eax
+    sub     %rcx, %rax
     cmp     $40, %rax
     jb      8f
-    mov     SC_SPREC(%r14), %rcx
-    lea     SP_RANGES(%rcx), %rdx
-    mov     %rdx, X23(%rsp)
-    mov     SP_NRANGES(%rcx), %r8
-    sub     $32, %rax                       /* ranges that fit: 16 bytes each at most */
+    mov     SP_NRANGES(%rdi), %r8
+    dec     %r8
+    sub     $32, %rax
     shr     $4, %rax
-    inc     %rax
     cmp     %r8, %rax
     jae     11f
     mov     %rax, %r8
-11: mov     %r8, X25(%rsp)
-    movb    $0x02, (%r12)
-    lea     1(%r12), %rdi
-    mov     8(%rdx), %rsi                   /* the largest */
-    QUIC_VPUT_WIRE 32
+11: mov     %r8, 8(%rsp)
+    lea     (%r12,%rcx), %rdi
+    movb    $2, (%rdi)
+    inc     %rdi
+    mov     8(%rbx), %rsi
+    QUIC_VPUT_WIRE 16
     xor     %esi, %esi
-    cmp     $SPACE_APP, %rbp
+    cmpq    $SPACE_APP, 16(%rbp)
     jne     1f
-    mov     SC_SPREC(%r14), %rcx
-    mov     ST_NOW(%r15), %rsi
-    sub     SP_RECV_TIME(%rcx), %rsi
+    mov     8(%rbp), %rsi
+    sub     (SP_RECV_TIME - SP_RANGES)(%rbx), %rsi
     jae     12f
     xor     %esi, %esi
 12: shr     $3, %rsi
@@ -828,39 +837,34 @@ LOCAL_FUNCTION quic_ack_frame
     jbe     1f
     mov     $0x3FFFFFFF, %esi
 1:  mov     %rax, %rdi
-    QUIC_VPUT_WIRE 32
+    QUIC_VPUT_WIRE 16
     mov     %rax, %rdi
-    mov     X25(%rsp), %rsi
-    dec     %rsi
-    QUIC_VPUT_WIRE 32
-    mov     X23(%rsp), %rcx
-    mov     8(%rcx), %rsi
-    sub     (%rcx), %rsi                    /* the first range */
+    mov     8(%rsp), %rsi
+    QUIC_VPUT_WIRE 16
+    mov     8(%rbx), %rsi
+    sub     (%rbx), %rsi
     mov     %rax, %rdi
-    QUIC_VPUT_WIRE 32
-    movq    $1, X24(%rsp)
-2:  mov     X24(%rsp), %rcx
-    cmp     X25(%rsp), %rcx
-    jae     9f
-    mov     %rax, X26(%rsp)
-    shl     $4, %rcx
-    add     X23(%rsp), %rcx
-    mov     -16(%rcx), %rsi                 /* the smallest of the one before */
-    sub     8(%rcx), %rsi
-    sub     $2, %rsi                        /* gap */
-    mov     X26(%rsp), %rdi
-    QUIC_VPUT_WIRE 32
-    mov     X24(%rsp), %rcx
-    shl     $4, %rcx
-    add     X23(%rsp), %rcx
-    mov     8(%rcx), %rsi
-    sub     (%rcx), %rsi
+    QUIC_VPUT_WIRE 16
+2:  cmpq    $0, 8(%rsp)
+    jz      3f
+    mov     (%rbx), %rsi
+    add     $16, %rbx
+    sub     8(%rbx), %rsi
+    sub     $2, %rsi
     mov     %rax, %rdi
-    QUIC_VPUT_WIRE 32
-    incq    X24(%rsp)
+    QUIC_VPUT_WIRE 16
+    mov     8(%rbx), %rsi
+    sub     (%rbx), %rsi
+    mov     %rax, %rdi
+    QUIC_VPUT_WIRE 16
+    decq    8(%rsp)
     jmp     2b
+3:  sub     %r12, %rax
+    jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0, 48
+9:  mov     %rax, (%r13)
+    xor     %eax, %eax
+    LEAVE   0, 16, 2
 END_FUNCTION quic_ack_frame
 
 /*

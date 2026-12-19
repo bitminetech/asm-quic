@@ -38,12 +38,12 @@ private theorem executeJump (s : RAMMachine) (pc fall : Word) (imm : BitVec 21)
 private theorem tailView (i : Invocation .linuxRV) (s : Guest) :
     View target i s (atLeaf i s) := by
   let q := atLeaf i s
-  have branchFrame : ProtectedFrame s.footprint s.machine q.machine :=
-    frame_trans (frame_put _ _ .nextPC _ (by simp [ScratchRegister]))
-      (frame_put _ _ .PC _ (by simp [ScratchRegister]))
+  have branchFrame : ResidentFrame s.footprint s.machine q.machine :=
+    resident_trans (resident_put _ _ .nextPC _ (by simp [ScratchRegister]))
+      (resident_put _ _ .PC _ (by simp [ScratchRegister]))
   have frame (t) (h : TlsAppend.RISCV64.frame q t) : TlsAppend.RISCV64.frame s t := by
     obtain ⟨shared, core, same⟩ := h
-    refine ⟨frame_trans branchFrame shared, ?_, ?_⟩
+    refine ⟨resident_trans branchFrame shared, ?_, ?_⟩
     · exact congrArg (fun m : RAMMachine => {m with regs := s.machine.regs}) core
     · exact congrArg (fun g : Guest => {g with machine := s.machine}) same
   refine ⟨?_, rfl, rfl, frame, ?_⟩

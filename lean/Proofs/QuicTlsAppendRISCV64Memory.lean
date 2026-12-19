@@ -77,12 +77,12 @@ theorem Cursor.load (c : Cursor l s i)
   have src := b.read stage (c.stageComplete 4)
   obtain ⟨status, old, mp⟩ := entry.mstatus
   have atStatus : stage.regs.get? .mstatus = some status := by
-    rw [← framed.1 .mstatus (by simp [ScratchRegister])]
+    rw [← framed.regs .mstatus (by simp [ScratchRegister])]
     exact old
   have user : stage.regs.get? .cur_privilege = some .User := by
-    rw [← framed.1 .cur_privilege (by simp [ScratchRegister])]
+    rw [← framed.regs .cur_privilege (by simp [ScratchRegister])]
     exact entry.user
-  obtain ⟨mode, translation⟩ := entry.mode stage framed.1
+  obtain ⟨mode, translation⟩ := entry.mode stage framed.regs
   obtain ⟨ram, unmasked⟩ := entry.readGrant stage framed _ _ scope
   rw [← dst] at ram unmasked align
   have seen : (observe (.LOAD (a, .Regidx b.index, .Regidx d.index, byte, if byte then 1 else 8))).run c.cpu =
@@ -133,13 +133,13 @@ private theorem byteStoreEffect (s : RAMMachine) (src dst : regidx) (word : Word
 def Cursor.byteStage (c : Cursor l s i) (p : Word) (b : Byte)
     (safe : ¬ s.footprint p.toNat) : Cursor l s (i+4) :=
   c.advance (i+4) (patchRAM (c.stage 4) p b)
-    (c.stageComplete 4) (frame_trans (c.stageFrame 4) (frame_patch _ _ _ _ safe))
+    (c.stageComplete 4) (resident_trans (c.stageFrame 4) (resident_patch _ _ _ _ safe))
 
 def Cursor.wordStage (c : Cursor l s i) (p v : Word)
     (safe : ∀ j < 8, ¬ s.footprint (atOffset p j).toNat) : Cursor l s (i+4) :=
   c.advance (i+4) (patchWord (c.stage 4) p v)
     (by intro g; rw [patchRegs]; exact c.stageComplete 4 g)
-    (frame_trans (c.stageFrame 4) (frame_patchWord _ _ _ _ safe))
+    (resident_trans (c.stageFrame 4) (resident_patchWord _ _ _ _ safe))
 
 theorem observedStore (c : Cursor l s i) (src dst : G) (width : Nat) :
     (observe (.STORE (0, .Regidx src.index, .Regidx dst.index, width))).run c.cpu =

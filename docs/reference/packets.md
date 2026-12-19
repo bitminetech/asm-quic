@@ -795,46 +795,62 @@ requirements.
 
 ## Function `quic_frame_stream`
 
-Handles a STREAM frame.
+Decodes and applies a STREAM body under RFC 9000 section 19.8.
 
 ### Signature
 
 ```
-quic_frame_stream(p, end, type) -> (next, error)
+quic_frame_stream(state, request, packet, outcome) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the frame after its type |
-| `end` | input | the end of the packet |
-| `type` | input | u64: 0x08 to 0x0f |
+| `state` | state | live QUIC arena |
+| `request` | input | four u64 words giving the connection offset, first body byte, exclusive packet end and frame type |
+| `packet` | input | packet bytes from the aligned packet base |
+| `outcome` | output | two u64 words giving the protocol error and next packet offset |
+
+### Returns
+
+- Status 0 after processing a complete body. The protocol error is zero on acceptance.
+- Status 2 for a truncated integer or payload. State and outcome remain unchanged.
 
 ### Caller must
 
-- Supply a readable packet buffer covering the frame and any preceding bytes back to the eight-byte boundary of its payload.
+- Supply eight-byte-aligned buffers and little-endian words. Use packet-relative offsets with first at most end. Establish a readable packet extent through end independently of encoded lengths.
+- Dispatch a STREAM type from 0x08 through 0x0f in an allowed packet space. Supply the live connection and arena invariants of [the STREAM receiver](streams.md#function-quic_on_stream_frame).
+- Keep state, outcome and stack separate from each other, the inputs and code.
 
 ### Function does
 
-- Decodes the stream ID, optional offset and length. Rejects truncation before passing the aligned payload base and skip, connection offset, stream ID, range and FIN to [the STREAM handler](streams.md#function-quic_on_stream_frame).
+- Reads the stream ID and the offset and length fields selected by the type. An absent offset means zero. An absent length consumes the packet remainder. Integer encodings may be nonminimal.
+- Validates the payload length before calling `quic_on_stream_frame` with the aligned payload base, skip, FIN and decoded range. Returns the receiver's protocol error and the offset following the payload.
 
 ### Function never
 
-- Makes an OS call.
+- Retains an argument pointer, writes to the packet or makes an OS call.
+
+### Verification
+
+- [Linked `equal` statements and disclosure for all seven targets](../formal/quic-frame-stream.md)
+
+### Disclosure
+
+- Buffer geometry, request words, field widths, decoded header and rejection are public. On a complete header the caller also establishes the receiver's public directory, credit and receive-queue metadata. Stream payload bytes and subsequent packet bytes are private.
+- The caller controls invocation timing and publication of the outcome. It must keep preparation and handling of these results within the same disclosure policy.
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+- The frame occupies 128 bytes on x86-64 including the return address, 112 bytes on ARM64 and 128 bytes on RV64. With nested calls the bounds are 440, 480 and 544 bytes respectively.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_frame_stream`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- It returns two values: x0, rax or a0, then x1, rdx or a1.
-- Argument order: `p`, `end`, `type`.
+- Argument order: `state`, `request`, `packet`, `outcome`.
 
 ## Function `quic_frame_close`
 
@@ -904,42 +920,76 @@ quic_frame_close(packet, bounds, conn, now) -> status
 
 ## Function `quic_frame_new_cid`
 
-Handles a NEW_CONNECTION_ID frame.
+Decodes a NEW_CONNECTION_ID body and updates the connection under
+[RFC 9000 section 19.15](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.15).
 
 ### Signature
 
 ```
-quic_frame_new_cid(p, end) -> (next, error)
+quic_frame_new_cid(state, request, packet, outcome) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the frame after its type |
-| `end` | input | the end of the packet |
+| `state` | state | QUIC arena containing a live 2520-byte connection slot |
+| `request` | input | Four little-endian u64 words giving the connection offset, first body byte, exclusive end and frame type |
+| `packet` | input | Opened packet through the exclusive end |
+| `outcome` | output | Two little-endian u64 words giving the protocol error and next packet offset |
+
+### Returns
+
+- Status 2 reports an invalid or truncated body. The caller reports FRAME_ENCODING_ERROR and discards the output.
+- Status 0 returns the position after the 16-byte reset token. The error word is zero on acceptance, 10 for PROTOCOL_VIOLATION or 9 for CONNECTION_ID_LIMIT_ERROR.
+
+### Caller must
+
+- Supply eight-byte-aligned buffers, ordinary stable memory, a valid stack and return address. Separate each writable region from the other buffers, stack and code. The two inputs may overlap.
+- Dispatch type 0x18 in an allowed packet space. Establish the readable packet extent independently of the wire data. The packet-relative offsets satisfy first ≤ end.
+- Supply an aligned state-relative connection offset. The live slot holds at most two distinct active sequence numbers in the QUIC varint range. Each is at least the recorded retirement floor. NONE denotes an absent spare or an empty retirement queue.
+- Treat addresses, request fields, sequence numbers, retirement controls and CID lengths as public. CID and reset token bytes may be private.
 
 ### Function does
 
-- Keeps the connection ID in use and one spare (active_connection_id_limit 2).
-- Moves to the spare and retires the old one when retire_prior_to asks.
+- Decodes both varints and checks the retirement floor, the ID length of 1 to 20 bytes and the complete reset token before updating state.
+- Rejects a NEW_CONNECTION_ID when the peer uses an empty connection ID. Advances the retirement floor monotonically, including on a duplicate sequence. An ID below the recorded floor requires a retirement.
+- Keeps the active ID and one spare. Promotes a surviving spare with its token when the active ID retires, then fills the vacant slot if the new sequence is distinct. A new ID record has a zero-padded 24-byte payload.
+- Queues a retirement without overwriting a different unsent request. Returns error 9 if the result needs a third live ID or more than one distinct pending retirement. The single pending word is a stricter resource limit than the retirement tracking capacity recommended in [section 5.1.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-5.1.2).
+- Preserves the full state on failure or protocol rejection. Also preserves the outcome on status 2.
 
 ### Function never
 
-- Makes an OS call.
+- Calls another function, makes an OS call or retains a pointer.
+
+### Verification
+
+- [Linked `equal` statements and disclosure for all seven targets](../formal/quic-frame-new-cid.md)
+
+### Disclosure
+
+- Public inputs include the buffer locations and extents, request words and reached varint widths. Once both varints decode, the sequence numbers, cursor and any following length byte are public.
+- The active ID length, active and spare sequence numbers, retirement floor and pending retirement are public. The status, error and next offset may be disclosed.
+- ID bytes, reset tokens, subsequent packet bytes and unrelated state remain private. The caller protects the arena, temporary stack contents and caller-clobbered registers. It controls invocation timing, prepares the inputs and uses the outcome under this [disclosure policy](../../lean/Expected/QuicFrameNewCidPublic.lean).
 
 ### Limits
 
-- Stack of its own: 208 bytes on x86-64 (including the return address), 208 bytes on ARM64, and 224 bytes on RISC-V.
+- Stack use is 112 bytes on ARM64 and 128 bytes on RV64 and x86-64, including the x86-64 return address.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_frame_new_cid`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- It returns two values: x0, rax or a0, then x1, rdx or a1.
-- Argument order: `p`, `end`.
+- Argument order: `state`, `request`, `packet`, `outcome`.
+
+### Reference
+
+The [reference](../../lean/Reference/QuicFrameNewCid.lean) uses ETHLIB's
+frame decoder and validity predicate. The [admission theorem](../../lean/Proofs/QuicFrameNewCidAdmission.lean)
+accounts for every sequence after acceptance. The [vectors](../../tests/verification/quic_frame_new_cid_vectors.c)
+cover truncation at every byte boundary, duplicate sequences, promotion,
+retirement conflicts and guards.
 
 ## Function `quic_on_crypto`
 
@@ -1490,42 +1540,72 @@ quic_frames_out(p, end) -> next
 
 ## Function `quic_ack_frame`
 
-Writes an ACK frame.
+Writes an ACK frame using the descending ranges of one packet number space.
 
 ### Signature
 
 ```
-quic_ack_frame(p, end) -> next
+quic_ack_frame(space, request, packet, next) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | output | the frame |
-| `end` | input | the end of the room |
+| `space` | input | 496-byte packet number space record from `include/state.inc` |
+| `request` | input | Three u64 words giving the start offset, current time in microseconds and space ID |
+| `packet` | state | Fixed 1184-byte prefix of the datagram, excluding the final 16 bytes reserved for authentication |
+| `next` | output | One u64 giving the offset after the frame, or zero if the frame was deferred |
+
+### Caller must
+
+- Supply 8-byte-aligned buffers with the stated accessible extents. Keep both writable buffers exclusive and disjoint from all other arguments, code and the stack.
+- Supply start in 0 through 1184 and space ID 0, 1 or 2 for Initial, Handshake or Application.
+- Supply one through twelve inclusive ranges with endpoints below 2^62. Each range has smallest at most largest. Ranges descend with at least one missing packet between consecutive ranges.
 
 ### Function does
 
-- Writes the received ranges of the space, as many as fit.
-- Writes the delay in units of 8 microseconds (ack_delay_exponent 3) in the Application space.
-- Returns 0 when no range fits.
+- Return `QUIC_OK`. If fewer than 40 bytes remain, set `next` to zero and preserve the packet.
+- Otherwise take the first range and up to one additional range per complete 16 bytes beyond the first 32 bytes of room. Emit type 2 and the ACK fields of [RFC 9000 section 19.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.3) using shortest encodings.
+- Encode zero delay outside Application. For Application, subtract the largest packet's receive time from the current time, floor at zero, divide by eight rounding down and cap at 1073741823.
+- Set `next` to the first offset after the encoded frame. Preserve every packet byte outside the frame.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains an argument.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The largest frame uses at most 198 bytes. A fixed packet buffer can always report deferral at its end.
+- The stack frame occupies 96 bytes on x86-64 including the return slot, 144 on ARM64 and 160 on RISC-V. Reserve a further 8 bytes for the nested x86-64 return slot.
+- The writer uses at most 26 calls to [quic_vput](#function-quic_vput). Each call has capacity eight for an integer below 2^62.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_ack_frame`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1; the space in x20, rbp, s2; its space record in x26, the SC_SPREC scratch word, s8.
-- Argument order: `p`, `end`.
+- Argument order: `space`, `request`, `packet`, `next`.
+
+### Disclosure
+
+- The buffer and code addresses, request words, receive timestamp, range count and initialized range endpoints are public. The caller must be allowed to reveal the emitted ACK and the resulting offset.
+- The writer keeps prior packet contents and unused record bytes out of branch decisions and memory addresses. The caller controls preparation, timing and subsequent packet protection.
+
+### Reference
+
+The [ACK reference](../../lean/Reference/QuicAckFrame.lean) passes the selected
+intervals to ETHLIB's frame encoder. The [codec proof](../../lean/Proofs/QuicAckFrameCodec.lean)
+relates each field to that encoding. The [vectors](../../tests/verification/quic_ack_frame_vectors.c)
+check the offset and the entire packet, including the deferral case.
+
+### Proofs
+
+The [`equal` contract](../../lean/Expected/QuicAckFrameMachine.lean)
+covers [ARM64](../../lean/Expected/QuicAckFrameARM64Machine.lean),
+[x86-64](../../lean/Expected/QuicAckFrameX86Machine.lean) and
+[RV64GC](../../lean/Expected/QuicAckFrameRISCV64Machine.lean).
+See the [execution and disclosure obligations](../formal/quic-ack-frame.md).
 
 ## Function `quic_app_pending`
 

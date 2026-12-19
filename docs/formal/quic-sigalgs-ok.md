@@ -1,5 +1,7 @@
 # `quic_sigalgs_ok` development verification
 
+**Current caller coverage.** Only ClientHello calls this leaf. The [current binding](../../lean/Expected/QuicSigalgsOkBaseline.lean) gives the call address, encoding and continuation for each runner. The CertificateRequest parser reads its own bounded fields and distinguishes malformed signature lists from valid lists with no match. The development records below describe the earlier linked builds.
+
 Proof ID `equal` covers the [L0 core function](../reference/tls.md#function-quic_sigalgs_ok) from its linked entry through return to its caller. Each theorem instantiates the [section 8 baseline](https://github.com/bitminetech/asm-standard/blob/0db3e07f58a9ba89c5b6a46925b179de265ee7e8/ARCHITECTURE.md#8-proofs) with the corresponding fetched ISA model, trace, and ABI.
 
 | Profile | Theorem under `Quic.SigalgsOk` | Expected statement | Linked entry | CertificateRequest call | ClientHello call |

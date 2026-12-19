@@ -36,7 +36,7 @@ eight bytes in the 32-byte frame addition preserve the caller's stack alignment.
 ## Registered linked images
 
 The [call roster](../../lean/Expected/QuicCidPutRoster.lean) binds the entry,
-eight call sites, continuation instructions and fetch suffix for each target.
+seven call sites, continuation instructions and fetch suffix for each target.
 The registered `equal` statements use the linked requirements for
 [x86-64](../../lean/Expected/QuicCidPutX86_64Linked.lean),
 [ARM64](../../lean/Expected/QuicCidPutARM64Linked.lean) and

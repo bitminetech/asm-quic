@@ -56,7 +56,7 @@ def Hold (l : Load .linuxRV) (a : Invocation) (phase : Phase) (m : Bytes) (s : R
       HasWord s 12 (p.payload)
 
   | .returned => s.regs.get? .PC = some (returnPC l) ∧ HasWord s 10 0 ∧
-      ResidentFrame a.footprint a.initial s ∧ bytes a s = m
+      ResidentFrame a.footprint a.initial s ∧ KeepsRegs a.initial s ∧ bytes a s = m
 
 def Goes (l : Load .linuxRV) (a : Invocation) (s : RAMMachine) (z : Segment) (phase : Phase) (m : Bytes) :=
   ∃ t, Steps l.actualEntry (rvTrace (buffers l.actualEntry a) z) s t ∧ Hold l a phase m t

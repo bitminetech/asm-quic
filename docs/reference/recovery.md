@@ -1561,33 +1561,70 @@ quic_set_loss_timer(conn, now) -> status
 
 ## Function `quic_on_loss_timer`
 
-Handles the loss detection timer (RFC 9002 section 6.2.4).
+Handles expiry of the loss detection timer under [RFC 9002 section 6.2.4](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.4)
+and [Appendix A.9](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.9).
 
 ### Signature
 
 ```
-quic_on_loss_timer()
+quic_on_loss_timer(state, connection) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | state | Portable node arena with a live connection, packet history and sent ring |
+| `connection` | input | One little-endian u64 offset into the arena |
+
+### Returns
+
+- Status zero after processing the expiry and updating the timer.
+
+### Caller must
+
+- Pass eight-byte-aligned buffers with stable extents. Provide exclusive access to the node state, separate from the input word, code and private stack.
+- Select a live, aligned connection in the connection table. Dispatch a due timer with a finite current time. Keep the ring, history and retirement resources valid as required by [loss detection](#function-quic_detect_loss), [ring trimming](#function-quic_ring_tidy) and [CRYPTO retransmission](#function-quic_crypto_unacked).
+- Keep timer inputs, time, packet bookkeeping, ring geometry and the public fields of these children available for tracing. Protect packet contents, keys, temporary stack data and volatile registers.
 
 ### Function does
 
-- Runs loss detection in the space of the earliest loss time.
-- Else asks the space of the earliest probe for an ack-eliciting probe, with its unacknowledged CRYPTO data again, and doubles the backoff.
+- Select the earliest finite loss time, breaking ties in Initial, Handshake, Application order. Run loss detection in that space and trim the retired prefix of the sent ring.
+- Otherwise select the earliest eligible probe. Application probes require confirmation. If no space is eligible, use Handshake when transmit keys exist and have not been discarded, or Initial otherwise.
+- Mark the selected probe due. For Initial and Handshake, rewind the CRYPTO send offset to the first outstanding byte. Increment the PTO count without wrapping the maximum u64 value to zero.
+- Run [timer selection](#function-quic_set_loss_timer) on the updated state in either case.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains the connection argument.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The function uses 128 bytes of its own stack on x86-64 including the return address, 128 on ARM64 and 144 on RISC-V.
+- Reserve 704 bytes on x86-64, 752 on ARM64 and 848 on RISC-V including nested calls.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_on_loss_timer`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
+- Argument order: `state`, `connection`.
+
+### Reference
+
+The [expiry reference](../../lean/Reference/QuicOnLossTimer.lean) uses the
+uncapped period calculation. The [selection proof](../../lean/Proofs/QuicOnLossTimerSelection.lean)
+relates the scan to the earliest eligible space and the mathematical
+deadline. The [vectors](../../tests/verification/quic_on_loss_timer_vectors.c)
+compare the entire arena on both paths.
+
+### Proofs
+
+The [`equal` contract](../../lean/Expected/QuicOnLossTimerMachine.lean)
+covers [ARM64](../../lean/Expected/QuicOnLossTimerARM64Machine.lean),
+[x86-64](../../lean/Expected/QuicOnLossTimerX86Machine.lean) and
+[RV64GC](../../lean/Expected/QuicOnLossTimerRISCV64Machine.lean).
+See the [entry requirements, work bounds and disclosure](../formal/quic-on-loss-timer.md).
 
 ## Function `quic_crypto_unacked`
 

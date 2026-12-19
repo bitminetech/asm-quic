@@ -494,59 +494,95 @@ END_FUNCTION quic_key_update
 /* ---------------------------------------------------------------- Output */
 
 /*
- * quic_crypto_out(space, msg, n) -> 0, or an error: appends a handshake
- * message to the CRYPTO stream of the space and to the transcript.
- * rbx the connection, rbp the TLS block. r12 the space, r13 msg, X23 n.
+ * The caller owns the message and stages three little-endian words:
+ * the SP_CTX and T_LEN offsets from state, followed by the message length.
+ * The dispatcher maps local send failures to the TLS internal alert.
+ */
+.macro CRYPTO_OUT space, reuse=0
+    .if !\reuse
+    lea     (C_SPACES + \space * SP_SIZE + SP_CTX)(%rbx), %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    lea     T_LEN(%rbp), %rax
+    sub     %r15, %rax
+    mov     %rax, 40(%rsp)
+    .endif
+    mov     %rdx, 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rdx
+    call    quic_crypto_out
+    test    %rax, %rax
+    jz      971f
+    mov     $(TLS_ERR + ALERT_INTERNAL), %eax
+971:
+.endm
+
+/*
+ * quic_crypto_out(state, msg, request) -> status. Validate both capacities
+ * before allocation. The transcript append then has sufficient room and
+ * the byte loop accepts every existing send length, including odd lengths.
  */
 LOCAL_FUNCTION quic_crypto_out
-    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
-    imul    $SP_SIZE, %rdi, %r12
-    lea     C_SPACES(%rbx,%r12), %r12
+    ENTER   0, 0, 2
+    mov     %rdi, %rbx
     mov     %rsi, %r13
+    mov     (%rdx), %r12
+    add     %rbx, %r12
+    mov     8(%rdx), %rbp
+    add     %rbx, %rbp
+    mov     16(%rdx), %rdx
     mov     %rdx, X23(%rsp)
-    mov     $TRANSCRIPT_ROOM, %ecx
-    sub     T_LEN(%rbp), %rcx
-    jb      8f
-    cmp     %rdx, %rcx
-    jb      8f
     cmp     $CRYPTO_ROOM, %rdx
     ja      8f
-    mov     SP_CTX(%r12), %rax
-    test    %rax, %rax
-    jnz     1f
-    mov     $CRYPTO_ROOM, %edi
-    HEAP_ALLOC COPY_LOCALS
-    test    %rax, %rax
-    jz      8f
-    mov     %rax, SP_CTX(%r12)
-    movq    $0, SP_CTX_LEN(%r12)
-    movq    $0, SP_CTX_SENT(%r12)
-1:  mov     SP_CTX_LEN(%r12), %rcx
-    mov     X23(%rsp), %rdx
-    lea     (%rcx,%rdx), %r8
-    cmp     $CRYPTO_ROOM, %r8
+    mov     $TRANSCRIPT_ROOM, %rcx
+    sub     %rdx, %rcx
+    cmp     %rcx, (%rbp)
     ja      8f
-    lea     T_LEN(%rbp), %rdi
+    cmpq    $0, (%r12)
+    jne     1f
+    movq    $CRYPTO_ROOM, X25(%rsp)
+    mov     %rbx, %rdi
+    lea     X25(%rsp), %rsi
+    lea     X26(%rsp), %rdx
+    call    quic_heap_alloc
+    mov     X26(%rsp), %rax
+    test    %rax, %rax
+    jz      7f
+    mov     %rax, (%r12)
+    movq    $0, 8(%r12)
+    movq    $0, 16(%r12)
+    jmp     2f
+1:  mov     $CRYPTO_ROOM, %rcx
+    sub     %rdx, %rcx
+    cmp     %rcx, 8(%r12)
+    ja      8f
+2:  movq    $0, X24(%rsp)
+    mov     %rbp, %rdi
     mov     %r13, %rsi
-    movq    $0, X24(%rsp)
     lea     X23(%rsp), %rdx
     call    quic_tls_append
-    test    %rax, %rax
-    jnz     8f
-    mov     SP_CTX(%r12), %rax
-    mov     SP_CTX_LEN(%r12), %rcx
-    mov     X23(%rsp), %rdx
-    lea     (%rcx,%rdx), %r8
-    mov     %r8, SP_CTX_LEN(%r12)
-    lea     (%r15,%rax), %rdi
+    mov     (%r12), %rdi
+    add     %rbx, %rdi
+    mov     8(%r12), %rcx
     add     %rcx, %rdi
-    mov     %r13, %rsi
-    COPY_BYTES 0
+    mov     X23(%rsp), %rdx
+    add     %rdx, %rcx
+    xor     %eax, %eax
+3:  cmp     %rdx, %rax
+    je      4f
+    movzbq  (%r13,%rax), %r8
+    mov     %r8b, (%rdi,%rax)
+    add     $1, %rax
+    jmp     3b
+4:  mov     %rcx, 8(%r12)
     xor     %eax, %eax
     jmp     9f
-8:  mov     $(TLS_ERR + ALERT_INTERNAL), %eax
-9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
+7:  mov     $2, %eax
+    jmp     9f
+8:  mov     $1, %eax
+9:  LEAVE   0, 0, 2
 END_FUNCTION quic_crypto_out
+.space 96  /* retain downstream linked placements */
 
 /*
  * quic_key_share(group, dst) -> dst after our public key for the group: a new
@@ -1253,11 +1289,10 @@ LOCAL_FUNCTION quic_client_hello
     sub     $4, %rsi
     lea     1(%r12), %rdi
     PUT24_TO_PACKET
-    mov     $SPACE_INITIAL, %edi
     mov     %r12, %rsi
     mov     X24(%rsp), %rdx
     sub     %r12, %rdx
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_INITIAL
     LEAVE   COPY_LOCALS, 32
 END_FUNCTION quic_client_hello
 
@@ -1632,54 +1667,152 @@ LOCAL_FUNCTION quic_sigalgs_ok
 END_FUNCTION quic_sigalgs_ok
 
 /*
- * quic_on_cr(p, end) -> 0 or an error: a CertificateRequest with an empty
- * context, whose signature_algorithms list ecdsa_secp256r1_sha256.
- * rbp the TLS block. r12 position, r13 end, X23 found, X24 the type.
+ * quic_on_cr(input, span, outcome) -> status. Check each enclosing vector
+ * before loading its fields. A trailing body sets a private marker of 1
+ * until uniqueness has been checked.
  */
 LOCAL_FUNCTION quic_on_cr
-    ENTER   0, 48
-    mov     %rsi, %r13
-    movq    $0, X23(%rsp)
-    TLS_RD8 80f
-    test    %rdx, %rdx
-    jnz     81f
-    mov     %rax, %rdi
-    mov     %r13, %rsi
-    TLS_RD16 80f
-    lea     (%rax,%rdx), %rcx
-    cmp     %r13, %rcx
-    jne     80f
-    mov     %rax, %r12
-1:  cmp     %r13, %r12
-    jae     5f
-    mov     %r12, %rdi
-    mov     %r13, %rsi
-    TLS_RD16 80f
-    mov     %rdx, X24(%rsp)
-    mov     %rax, %rdi
-    mov     %r13, %rsi
-    TLS_RD16 80f
-    lea     (%rax,%rdx), %rcx
-    cmp     %r13, %rcx
+    push    %rbx
+    UNWIND_PUSH%rbx
+    push    %rbp
+    UNWIND_PUSH%rbp
+    UNWIND_END_PROLOGUE
+    mov     8(%rsi), %r9
+    mov     (%rsi), %rsi
+    cmp     %r9, %rsi
+    jae     80f
+    movzbq  (%rdi,%rsi), %r11
+    mov     $(TLS_ERR + ALERT_MISSING_EXT), %rax
+    cmp     $0, %r11
+    je      1f
+    mov     $(TLS_ERR + ALERT_ILLEGAL), %rax
+1:
+    add     %r11, %rsi
+    add     $1, %rsi
+    mov     %rsi, %r8
+    add     $2, %r8
+    cmp     %r9, %r8
     ja      80f
-    mov     %rcx, %r12
-    cmpq    $0x000D, X24(%rsp)
-    jne     1b
-    TLS_SIGALGS 80f
-    or      %rax, X23(%rsp)
-    jmp     1b
-5:  cmpq    $0, X23(%rsp)
-    je      82f
-    movq    $1, T_CERT_REQ(%rbp)
-    xor     %eax, %eax
-    jmp     9f
-80: mov     $(TLS_ERR + ALERT_DECODE), %eax
-    jmp     9f
-81: mov     $(TLS_ERR + ALERT_ILLEGAL), %eax
-    jmp     9f
-82: mov     $(TLS_ERR + ALERT_HANDSHAKE), %eax
-9:  LEAVE   0, 48
+    movzbq  (%rdi,%rsi), %r10
+    shl     $8, %r10
+    movzbq  1(%rdi,%rsi), %rbx
+    add     %rbx, %r10
+    add     %r8, %r10
+    cmp     %r9, %r10
+    ja      80f
+    cmp     %r9, %r10
+    je      2f
+    mov     $1, %rax
+2:
+    mov     %r10, %r9
+    mov     %r8, %rsi
+    /* Validate the next extension before inspecting its data. */
+3:
+    cmp     %r9, %rsi
+    je      70f
+    mov     %rsi, %r10
+    add     $4, %r10
+    cmp     %r9, %r10
+    ja      80f
+    movzbq  (%rdi,%rsi), %rcx
+    shl     $8, %rcx
+    movzbq  1(%rdi,%rsi), %rbx
+    add     %rbx, %rcx
+    movzbq  2(%rdi,%rsi), %r11
+    shl     $8, %r11
+    movzbq  3(%rdi,%rsi), %rbx
+    add     %rbx, %r11
+    add     %r11, %r10
+    cmp     %r9, %r10
+    ja      80f
+    cmp     $(TLS_ERR + ALERT_ILLEGAL), %rax
+    je      60f
+    mov     %r8, %rbp
+    /* The prefix consists entirely of complete, bounded extensions. */
+4:
+    cmp     %rsi, %rbp
+    je      5f
+    movzbq  (%rdi,%rbp), %r11
+    shl     $8, %r11
+    movzbq  1(%rdi,%rbp), %rbx
+    add     %rbx, %r11
+    cmp     %rcx, %r11
+    je      50f
+    movzbq  2(%rdi,%rbp), %r11
+    shl     $8, %r11
+    movzbq  3(%rdi,%rbp), %rbx
+    add     %rbx, %r11
+    add     %r11, %rbp
+    add     $4, %rbp
+    jmp     4b
+    /* ETHLIB allowedExtension for the CertificateRequest context. */
+5:
+    cmp     $1, %rax
+    je      60f
+    cmp     $13, %rcx
+    je      6f
+    cmp     $57, %rcx
+    ja      60f
+    movabs  $0x20a3e000039c403, %r11
+    shr     %cl, %r11
+    test    $1, %r11
+    jnz     50f
+    jmp     60f
+    /* A signature list has a two-byte size and one or more complete pairs. */
+6:
+    mov     $(TLS_ERR + ALERT_DECODE), %rax
+    mov     %rsi, %rbp
+    add     $8, %rbp
+    cmp     %r10, %rbp
+    ja      60f
+    movzbq  4(%rdi,%rsi), %r11
+    shl     $8, %r11
+    movzbq  5(%rdi,%rsi), %rbx
+    add     %rbx, %r11
+    test    $1, %r11
+    jnz     60f
+    mov     %rsi, %rbp
+    add     $6, %rbp
+    add     %rbp, %r11
+    cmp     %r10, %r11
+    jne     60f
+    mov     $(TLS_ERR + ALERT_HANDSHAKE), %rax
+7:
+    movzbq  (%rdi,%rbp), %r11
+    shl     $8, %r11
+    movzbq  1(%rdi,%rbp), %rbx
+    add     %rbx, %r11
+    cmp     $0x0403, %r11
+    je      8f
+    add     $2, %rbp
+    cmp     %r10, %rbp
+    jne     7b
+    jmp     60f
+8:
+    mov     $0, %rax
+    jmp     60f
+50:
+    mov     $(TLS_ERR + ALERT_ILLEGAL), %rax
+60:
+    mov     %r10, %rsi
+    jmp     3b
+70:
+    cmp     $1, %rax
+    jne     90f
+80:
+    mov     $(TLS_ERR + ALERT_DECODE), %rax
+90:
+    mov     %rax, (%rdx)
+    mov     $0, %rax
+    UNWIND_BEGIN_EPILOGUE
+    pop     %rbp
+    UNWIND_POP%rbp
+    pop     %rbx
+    UNWIND_POP%rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_on_cr
+.space 16  /* retain downstream linked placements */
 
 /*
  * quic_on_cert(p, end) -> 0 or an error: a Certificate with an empty context
@@ -1770,46 +1903,6 @@ LOCAL_FUNCTION quic_on_cert
     mov     $(TLS_ERR + ALERT_BAD_CERT), %eax
 9:  LEAVE   COPY_LOCALS, 48
 END_FUNCTION quic_on_cert
-
-/*
- * quic_peer_id_ok() -> 1 when the peer ID the dialer named is the multihash of
- * the peer's host key: identity for a protobuf of at most 42 bytes, else
- * SHA-256 (libp2p peer IDs). rbp the TLS block. r12 the key length, r13 the ID length.
- */
-.set PI_LIST, 0                         /* ByteList: 24 + 128 */
-.set PI_ID, 152                         /* 48 bytes */
-.set PI_FRAME, 208
-LOCAL_FUNCTION quic_peer_id_ok
-    ENTER   COPY_LOCALS + 32, PI_FRAME
-    mov     (T_PEER + QUIC_CI_HOST_LEN)(%rbp), %r12
-    cmp     $42, %r12
-    ja      1f
-    movb    $0, (32 + PI_ID)(%rsp)
-    movb    %r12b, (32 + PI_ID + 1)(%rsp)
-    lea     (32 + PI_ID + 2)(%rsp), %rdi
-    lea     (T_PEER + QUIC_CI_HOST)(%rbp), %rsi
-    mov     %r12, %rdx
-    COPY_BYTES 0, PI_FRAME
-    lea     2(%r12), %r13
-    jmp     2f
-1:  BYTELIST %rsp, (32 + PI_LIST), 152, %r12
-    lea     (32 + PI_LIST + 24)(%rsp), %rdi
-    lea     (T_PEER + QUIC_CI_HOST)(%rbp), %rsi
-    mov     %r12, %rdx
-    COPY_BYTES 0, PI_FRAME
-    movb    $0x12, (32 + PI_ID)(%rsp)
-    movb    $0x20, (32 + PI_ID + 1)(%rsp)
-    lea     (32 + PI_LIST)(%rsp), %rdi
-    lea     (32 + PI_ID + 2)(%rsp), %rsi
-    CALL_GLOBAL crypto_sha256
-    mov     $34, %r13d
-2:  lea     (32 + PI_ID)(%rsp), %rdi
-    mov     %r13, %rsi
-    lea     T_PID(%rbp), %rdx
-    mov     T_PID_LEN(%rbp), %rcx
-    BYTES_IS (32 + PI_FRAME + COPY_LOCALS)
-    LEAVE   COPY_LOCALS + 32, PI_FRAME
-END_FUNCTION quic_peer_id_ok
 
 /*
  * quic_on_cv(p, end, server) -> 0 or an error: the peer's CertificateVerify
@@ -1949,8 +2042,7 @@ LOCAL_FUNCTION quic_client_finish
     je      1f
     CERT_MESSAGE_TO_TLS CM_CLIENT_REQUEST
     mov     %r12, %rsi
-    mov     $SPACE_HANDSHAKE, %edi
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE
     test    %rax, %rax
     jnz     9f
     mov     %r12, %rdi
@@ -1959,8 +2051,7 @@ LOCAL_FUNCTION quic_client_finish
     mov     %rax, %rdx
     sub     %r12, %rdx
     mov     %r12, %rsi
-    mov     $SPACE_HANDSHAKE, %edi
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE
     test    %rax, %rax
     jnz     9f
 1:  mov     %r12, %rdi
@@ -1969,8 +2060,7 @@ LOCAL_FUNCTION quic_client_finish
     mov     %rax, %rdx
     sub     %r12, %rdx
     mov     %r12, %rsi
-    mov     $SPACE_HANDSHAKE, %edi
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE
     test    %rax, %rax
     jnz     9f
     CONNECTION_REQUEST
@@ -2303,11 +2393,10 @@ LOCAL_FUNCTION quic_server_hello
     sub     $4, %rsi
     lea     1(%r12), %rdi
     PUT24_TO_PACKET
-    mov     $SPACE_INITIAL, %edi
     mov     %r12, %rsi
     mov     X24(%rsp), %rdx
     sub     %r12, %rdx
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_INITIAL
     LEAVE   COPY_LOCALS, 32
 END_FUNCTION quic_server_hello
 
@@ -2359,24 +2448,22 @@ LOCAL_FUNCTION quic_server_flight
     sub     $4, %rsi
     lea     1(%r12), %rdi
     PUT24_TO_PACKET
-    mov     $SPACE_HANDSHAKE, %edi
     mov     %r12, %rsi
     mov     X23(%rsp), %rdx
     sub     %r12, %rdx
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE
+    /* The two state offsets survive the flight. Only the length changes. */
     test    %rax, %rax
     jnz     9f
     /* CertificateRequest: empty context, signature_algorithms. */
-    mov     $SPACE_HANDSHAKE, %edi
     lea     617f(%rip), %rsi
     mov     $17, %edx
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE, 1
     test    %rax, %rax
     jnz     9f
     CERT_MESSAGE_TO_TLS CM_SERVER_REQUEST
     mov     %r12, %rsi
-    mov     $SPACE_HANDSHAKE, %edi
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE, 1
     test    %rax, %rax
     jnz     9f
     mov     %r12, %rdi
@@ -2385,8 +2472,7 @@ LOCAL_FUNCTION quic_server_flight
     mov     %rax, %rdx
     sub     %r12, %rdx
     mov     %r12, %rsi
-    mov     $SPACE_HANDSHAKE, %edi
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE, 1
     test    %rax, %rax
     jnz     9f
     mov     %r12, %rdi
@@ -2395,8 +2481,7 @@ LOCAL_FUNCTION quic_server_flight
     mov     %rax, %rdx
     sub     %r12, %rdx
     mov     %r12, %rsi
-    mov     $SPACE_HANDSHAKE, %edi
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE, 1
     test    %rax, %rax
     jnz     9f
     call    quic_app_keys
@@ -2404,6 +2489,7 @@ LOCAL_FUNCTION quic_server_flight
     xor     %eax, %eax
 9:  LEAVE   (COPY_LOCALS + CM_LOCALS), 32
 END_FUNCTION quic_server_flight
+.space 64  /* retain downstream linked placements */
 
 /* ---------------------------------------------------------------- Messages in */
 
@@ -2492,10 +2578,22 @@ LOCAL_FUNCTION quic_tls_message
     cmp     $13, %r13
     jne     4f
     mov     X23(%rsp), %rdi
-    mov     X24(%rsp), %rsi
+    mov     %rdi, %rax
+    and     $-8, %rdi
+    sub     %rdi, %rax
+    mov     %rax, X25(%rsp)
+    mov     X24(%rsp), %rax
+    sub     %rdi, %rax
+    mov     %rax, X26(%rsp)
+    lea     X25(%rsp), %rsi
+    lea     32(%rsp), %rdx
     call    quic_on_cr
     test    %rax, %rax
+    jnz     91f
+    mov     32(%rsp), %rax
+    test    %rax, %rax
     jnz     99f
+    movq    $1, T_CERT_REQ(%rbp)
     mov     $TS_WAIT_CERT, %eax
     jmp     97f
 4:  cmp     $SPACE_HANDSHAKE, %r12          /* client: Certificate */

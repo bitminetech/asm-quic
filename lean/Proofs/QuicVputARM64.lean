@@ -277,6 +277,7 @@ private structure Selected (base : BitVec 64) (s t : State) (w : Nat) (v : BitVe
   memory : t.mem = s.mem
   stack : t.sp = s.sp
   sysTrace : t.trace = s.trace
+  vectors : t.vregs = s.vregs
   valueReg : t.readReg64 .x3 = v
   widthReg : t.readReg64 .x4 = BitVec.ofNat 64 w
   capacityReg : t.readReg64 .x1 = s.readReg64 .x1
@@ -997,6 +998,7 @@ private structure Returned (s t : State) (status : BitVec 64) (memory : Memory) 
   running : t.status = s.status
   stack : t.sp = s.sp
   effects : t.trace = s.trace
+  vectors : t.vregs = s.vregs
   regs : ∀ i : BitVec 5, i ≠ 0 → i ≠ 3 → i ≠ 4 → i ≠ 5 → t.regs.read i = s.regs.read i
 
 private theorem return_frame (s : State) (status : BitVec 64) :
@@ -1057,7 +1059,7 @@ private theorem runEncode (base out : BitVec 64) (n : Nat) (s : State)
       change (run (program base) (2 + 5 * n) b).map _ = _
       rw [exec, link]
       rfl
-    · refine ⟨frame.result, ?_, frame.pc.trans link, frame.running, frame.stack, frame.effects, ?_⟩
+    · refine ⟨frame.result, ?_, frame.pc.trans link, frame.running, frame.stack, frame.effects, frame.vectors, ?_⟩
       · rw [frame.memory, mem, valueReg]
         rfl
       · intro i h0 h3 h4 h5
@@ -1260,7 +1262,8 @@ private theorem fromSelected {base : BitVec 64} {s q : State} (entry : Entry bas
     · simp only [if_pos short]
       have good := return_frame r 1
       refine ⟨good.result, good.memory.trans h.memory, good.pc.trans capLink,
-        good.running.trans h.running, good.stack.trans h.stack, good.effects.trans h.sysTrace, ?_⟩
+        good.running.trans h.running, good.stack.trans h.stack, good.effects.trans h.sysTrace,
+        good.vectors.trans h.vectors, ?_⟩
       intro i i0 i3 i4 i5
       rw [good.regs i i0 i3 i4 i5, ← h.regs i i3 i4 i5]
       change i ≠ 5#5 at i5
@@ -1317,7 +1320,8 @@ private theorem fromSelected {base : BitVec 64} {s q : State} (entry : Entry bas
       simp [postTrace, short, ro, h.capacityReg, List.append_assoc]
     · simp only [if_neg short]
       refine ⟨done.result, ?_, done.pc.trans lr, done.running.trans h.running,
-        done.stack.trans h.stack, done.effects.trans h.sysTrace, ?_⟩
+        done.stack.trans h.stack, done.effects.trans h.sysTrace,
+        done.vectors.trans h.vectors, ?_⟩
       · rw [done.memory]
         congr 1
         · change r.mem.write64 (output r) (BitVec.ofNat 64 w) = _
@@ -1471,6 +1475,30 @@ private theorem call : CallGuarantee := by
   have same : t = u := congrArg Prod.fst (Option.some.inj run)
   subst u
   split at frame <;> exact ⟨frame.pc, frame.stack, frame.running.trans entry.running, frame.effects, frame.regs⟩
+
+/-- State not read by the encoder is still live in the calling writer.
+    A memory predicate stable under byte stores holds after the complete run. -/
+theorem callerFrame {base : BitVec 64} {s t : State} {trace}
+    (entry : Entry base s) (exec : final base s = some (t, trace)) :
+    t.vregs = s.vregs ∧ ∀ P : Memory → Prop, P s.mem →
+      (∀ m a v, P m → P (m.write8 a v)) → P t.mem := by
+  obtain ⟨u, run, frame⟩ := expectedRun base s entry
+  rw [exec] at run
+  cases run
+  split at frame
+  · exact ⟨frame.vectors, fun _ h _ => frame.memory.symm ▸ h⟩
+  refine ⟨frame.vectors, ?_⟩
+  intro P initial step
+  have loop (out : BitVec 64) (n : Nat) (m : Memory) (v : BitVec 64) (h : P m) :
+      P (encodeStores m out n v) := by
+    induction n generalizing m v with
+    | zero => exact h
+    | succ n ih => exact ih _ _ (step _ _ _ h)
+  rw [frame.memory]
+  apply loop
+  simp only [Memory.write64]
+  repeat apply step
+  exact initial
 
 private theorem publicTrace : PublicTrace := by
   rintro base _ s u entry_s entry_u ⟨rfl, input, cap, out, target, width, available⟩

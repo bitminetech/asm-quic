@@ -16,13 +16,13 @@ def linkedEntry : Profile → Address
   | .linuxRV => 0x4de80
 
 def linkedCalls : Profile → List Address
-  | .linuxX86 => [0x23c50f, 0x23ca13, 0x241566]
-  | .windowsX86 => [0x140016bdf, 0x1400170e3, 0x14001bc36]
-  | .macosX86 => [0x10000c38f, 0x10000c893, 0x1000113e6]
-  | .linuxArm => [0x24af54, 0x24b428, 0x24fbf8]
-  | .windowsArm => [0x140015454, 0x140015928, 0x14001a0f8]
-  | .macosArm => [0x10000be74, 0x10000c348, 0x100010b18]
-  | .linuxRV => [0x4e836, 0x4ec90, 0x52902]
+  | .linuxX86 => [0x23c50f, 0x23ca13, 0x241396]
+  | .windowsX86 => [0x140016bdf, 0x1400170e3, 0x14001ba66]
+  | .macosX86 => [0x10000c38f, 0x10000c893, 0x100011216]
+  | .linuxArm => [0x24af54, 0x24b428, 0x24fa48]
+  | .windowsArm => [0x140015454, 0x140015928, 0x140019f48]
+  | .macosArm => [0x10000be74, 0x10000c348, 0x100010968]
+  | .linuxRV => [0x4e836, 0x4ec90, 0x527b2]
 
 def integerEntry : Profile → Address
   | .linuxX86 => 0x23b7f0

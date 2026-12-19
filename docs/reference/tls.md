@@ -660,37 +660,53 @@ Sends a handshake message.
 ### Signature
 
 ```
-quic_crypto_out(space, msg, n) -> error
+quic_crypto_out(state, msg, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
-| `msg` | input | 8-byte-aligned source with at least `n` readable bytes |
-| `n` | input | u64 |
+| `state` | state | Complete QUIC state with its heap and live connection |
+| `msg` | input | Encoded TLS message of `n` bytes |
+| `request` | input | Three little-endian u64 words giving the send slot offset, transcript count offset and `n` |
+
+### Caller must
+
+- All three pointers are eight-byte aligned. Both inputs remain readable for the call and are disjoint from state. The inputs may overlap each other.
+- Both offsets are relative to the beginning of state. The first addresses the three words at `SP_CTX` of the selected space in the live connection. The second addresses `T_LEN` in its live TLS allocation, followed by 7440 transcript bytes.
+- The slot lies between the fixed state header and the heap. A nonzero `SP_CTX` points to a distinct live heap payload with 4080 writable bytes. The heap satisfies the entry requirements of `quic_heap_alloc`.
+- The caller validates the handshake encoding and installs the synthetic message hash first when processing a retry. This helper treats the message as bytes.
 
 ### Function does
 
-- Appends the message to the CRYPTO send data of the space and to the transcript.
-- Returns 0, or the error code to close with.
+- Returns 1 if the message would overflow either buffer, including when an existing count already exceeds its capacity. A zero send pointer means the send buffer is empty regardless of stale counts.
+- If the send pointer is zero and both appends fit, requests 4080 bytes from `quic_heap_alloc`. Returns 2 if no block is available. On success, installs the new payload offset and resets the sent offset to zero.
+- Appends the message to the transcript through `quic_tls_append` and to the selected CRYPTO send buffer. Updates both byte counts and returns 0. An existing send buffer keeps its sent offset.
+- Both failures leave state unchanged. The four callers translate either failure into the TLS internal error alert.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains either input pointer.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Own stack use is 80 bytes on x86-64 including the return address, 112 bytes on ARM64 and 128 bytes on RISC-V. Reserve additional stack for the larger of the two callees.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_crypto_out`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1; the TLS block in x20, rbp, s2.
-- Argument order: `space`, `msg`, `n`.
+- Argument order: `state`, `msg`, `request`.
+
+### Reference
+
+The [local reference](../../lean/Reference/QuicCryptoOut.lean) combines the heap and transcript operations with the send slot layout above. The [transcript lemma](../../lean/Proofs/QuicCryptoOutMath.lean) connects a successful append to ETHLIB for validated messages.
+
+### Proofs
+
+The [`equal` requirements](../../lean/Expected/QuicCryptoOutMachine.lean) cover first return, state, stack, ABI and public observations for all seven targets. The [proof notes](../formal/quic-crypto-out.md) describe code binding, both callees and the [test vectors](../../tests/verification/quic_crypto_out_vectors.c).
 
 ## Function `quic_key_share`
 
@@ -1541,47 +1557,62 @@ quic_sigalgs_ok(p, available, found) -> status
 
 ## Function `quic_on_cr`
 
-Takes a CertificateRequest.
+Validates a TLS CertificateRequest body in the handshake.
 
 ### Signature
 
 ```
-quic_on_cr(p, end) -> error
+quic_on_cr(input, span, outcome) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the message body |
-| `end` | input | its end |
+| `input` | input | Aligned window in the CRYPTO receive allocation |
+| `span` | input | Two little-endian u64 words giving first and exclusive end offsets from the window base |
+| `outcome` | output | One little-endian u64 word with zero for acceptance or a QUIC CRYPTO_ERROR |
+
+### Returns
+
+- Returns status zero for a completed decision, including rejection.
+- The dispatcher sets the certificate-request flag and advances the stage only for an accepted request.
 
 ### Caller must
 
-- Supply a nonwrapping message span within the CRYPTO receive block.
-- Loan the aligned 4096-byte TLS work area in step scratch, disjoint from the receive block.
+- Align all three buffers to eight bytes. Supply a readable input extent through end, independently of the message contents. Keep first at most seven, first at most end, and end at most 4080.
+- Keep the output and stack disjoint from each other, the input buffers and executable code. Invoke only for handshake type 13 after removing the four-byte header.
 
 ### Function does
 
-- Stages a signature_algorithms extension in the TLS work area after checking its extent against the CRYPTO block limit of 4080 bytes.
-
-- Requires an empty context and ecdsa_secp256r1_sha256 among the signature algorithms.
+- Checks the counted context, the extension block and every extension length against the supplied span. Malformed framing reports decode_error (0x132).
+- Rejects duplicate extension types, nonempty contexts and extensions forbidden in a CertificateRequest with illegal_parameter (0x12f). Accepts unrecognized extension types subject to framing and uniqueness.
+- Requires signature_algorithms (missing_extension, 0x16d). A malformed signature vector reports decode_error. A valid list without ecdsa_secp256r1_sha256 (0x0403) reports handshake_failure (0x128).
+- Follows the pinned ETHLIB message decoder's error order. A malformed entry within the declared extension block precedes duplicate detection. Duplicates precede a trailing-body error.
 
 ### Function never
 
-- Makes an OS call.
+- Writes TLS state, stages a copy of the peer's message, retains pointers or calls the OS.
+
+### Verification
+
+- [Linked `equal` statements and disclosure for all seven targets](../formal/quic-on-cr.md)
+- [CertificateRequest vectors](../../tests/verification/quic_on_cr_vectors.c)
+
+### Disclosure
+
+- The caller treats the addresses, offsets, framing, extension types, signature schemes and decision as public for the local trace. It protects preparation, invocation timing and use of the decision under the handshake disclosure policy. Context contents and opaque extension payloads need no disclosure.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The stack bounds are 24 bytes on x86-64 including the return address and zero bytes on ARM64 and RV64. Each duplicate scan revisits only earlier complete extension headers.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_on_cr`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the TLS block in x20, rbp, s2, and the step scratch base in x28, r14, s10.
-- Argument order: `p`, `end`.
+- Argument order: `input`, `span`, `outcome`.
 
 ## Function `quic_on_cert`
 

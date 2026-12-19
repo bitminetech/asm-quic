@@ -48,7 +48,7 @@ private theorem active {a : Word} {n : Nat} (outside : n ≤ (ret - a).toNat)
   exact (Nat.not_lt.mpr outside) small
 
 private theorem insideTimer (h : observe base s = some event) :
-    ((s.regs.get? .PC).getD 0 - base).toNat < 512 := by
+    ((s.regs.get? .PC).getD 0 - base).toNat < 464 := by
   cases pc : s.regs.get? .PC with
   | none => simp [observe,pc] at h
   | some v =>
@@ -57,9 +57,9 @@ private theorem insideTimer (h : observe base s = some event) :
     all_goals first | omega | skip
     split at h
     · rename_i off _ mem
-      have bounded : ∀ n ∈ offsets, n < 512 := by
+      have bounded : ∀ n ∈ offsets, n < 464 := by
         intro n hmem
-        have all : offsets.all (· < 512) = true := by decide +kernel
+        have all : offsets.all (· < 464) = true := by decide +kernel
         exact of_decide_eq_true (List.all_eq_true.mp all n hmem)
       apply bounded
       assumption
@@ -69,11 +69,11 @@ private theorem timerPath (apart : Outside base (spaceEntry base) (periodEntry b
     (run : Fetched base s es t) : Until base ret s t := by
   induction run with
   | done => exact .done _
-  | next obs step _ _ ih =>
+  | @next s _ _ _ _ obs step _ _ ih =>
     have h := insideTimer obs
     refine .next (active apart.1 h) ?_ ih
     unfold advance
-    simp only [if_pos h, step]
+    simp only [if_pos (show ((s.regs.get? .PC).getD 0 - base).toNat < 512 from by omega), step]
 
 private theorem spaceSteps (apart : Outside base (spaceEntry base) (periodEntry base) ret)
     (run : (retireSteps n).run s = .ok true t)

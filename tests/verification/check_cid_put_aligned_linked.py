@@ -23,7 +23,6 @@ CALLERS = {
     "quic_on_datagram": 2,
     "quic_accept": 3,
     "quic_on_retry": 2,
-    "quic_frame_new_cid": 1,
 }
 
 

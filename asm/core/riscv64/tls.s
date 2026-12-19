@@ -505,58 +505,92 @@ END_FUNCTION quic_key_update
 /* ---------------------------------------------------------------- Output */
 
 /*
- * quic_crypto_out(space, msg, n) -> 0, or an error: appends a handshake
- * message to the CRYPTO stream of the space and to the transcript.
- * s1 the connection, s2 the TLS block.
+ * The caller owns the message and stages three little-endian words:
+ * the SP_CTX and T_LEN offsets from state, followed by the message length.
+ * The dispatcher maps local send failures to the TLS internal alert.
+ */
+.macro CRYPTO_OUT space
+    sub     t0, s1, s9
+    addi    t0, t0, (C_SPACES + \space * SP_SIZE + SP_CTX)
+    sub     t1, s2, s9
+    addi    t1, t1, T_LEN
+    sd      t0, FL(sp)
+    sd      t1, FL+8(sp)
+    sd      a2, FL+16(sp)
+    mv      a0, s9
+    addi    a2, sp, FL
+    call    quic_crypto_out
+    beqz    a0, 971f
+    li      a0, (TLS_ERR + ALERT_INTERNAL)
+971:
+.endm
+
+/*
+ * quic_crypto_out(state, msg, request) -> status. Validate both capacities
+ * before allocation. The transcript append then has sufficient room and
+ * the byte loop accepts every existing send length, including odd lengths.
  */
 LOCAL_FUNCTION quic_crypto_out
-    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
-    li      t0, SP_SIZE
-    mul     s3, a0, t0
-    add     s3, s3, s1
-    addi    s3, s3, C_SPACES
+    ENTER   16, 0, 2
+    mv      s1, a0
     mv      s4, a1
-    mv      s5, a2
-    li      t0, TRANSCRIPT_ROOM
-    ld      t1, T_LEN(s2)
-    bltu    t0, t1, 8f
-    sub     t0, t0, t1
-    bltu    t0, s5, 8f
+    ld      s3, 0(a2)
+    add     s3, s1, s3
+    ld      s2, 8(a2)
+    add     s2, s1, s2
+    ld      s5, 16(a2)
     li      t0, CRYPTO_ROOM
     bltu    t0, s5, 8f
-    ld      s6, SP_CTX(s3)
-    bnez    s6, 1f
-    li      a0, CRYPTO_ROOM
-    HEAP_ALLOC COPY_LOCALS
-    beqz    a0, 8f
-    mv      s6, a0
-    sd      s6, SP_CTX(s3)
-    sd      zero, SP_CTX_LEN(s3)
-    sd      zero, SP_CTX_SENT(s3)
-1:  ld      t0, SP_CTX_LEN(s3)
-    add     t1, t0, s5
-    li      t2, CRYPTO_ROOM
-    bltu    t2, t1, 8f
-    sd      s5, FL(sp)
-    addi    a0, s2, T_LEN
-    mv      a1, s4
+    li      t0, TRANSCRIPT_ROOM
+    sub     t0, t0, s5
+    ld      t1, 0(s2)
+    bltu    t0, t1, 8f
+    ld      t0, 0(s3)
+    bnez    t0, 1f
+    li      t0, CRYPTO_ROOM
+    sd      t0, FL(sp)
+    mv      a0, s1
+    addi    a1, sp, FL
+    addi    a2, sp, FL+8
+    call    quic_heap_alloc
+    ld      t0, FL+8(sp)
+    beqz    t0, 7f
+    sd      t0, 0(s3)
+    sd      zero, 8(s3)
+    sd      zero, 16(s3)
+    j       2f
+1:  li      t0, CRYPTO_ROOM
+    sub     t0, t0, s5
+    ld      t1, 8(s3)
+    bltu    t0, t1, 8f
+2:  sd      s5, FL(sp)
     sd      zero, FL+8(sp)
+    mv      a0, s2
+    mv      a1, s4
     addi    a2, sp, FL
     call    quic_tls_append
-    bnez    a0, 8f
-    ld      t0, SP_CTX_LEN(s3)
-    add     t1, t0, s5
-    sd      t1, SP_CTX_LEN(s3)
-    add     a0, s9, s6
-    add     a0, a0, t0
-    mv      a1, s4
-    mv      a2, s5
-    COPY_BYTES 0
+    ld      t0, 0(s3)
+    add     t0, s1, t0
+    ld      t1, 8(s3)
+    add     t0, t0, t1
+    add     t1, t1, s5
+    li      t2, 0
+3:  beq     t2, s5, 4f
+    add     t3, s4, t2
+    lbu     t4, 0(t3)
+    add     t3, t0, t2
+    sb      t4, 0(t3)
+    addi    t2, t2, 1
+    j       3b
+4:  sd      t1, 8(s3)
     li      a0, 0
     j       9f
-8:  li      a0, (TLS_ERR + ALERT_INTERNAL)
-9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
+7:  li      a0, 2
+    j       9f
+8:  li      a0, 1
+9:  LEAVE   16, 0, 2
 END_FUNCTION quic_crypto_out
+.space 64  /* retain downstream linked placements */
 
 /*
  * quic_key_share(group, dst) -> dst after our public key for the group: a new
@@ -1256,10 +1290,9 @@ LOCAL_FUNCTION quic_client_hello
     addi    a1, a1, -4
     addi    a0, s3, 1
     PUT24_TO_PACKET
-    li      a0, SPACE_INITIAL
     mv      a1, s3
     sub     a2, s6, s3
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_INITIAL
     LEAVE   COPY_LOCALS, 32
 END_FUNCTION quic_client_hello
 
@@ -1616,48 +1649,132 @@ LOCAL_FUNCTION quic_sigalgs_ok
 END_FUNCTION quic_sigalgs_ok
 
 /*
- * quic_on_cr(p, end) -> 0 or an error: a CertificateRequest with an empty
- * context, whose signature_algorithms list ecdsa_secp256r1_sha256.
- * s2 the TLS block. s3 position, s4 end, s5 found.
+ * quic_on_cr(input, span, outcome) -> status. Check each enclosing vector
+ * before loading its fields. A trailing body sets a private marker of 1
+ * until uniqueness has been checked.
  */
 LOCAL_FUNCTION quic_on_cr
-    ENTER   0, 32
-    mv      s4, a1
-    li      s5, 0
-    TLS_RD8 80f
-    bnez    a1, 81f
-    mv      a1, s4
-    TLS_RD16 80f
-    add     t0, a0, a1
-    bne     t0, s4, 80f
-    mv      s3, a0
-1:  bgeu    s3, s4, 5f
-    mv      a0, s3
-    mv      a1, s4
-    TLS_RD16 80f
-    mv      s6, a1
-    mv      a1, s4
-    TLS_RD16 80f
-    add     s7, a0, a1
-    bltu    s4, s7, 80f
-    mv      s3, s7
-    li      t0, 0x000D
-    bne     s6, t0, 1b
-    TLS_SIGALGS s7, 80f
-    or      s5, s5, a0
-    j       1b
-5:  beqz    s5, 82f
+    ld      a3, 8(a1)
+    ld      a1, 0(a1)
+    bgeu    a1, a3, 80f
+    add     t3, a0, a1
+    lbu     a7, 0(t3)
+    li      t0, (TLS_ERR + ALERT_MISSING_EXT)
+    beq     a7, zero, 1f
+    li      t0, (TLS_ERR + ALERT_ILLEGAL)
+1:
+    add     a1, a1, a7
+    addi    a1, a1, 1
+    addi    a4, a1, 2
+    bltu    a3, a4, 80f
+    add     t3, a0, a1
+    lbu     a6, 0(t3)
+    slli    a6, a6, 8
+    lbu     t1, 1(t3)
+    add     a6, a6, t1
+    add     a6, a6, a4
+    bltu    a3, a6, 80f
+    beq     a6, a3, 2f
     li      t0, 1
-    sd      t0, T_CERT_REQ(s2)
+2:
+    mv      a3, a6
+    mv      a1, a4
+    /* Validate the next extension before inspecting its data. */
+3:
+    beq     a1, a3, 70f
+    addi    a6, a1, 4
+    bltu    a3, a6, 80f
+    add     t3, a0, a1
+    lbu     a5, 0(t3)
+    slli    a5, a5, 8
+    lbu     t1, 1(t3)
+    add     a5, a5, t1
+    add     t3, a0, a1
+    lbu     a7, 2(t3)
+    slli    a7, a7, 8
+    lbu     t1, 3(t3)
+    add     a7, a7, t1
+    add     a6, a6, a7
+    bltu    a3, a6, 80f
+    li      t5, (TLS_ERR + ALERT_ILLEGAL)
+    beq     t0, t5, 60f
+    mv      t2, a4
+    /* The prefix consists entirely of complete, bounded extensions. */
+4:
+    beq     t2, a1, 5f
+    add     t3, a0, t2
+    lbu     a7, 0(t3)
+    slli    a7, a7, 8
+    lbu     t1, 1(t3)
+    add     a7, a7, t1
+    beq     a7, a5, 50f
+    add     t3, a0, t2
+    lbu     a7, 2(t3)
+    slli    a7, a7, 8
+    lbu     t1, 3(t3)
+    add     a7, a7, t1
+    add     t2, t2, a7
+    addi    t2, t2, 4
+    j       4b
+    /* ETHLIB allowedExtension for the CertificateRequest context. */
+5:
+    li      t5, 1
+    beq     t0, t5, 60f
+    li      t5, 13
+    beq     a5, t5, 6f
+    li      t5, 57
+    bltu    t5, a5, 60f
+    li      a7, 0x20a3e000039c403
+    srl     a7, a7, a5
+    andi    t4, a7, 1
+    bnez    t4, 50f
+    j       60f
+    /* A signature list has a two-byte size and one or more complete pairs. */
+6:
+    li      t0, (TLS_ERR + ALERT_DECODE)
+    addi    t2, a1, 8
+    bltu    a6, t2, 60f
+    add     t3, a0, a1
+    lbu     a7, 4(t3)
+    slli    a7, a7, 8
+    lbu     t1, 5(t3)
+    add     a7, a7, t1
+    andi    t4, a7, 1
+    bnez    t4, 60f
+    addi    t2, a1, 6
+    add     a7, a7, t2
+    bne     a7, a6, 60f
+    li      t0, (TLS_ERR + ALERT_HANDSHAKE)
+7:
+    add     t3, a0, t2
+    lbu     a7, 0(t3)
+    slli    a7, a7, 8
+    lbu     t1, 1(t3)
+    add     a7, a7, t1
+    li      t5, 0x0403
+    beq     a7, t5, 8f
+    addi    t2, t2, 2
+    bne     t2, a6, 7b
+    j       60f
+8:
+    li      t0, 0
+    j       60f
+50:
+    li      t0, (TLS_ERR + ALERT_ILLEGAL)
+60:
+    mv      a1, a6
+    j       3b
+70:
+    li      t5, 1
+    bne     t0, t5, 90f
+80:
+    li      t0, (TLS_ERR + ALERT_DECODE)
+90:
+    sd      t0, 0(a2)
     li      a0, 0
-    j       9f
-80: li      a0, (TLS_ERR + ALERT_DECODE)
-    j       9f
-81: li      a0, (TLS_ERR + ALERT_ILLEGAL)
-    j       9f
-82: li      a0, (TLS_ERR + ALERT_HANDSHAKE)
-9:  LEAVE   0, 32
+    ret
 END_FUNCTION quic_on_cr
+.space 4  /* retain the zero halfword fetched with the compressed return */
 
 /*
  * quic_on_cert(p, end) -> 0 or an error: a Certificate with an empty context
@@ -1740,48 +1857,6 @@ LOCAL_FUNCTION quic_on_cert
     li      a0, (TLS_ERR + ALERT_BAD_CERT)
 9:  LEAVE   COPY_LOCALS, 32
 END_FUNCTION quic_on_cert
-
-/*
- * quic_peer_id_ok() -> 1 when the peer ID the dialer named is the multihash of
- * the peer's host key: identity for a protobuf of at most 42 bytes, else
- * SHA-256 (libp2p peer IDs). s2 the TLS block.
- */
-.set PI_LIST, 0                         /* ByteList: 24 + 128 */
-.set PI_ID, 152                         /* 48 bytes */
-.set PI_FRAME, 208
-LOCAL_FUNCTION quic_peer_id_ok
-    ENTER   COPY_LOCALS + 32, PI_FRAME
-    ld      s3, (T_PEER + QUIC_CI_HOST_LEN)(s2)
-    li      t0, 42
-    bltu    t0, s3, 1f
-    sb      zero, (FL + PI_ID)(sp)
-    sb      s3, (FL + PI_ID + 1)(sp)
-    addi    a0, sp, (FL + PI_ID + 2)
-    addi    a1, s2, (T_PEER + QUIC_CI_HOST)
-    mv      a2, s3
-    COPY_BYTES 0, PI_FRAME
-    addi    s4, s3, 2
-    j       2f
-1:  BYTELIST sp, (FL + PI_LIST), 152, s3
-    addi    a0, sp, (FL + PI_LIST + 24)
-    addi    a1, s2, (T_PEER + QUIC_CI_HOST)
-    mv      a2, s3
-    COPY_BYTES 0, PI_FRAME
-    li      t0, 0x12
-    sb      t0, (FL + PI_ID)(sp)
-    li      t0, 0x20
-    sb      t0, (FL + PI_ID + 1)(sp)
-    addi    a0, sp, (FL + PI_LIST)
-    addi    a1, sp, (FL + PI_ID + 2)
-    CALL_GLOBAL crypto_sha256
-    li      s4, 34
-2:  addi    a0, sp, (FL + PI_ID)
-    mv      a1, s4
-    addi    a2, s2, T_PID
-    ld      a3, T_PID_LEN(s2)
-    BYTES_IS (FL + PI_FRAME + COPY_LOCALS)
-    LEAVE   COPY_LOCALS + 32, PI_FRAME
-END_FUNCTION quic_peer_id_ok
 
 /*
  * quic_on_cv(p, end, server) -> 0 or an error: the peer's CertificateVerify
@@ -1919,16 +1994,14 @@ LOCAL_FUNCTION quic_client_finish
     SCR     s3, SC_TLS
     CERT_MESSAGE_TO_TLS CM_CLIENT_REQUEST
     mv      a1, s3
-    li      a0, SPACE_HANDSHAKE
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE
     bnez    a0, 9f
     mv      a0, s3
     li      a1, 0
     call    quic_cv_message
     sub     a2, a0, s3
     mv      a1, s3
-    li      a0, SPACE_HANDSHAKE
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE
     bnez    a0, 9f
 1:  SCR     s3, SC_TLS
     mv      a0, s3
@@ -1936,8 +2009,7 @@ LOCAL_FUNCTION quic_client_finish
     call    quic_fin_message
     sub     a2, a0, s3
     mv      a1, s3
-    li      a0, SPACE_HANDSHAKE
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE
     bnez    a0, 9f
     CONNECTION_REQUEST
     call    quic_handshake_complete
@@ -2229,10 +2301,9 @@ LOCAL_FUNCTION quic_server_hello
     addi    a1, a1, -4
     addi    a0, s3, 1
     PUT24_TO_PACKET
-    li      a0, SPACE_INITIAL
     mv      a1, s3
     sub     a2, s6, s3
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_INITIAL
     LEAVE   COPY_LOCALS, 32
 END_FUNCTION quic_server_hello
 
@@ -2278,37 +2349,32 @@ LOCAL_FUNCTION quic_server_flight
     addi    a1, a1, -4
     addi    a0, s3, 1
     PUT24_TO_PACKET
-    li      a0, SPACE_HANDSHAKE
     mv      a1, s3
     sub     a2, s5, s3
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE
     bnez    a0, 9f
     /* CertificateRequest: empty context, signature_algorithms. */
-    li      a0, SPACE_HANDSHAKE
     lla     a1, 617f
     li      a2, 17
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE
     bnez    a0, 9f
     CERT_MESSAGE_TO_TLS CM_SERVER_REQUEST
     mv      a1, s3
-    li      a0, SPACE_HANDSHAKE
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE
     bnez    a0, 9f
     mv      a0, s3
     li      a1, 1
     call    quic_cv_message
     sub     a2, a0, s3
     mv      a1, s3
-    li      a0, SPACE_HANDSHAKE
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE
     bnez    a0, 9f
     mv      a0, s3
     addi    a1, s2, T_S_HS
     call    quic_fin_message
     sub     a2, a0, s3
     mv      a1, s3
-    li      a0, SPACE_HANDSHAKE
-    call    quic_crypto_out
+    CRYPTO_OUT SPACE_HANDSHAKE
     bnez    a0, 9f
     call    quic_app_keys
     li      t0, TS_WAIT_CCERT
@@ -2316,6 +2382,7 @@ LOCAL_FUNCTION quic_server_flight
     li      a0, 0
 9:  LEAVE   (COPY_LOCALS + CM_LOCALS), 32
 END_FUNCTION quic_server_flight
+.space 32  /* retain downstream linked placements */
 
 /* ---------------------------------------------------------------- Messages in */
 
@@ -2397,10 +2464,19 @@ LOCAL_FUNCTION quic_tls_message
     bne     s3, t0, 90f
     li      t0, 13
     bne     s4, t0, 4f
-    mv      a0, s5
-    mv      a1, s6
+    andi    a0, s5, -8
+    sub     t0, s5, a0
+    sub     t1, s6, a0
+    sd      t0, 80(sp)
+    sd      t1, 88(sp)
+    addi    a1, sp, 80
+    addi    a2, sp, 96
     call    quic_on_cr
+    bnez    a0, 91f
+    ld      a0, 96(sp)
     bnez    a0, 99f
+    li      t0, 1
+    sd      t0, T_CERT_REQ(s2)
     li      t0, TS_WAIT_CERT
     j       97f
 4:  li      t0, SPACE_HANDSHAKE             # client: Certificate

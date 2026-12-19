@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Models.RISCV64WordRAM
 import Expected.QuicTlsAppendBaseline
 
@@ -115,15 +116,15 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   code : ∀ i < bytes.length,
     liveByte s s.machine (atOffset l.actualEntry i) = bytes[i]! ∧
     s.footprint (s.physicalAt (atOffset l.actualEntry i)).toNat
-  fetchGrant : ∀ m, ProtectedFrame s.footprint s.machine m → ∀ i ∈ offsets,
+  fetchGrant : ∀ m, ResidentFrame s.footprint s.machine m → ∀ i ∈ offsets,
     InitialFetchGranules (view s m) m (atOffset l.actualEntry i) (halfword i) (halfword (i+2))
-  readGrant : ∀ m, ProtectedFrame s.footprint s.machine m →
+  readGrant : ∀ m, ResidentFrame s.footprint s.machine m →
     ∀ a w, ReadScope (key l s) a w →
       OrdinaryRead (view s m) m a w (.Load .Data) ∧
       (transform_effective_address (.Virtaddr a) (.Load .Data)).run m = .ok (.Virtaddr a) m
-  countGrant : ∀ m, ProtectedFrame s.footprint s.machine m →
+  countGrant : ∀ m, ResidentFrame s.footprint s.machine m →
     OrdinaryWordWrite m (key l s).state (s.physicalAt (key l s).state)
-  byteGrant : ∀ m, ProtectedFrame s.footprint s.machine m →
+  byteGrant : ∀ m, ResidentFrame s.footprint s.machine m →
     ∀ i < capacity, let a := atOffset (key l s).state (8 + i);
       OrdinaryByteWrite m a (s.physicalAt a)
   countContiguous : ∀ i < 8,
@@ -133,7 +134,7 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
     s.physicalAt a = s.physicalAt other → a = other
 
 def frame (s t : Guest) : Prop :=
-  ProtectedFrame s.footprint s.machine t.machine ∧
+  ResidentFrame s.footprint s.machine t.machine ∧
   {t.machine with regs := s.machine.regs, mem := s.machine.mem} = s.machine ∧
   {t with machine := s.machine} = s
 

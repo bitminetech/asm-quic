@@ -20,7 +20,12 @@ CALLEES = {
     "quic_stream_reset_local": (("quic_stream_drop", 1),),
     "quic_conn_free": (("quic_heap_free", 6), ("quic_stream_at", 1), ("quic_stream_free", 1)),
     "quic_frame_close": (("quic_v3", 1), ("quic_conn_drain", 1)),
+    "quic_frame_stream": (("quic_on_stream_frame", 1),),
     "quic_on_stream_frame": (("quic_peer_stream", 1), ("quic_rx_limits", 1), ("quic_segment_add", 1)),
+    "quic_ack_frame": (("quic_vput", 6),),
+    "quic_on_loss_timer": (("quic_space", 4), ("quic_detect_loss", 1), ("quic_ring_tidy", 1),
+                           ("quic_set_loss_timer", 2), ("quic_pto_period", 1), ("quic_crypto_unacked", 1)),
+    "quic_crypto_out": (("quic_heap_alloc", 1), ("quic_tls_append", 1)),
     "quic_segment_add": (("quic_heap_alloc", 1),),
     "quic_cert_exts": (("quic_der_next", 5), ("quic_ext_understood", 1)),
     "quic_der_time": (("quic_der_digits", 1),),
@@ -76,13 +81,13 @@ DROP_RX_SETUP = {
 
 # Eight instructions of setup, the direct call and the first continuation.
 DER_GET_WINDOWS = {
-    "linux-arm64": "4ef1acf2c55643fb76f8c91ecc1af85f3685bb38e45bd8773826a7a6cb64ebf9",
-    "linux-riscv64": "7c636100e2747f2d94a82e835f4565a27c172538aeb2a6fd50bd1bd8e6ce97be",
-    "linux-x86_64": "e2f7c56d206ef0a936ec9dbc727f65fb1999165ad20eeb965c5c4973a88bdb68",
-    "macos-arm64": "4ef1acf2c55643fb76f8c91ecc1af85f3685bb38e45bd8773826a7a6cb64ebf9",
-    "macos-x86_64": "e2f7c56d206ef0a936ec9dbc727f65fb1999165ad20eeb965c5c4973a88bdb68",
-    "windows-arm64": "4ef1acf2c55643fb76f8c91ecc1af85f3685bb38e45bd8773826a7a6cb64ebf9",
-    "windows-x86_64": "e2f7c56d206ef0a936ec9dbc727f65fb1999165ad20eeb965c5c4973a88bdb68"
+    "linux-arm64": "e5f0b1714fa2b3e92216693b84236026f53ba01ea5c6b6ebb82549da0a36955d",
+    "linux-riscv64": "3c4c8a7206bbfbe0a06792c4338c8a4a7752d4c4951375044be9b8c808dfa426",
+    "linux-x86_64": "6265e6c0a708d79bd49d2268744ce43e215568acd9ae891928fd5f6c46eb2e0a",
+    "macos-arm64": "e5f0b1714fa2b3e92216693b84236026f53ba01ea5c6b6ebb82549da0a36955d",
+    "macos-x86_64": "6265e6c0a708d79bd49d2268744ce43e215568acd9ae891928fd5f6c46eb2e0a",
+    "windows-arm64": "e5f0b1714fa2b3e92216693b84236026f53ba01ea5c6b6ebb82549da0a36955d",
+    "windows-x86_64": "6265e6c0a708d79bd49d2268744ce43e215568acd9ae891928fd5f6c46eb2e0a"
 }
 
 DER_PUT_WINDOWS = {
@@ -166,7 +171,11 @@ MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer",
             "FrameClose": ("quic_frame_close", 1),
             "OnMaxStreamData": ("quic_on_max_stream_data", 1),
             "OnStopSending": ("quic_on_stop_sending", 1),
+            "FrameStream": ("quic_frame_stream", 1),
             "OnStreamFrame": ("quic_on_stream_frame", 1),
+            "AckFrame": ("quic_ack_frame", 1),
+            "OnLossTimer": ("quic_on_loss_timer", 1),
+            "CryptoOut": ("quic_crypto_out", 10),
             "SegmentAdd": ("quic_segment_add", 1),
             "CertExts": ("quic_cert_exts", 1),
             "DerTime": ("quic_der_time", 2),
@@ -649,6 +658,18 @@ def frame_close_registration(prefix, isa, target, profile):
         f"(m.drainEntry.toNat, {drain}.map UInt8.toNat, [])])")
 
 
+def frame_stream_registration(prefix, isa, target, profile):
+    root = "Quic.FrameStream.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, m.incoming.map edge, "
+        "[m.receiver].map edge, "
+        "[(m.receiverEntry.toNat, (Quic.OnStreamFrame.Registered.fetchImage p).map UInt8.toNat, ([] : List Nat))])")
+
+
 def on_stream_frame_registration(prefix, isa, target, profile):
     root = "Quic.OnStreamFrame.Registered"
     table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
@@ -662,6 +683,81 @@ def on_stream_frame_registration(prefix, isa, target, profile):
         f"((Quic.RxLimits.linkedEntry p).toNat, Quic.RxLimits.{prefix.split('.')[-1]}.image.map UInt8.toNat, ([] : List Nat)), "
         "((Quic.SegmentAdd.Registered.linkMap p).entry.toNat, "
         "(Quic.SegmentAdd.Registered.fetchImage p).map UInt8.toNat, ([] : List Nat))])")
+
+
+def ack_frame_registration(prefix, isa, target, profile):
+    root = "Quic.AckFrame.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    image = {"arm64": "Quic.Vput.ARM64.imageBytes", "x86_64": "Quic.Vput.X86_64.bytes",
+             "riscv64": "Quic.Vput.RISCV64.imageBytes.map UInt8.ofBitVec"}[isa]
+    tail = "[1, 0]" if isa == "riscv64" else "[]"
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, [edge m.incoming], "
+        "m.nested.map (fun c => edge c.edge), "
+        f"(m.nested.map (fun c => c.entry.toNat)).eraseDups.map (fun dest => "
+        f"(dest, ({image}).map UInt8.toNat, ({tail} : List Nat))))")
+
+
+def on_loss_timer_registration(prefix, isa, target, profile):
+    root = "Quic.OnLossTimer.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    scope = {"arm64": "arm", "x86_64": "x86", "riscv64": "rv64"}[isa]
+    system = "" if isa == "riscv64" else " ." + target.split("-")[0]
+    arch = prefix.split(".")[-1]
+    period = {
+        "arm64": "(Quic.PTOPeriodUncapped.ARM64.words.flatMap fun w => "
+                 "[0,8,16,24].map fun n => UInt8.ofNat ((w >>> n).toNat))",
+        "x86_64": "Quic.PTOPeriodUncapped.X86_64.byteImage",
+        "riscv64": "Quic.PTOPeriodUncapped.RISCV64.bytes",
+    }[isa]
+    tail = "[19, 0]" if isa == "riscv64" else "[]"
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, [edge m.incoming], "
+        f"m.nested.map (fun c => (edge c.edge, c.entry.toNat, (match c.kind with "
+        "| .space => 0 | .detect => 1 | .tidy => 2 | .timer => 3 | .period => 4 | .unacked => 5 : Nat))), "
+        f"[((Quic.Space.Registered.image .{profile}).map UInt8.toNat, ({tail} : List Nat)), "
+        "((Quic.DetectLoss.Registered.fetchImage p).map UInt8.toNat, []), "
+        f"((Quic.RingTidy.Registered.{scope}{system}).image.map UInt8.toNat, {tail}), "
+        f"((Quic.SetLossTimer.RFC9002.Registered.fetchImage .{profile}).map UInt8.toNat, []), "
+        f"({period}.map UInt8.toNat, {tail}), "
+        f"((Quic.CryptoUnacked.{arch}.registered{system}).image.map UInt8.toNat, [])])")
+
+
+def timer_edges(isa, registration):
+    sites, entry, body, calls, nested, images = registration
+    order = (0, 1, 2, 3, 0, 4, 0, 0, 5, 3)
+    require(len(images) == 6 and tuple(k for _, _, k in nested) == order,
+            "incorrect timer callee sequence")
+    leaves = []
+    for i, (data, tail) in enumerate(images):
+        addresses = {address for _, address, k in nested if k == i}
+        require(len(addresses) == 1, "inconsistent timer callee address")
+        leaves.append((addresses.pop(), data, tail))
+    windows = [edge for edge, _, _ in nested]
+    return release_edges("OnLossTimer", isa, (sites, entry, body, calls, windows, leaves))
+
+
+def crypto_out_registration(prefix, isa, target, profile):
+    root = "Quic.CryptoOut.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    system = "" if isa == "riscv64" else " ." + target.split("-")[0]
+    arch = prefix.split(".")[-1]
+    alloc = f"(Quic.HeapAlloc.{arch}.registered{system}).image"
+    append = f"(Quic.TlsAppend.{arch}.registered{system}).image"
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, m.incoming.map edge, "
+        "[m.alloc, m.append].map edge, "
+        f"[(m.allocEntry.toNat, {alloc}.map UInt8.toNat, ([] : List Nat)), "
+        f"(m.appendEntry.toNat, {append}.map UInt8.toNat, ([] : List Nat))])")
 
 
 def segment_add_registration(prefix, isa, target, profile):
@@ -867,23 +963,28 @@ def stream_free_registration(prefix, isa, target, profile):
 def release_edges(parent, isa, registration):
     sites, entry, body, calls, windows, leaves = registration
     nested = []
-    targets = {"OnStreamFrame": (0, 1, 2), "SegmentAdd": (0,), "CertExts": (0, 0, 0, 0, 0, 1), "DerTime": (0,), "OnResetStream": (0, 1, 2), "OnStopSending": (0, 1), "OnMaxStreamData": (0,), "PeerStream": (0, 1), "FrameClose": (0, 1), "RecordSent": (0, 1, 2, 3), "OnStreamWrite": (0, 1, 2, 3), "OnOpenStream": (0, 1, 2, 3), "StreamNew": (0, 1, 2), "ConnFree": (0, 0, 0, 0, 0, 0, 1, 2),
+    targets = {"AckFrame": (0,) * 6, "OnLossTimer": (0, 1, 2, 3, 0, 4, 0, 0, 5, 3), "CryptoOut": (0, 1), "FrameStream": (0,), "OnStreamFrame": (0, 1, 2), "SegmentAdd": (0,), "CertExts": (0, 0, 0, 0, 0, 1), "DerTime": (0,), "OnResetStream": (0, 1, 2), "OnStopSending": (0, 1), "OnMaxStreamData": (0,), "PeerStream": (0, 1), "FrameClose": (0, 1), "RecordSent": (0, 1, 2, 3), "OnStreamWrite": (0, 1, 2, 3), "OnOpenStream": (0, 1, 2, 3), "StreamNew": (0, 1, 2), "ConnFree": (0, 0, 0, 0, 0, 0, 1, 2),
                "StreamFree": (0, 1, 1, 2, 3)}[parent]
     for (pc, setup, raw, resume), index in zip(windows, targets, strict=True):
         start = pc - entry
         end = start + len(raw)
         require(setup and start - len(setup) in sites and body[start-len(setup):start] == setup,
                 f"incorrect {parent} call preparation")
-        require(end in sites and end + len(resume) in sites and body[end:end+len(resume)] == resume,
+        # The probe timer resumes at the epilogue and covers the final return.
+        ends_at_return = parent == "OnLossTimer" and pc == windows[-1][0]
+        boundary = end + len(resume) == len(body) if ends_at_return else end + len(resume) in sites
+        require(end in sites and boundary and body[end:end+len(resume)] == resume,
                 f"incorrect {parent} continuation")
         nested.append((pc, leaves[index][0], raw, resume))
-    padding = {"OnStreamFrame": [], "SegmentAdd": [0, 0], "CertExts": [19, 0], "DerTime": [], "OnResetStream": [19, 0], "OnStopSending": [1, 0], "OnMaxStreamData": [19, 0], "PeerStream": [0, 0], "FrameClose": [0, 0], "RecordSent": [0, 0], "OnStreamWrite": [0, 0], "OnOpenStream": [0, 0], "StreamNew": [19, 0],
+    padding = {"AckFrame": [19, 0], "OnLossTimer": [19, 0], "CryptoOut": [0, 0], "FrameStream": [0, 0], "OnStreamFrame": [], "SegmentAdd": [0, 0], "CertExts": [19, 0], "DerTime": [], "OnResetStream": [19, 0], "OnStopSending": [1, 0], "OnMaxStreamData": [19, 0], "PeerStream": [0, 0], "FrameClose": [0, 0], "RecordSent": [0, 0], "OnStreamWrite": [0, 0], "OnOpenStream": [0, 0], "StreamNew": [19, 0],
                "ConnFree": [19, 0], "StreamFree": [1, 0]}[parent]
     return sites, entry, calls, nested, leaves, body + (padding if isa == "riscv64" else []), b""
 
 
 def multiple_placement(args, target, path, model, registration, parent):
-    if parent in ("OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree"):
+    if parent == "OnLossTimer":
+        sites, entry, calls, inner, leaves, body, tail = timer_edges(args.isa, registration)
+    elif parent in ("AckFrame", "CryptoOut", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree"):
         sites, entry, calls, inner, leaves, body, tail = release_edges(parent, args.isa, registration)
     elif parent in ("StreamLost", "Conn", "Stream", "OnStreamClose"):
         sites, entry, calls, inner, leaves, body, tail = single_call_edges(parent, args.isa, registration)
@@ -917,7 +1018,7 @@ def multiple_placement(args, target, path, model, registration, parent):
                      fetch_tail=tail, children=[(dest, bytes(data + suffix)) for dest, data, suffix in leaves
                                                 if parent in ("DropSpaceRecords", "HistoryReserve", "StreamLost",
                                                               "Conn", "Stream", "OnStreamClose", "OnClose",
-                                                              "ConnDeadline", "CheckEvent", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamDrop",
+                                                              "ConnDeadline", "CheckEvent", "AckFrame", "OnLossTimer", "CryptoOut", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamDrop",
                                                               "StreamResetLocal", "OnStreamReset", "StreamAdvance",
                                                               "Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss", "RecordGone", "RefLost", "RefAcked", "StreamAcked")])
     children = {}
@@ -928,7 +1029,7 @@ def multiple_placement(args, target, path, model, registration, parent):
                 continue
             i = sites.index(pc - entry)
             start, resume, end = sites[i:i+3]
-            if parent in ("OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream"):
+            if parent in ("AckFrame", "OnLossTimer", "CryptoOut", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream"):
                 # release_edges has checked the entire resume window. Each child
                 # records just the first instruction in its incoming edge.
                 require(resume + len(after) >= end, f"incomplete {parent} continuation")
@@ -991,8 +1092,16 @@ def check_multiple_callees(entry, records):
 def registration(name, prefix, isa, target, profile):
     if name == "FrameClose":
         return frame_close_registration(prefix, isa, target, profile)
+    if name == "FrameStream":
+        return frame_stream_registration(prefix, isa, target, profile)
     if name == "OnStreamFrame":
         return on_stream_frame_registration(prefix, isa, target, profile)
+    if name == "AckFrame":
+        return ack_frame_registration(prefix, isa, target, profile)
+    if name == "OnLossTimer":
+        return on_loss_timer_registration(prefix, isa, target, profile)
+    if name == "CryptoOut":
+        return crypto_out_registration(prefix, isa, target, profile)
     if name == "SegmentAdd":
         return segment_add_registration(prefix, isa, target, profile)
     if name == "CertExts":
@@ -1119,7 +1228,7 @@ def check(args, manifest, model, name, registrations):
             continue
         sites, entry, calls, callee, offsets, body, *extra = registrations[target]
         if name == "V2":
-            require(len(calls) == 6 and len(set(offsets)) == len(offsets) == 2, "wrong varint call roster")
+            require(len(calls) == 5 and len(set(offsets)) == len(offsets) == 2, "wrong varint call roster")
             reg = [(entry, pc, raw, ret) for pc, _, raw, ret in calls]
             tail = bytes.fromhex("1300") if target.endswith("-riscv64") else b""
             opts = dict(setups={pc: bytes(buf) for pc, buf, _, _ in calls}, fetch_tail=tail)

@@ -1005,7 +1005,7 @@ LOCAL_FUNCTION quic_frames
     li      t0, 0x17
     bgeu    t0, s6, 33f
     li      t0, 0x18
-    beq     s6, t0, 35f
+    beq     s6, t0, 25f
     li      t0, 0x19
     beq     s6, t0, 33f
     li      t0, 0x1A
@@ -1093,22 +1093,37 @@ LOCAL_FUNCTION quic_frames
     bnez    t0, 80f
     mv      a0, s2
     mv      a1, s3
-    QUIC_VGET_WIRE (FL)
-    beqz    a0, 81f
+    QUIC_VGET_WIRE (FL), 81f
     sub     t1, s3, a0
     bltu    t1, a1, 81f
     beqz    a1, 81f
     add     s2, a0, a1
     j       1b
-25: mv      a0, s2                          # STREAM
-    mv      a1, s3
-    mv      a2, s6
-    call    quic_frame_stream
-    j       60f
+25: mv      a0, s9                          # STREAM or NEW_CONNECTION_ID
+    addi    a1, sp, FL
+    addi    a2, s10, SC_PKT_BUF
+    sub     t0, s1, a0
+    sub     t1, s2, a2
+    sub     t2, s3, a2
+    sd      t0, 0(a1)
+    sd      t1, 8(a1)
+    sd      t2, 16(a1)
+    sd      s6, 24(a1)
+    addi    a3, a1, 32
+    li      t0, 0x18
+    bne     s6, t0, 26f
+    call    quic_frame_new_cid
+    j       27f
+26: call    quic_frame_stream
+27: bnez    a0, 81f
+    ld      a0, (FL + 32)(sp)
+    ld      s2, (FL + 40)(sp)
+    add     s2, s2, s10
+    addi    s2, s2, SC_PKT_BUF
+    j       61f
 30: mv      a0, s2                          # MAX_DATA
     mv      a1, s3
-    QUIC_VGET_WIRE (FL)
-    beqz    a0, 81f
+    QUIC_VGET_WIRE (FL), 81f
     mv      s2, a0
     LDX     t0, s1, C_TX_MAX
     bgeu    t0, a1, 1b
@@ -1129,8 +1144,7 @@ LOCAL_FUNCTION quic_frames
     j       61f
 32: mv      a0, s2                          # MAX_STREAMS (bidirectional)
     mv      a1, s3
-    QUIC_VGET_WIRE (FL)
-    beqz    a0, 81f
+    QUIC_VGET_WIRE (FL), 81f
     mv      s2, a0
     li      t0, 1
     slli    t0, t0, 60
@@ -1146,8 +1160,7 @@ LOCAL_FUNCTION quic_frames
     j       1b
 33: mv      a0, s2                          # MAX_STREAMS (uni), DATA_BLOCKED, STREAMS_BLOCKED, RETIRE_CONNECTION_ID: one varint
     mv      a1, s3
-    QUIC_VGET_WIRE (FL)
-    beqz    a0, 81f
+    QUIC_VGET_WIRE (FL), 81f
     mv      s2, a0
     j       36f
 34: mv      a0, s2                          # STREAM_DATA_BLOCKED: two varints
@@ -1156,10 +1169,6 @@ LOCAL_FUNCTION quic_frames
     beqz    a0, 81f
     mv      s2, a0
     j       1b
-35: mv      a0, s2                          # NEW_CONNECTION_ID
-    mv      a1, s3
-    call    quic_frame_new_cid
-    j       60f
 37: sub     t0, s3, s2                      # PATH_CHALLENGE
     li      t1, 8
     bltu    t0, t1, 81f
@@ -1208,10 +1217,6 @@ LOCAL_FUNCTION quic_frames
     bnez    a0, 81f
     li      a0, -1
     j       99f
-60: beqz    a0, 81f                         # a0 the position, a1 the error
-    bnez    a1, 98f
-    mv      s2, a0
-    j       1b
 61: bnez    a0, 97f                         # a0 the error
     j       1b
 80: li      a0, ERR_PROTOCOL
@@ -1225,7 +1230,6 @@ LOCAL_FUNCTION quic_frames
 99: mv      a1, s5
     LEAVE   V2_CALL_FRAME + COPY_LOCALS + QFA_CALL_FRAME, 0, 2
 END_FUNCTION quic_frames
-.space 16  /* retain the placement of downstream linked functions */
 
 /* quic_v2(wire, available, out) -> status. Publish only after both reads. */
 LOCAL_FUNCTION quic_v2
@@ -1406,58 +1410,73 @@ LOCAL_FUNCTION quic_frame_ack
 END_FUNCTION quic_frame_ack
 
 /*
- * quic_frame_stream(p, end, type) -> a0 the position after the STREAM frame
- * or 0; a1 0 or the error.
- * s2 position, s3 end, s4 type, s5 id, s6 offset, s7 the frame end.
+ * quic_frame_stream(state, request, packet, outcome) -> status.
+ * Test type bits 8, 4 and 2 in turn for ID, OFF and LEN. Stage zero
+ * for absent fields and check the body before entering the receiver.
  */
 LOCAL_FUNCTION quic_frame_stream
-    ENTER   VGET_FRAME + 16
-    mv      s2, a0
-    mv      s3, a1
-    mv      s4, a2
-    mv      a1, s3
-    QUIC_VGET_WIRE (FL), 8f
-    mv      s2, a0
-    mv      s5, a1
-    li      s6, 0
-    andi    t0, s4, 4
-    beqz    t0, 1f
-    mv      a1, s3
-    QUIC_VGET_WIRE (FL), 8f
-    mv      s2, a0
-    mv      s6, a1
-1:  sub     a3, s3, s2                      # no LEN: to the end of the packet
-    andi    t0, s4, 2
-    beqz    t0, 2f
+    ENTER   16, 0, 1
+    mv      s1, a0
+    mv      s2, a2
+    mv      s3, a3
+    ld      t2, 0(a1)
+    ld      t0, 8(a1)
+    ld      s4, 24(a1)
+    ld      a1, 16(a1)
+    sd      t2, 80(sp)
     mv      a0, s2
-    mv      a1, s3
-    QUIC_VGET_WIRE (FL), 8f
-    mv      s2, a0
-    sub     t0, s3, s2
-    bltu    t0, a1, 8f
-    mv      a3, a1
-2:  add     s7, s2, a3
-    sub     t0, s1, s9
-    sd      t0, FL(sp)
-    sd      s5, (FL + 8)(sp)
-    sd      s6, (FL + 16)(sp)
-    sd      a3, (FL + 24)(sp)
-    andi    t0, s2, 7
-    andi    t1, s4, 1
-    sd      t0, (FL + 32)(sp)
-    sd      t1, (FL + 40)(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    andi    a2, s2, -8
-    addi    a3, sp, FL + 48
+    addi    a2, sp, 88
+    li      t1, 8
+1:  li      a5, 0
+    and     t2, s4, t1
+    beqz    t2, 3f
+    bgeu    t0, a1, 8f
+    add     a7, a0, t0
+    lbu     a3, 0(a7)
+    srli    a4, a3, 6
+    li      a6, 1
+    sll     a4, a6, a4
+    sub     a5, a1, t0
+    bltu    a5, a4, 8f
+    add     a4, a4, t0
+    andi    a5, a3, 0x3f
+    addi    t0, t0, 1
+2:  bgeu    t0, a4, 3f
+    add     a7, a0, t0
+    lbu     a7, 0(a7)
+    slli    a5, a5, 8
+    or      a5, a5, a7
+    addi    t0, t0, 1
+    j       2b
+3:  sd      a5, 0(a2)
+    addi    a2, a2, 8
+    srli    t1, t1, 1
+    li      t2, 1
+    bne     t1, t2, 1b
+    sub     t2, a1, t0
+    ld      t3, 104(sp)
+    bltu    t2, t3, 8f
+    andi    t4, s4, 2
+    bnez    t4, 4f
+    mv      t3, t2
+4:  sd      t3, 104(sp)
+    add     s5, t0, t3
+    andi    t2, t0, 7
+    andi    t3, s4, 1
+    sd      t2, 112(sp)
+    sd      t3, 120(sp)
+    andi    t0, t0, -8
+    mv      a0, s1
+    addi    a1, sp, 80
+    add     a2, s2, t0
+    mv      a3, s3
     call    quic_on_stream_frame
-    ld      a1, (FL + 48)(sp)
-    mv      a0, s7
+    sd      s5, 8(s3)
     j       9f
-8:  li      a0, 0
-    li      a1, 0
-9:  LEAVE   VGET_FRAME + 16
+8:  li      a0, 2
+9:  LEAVE   16, 0, 1
 END_FUNCTION quic_frame_stream
+.space 160  /* retain downstream function placement */
 
 /*
  * quic_frame_close(packet, bounds, conn, now) -> status
@@ -1495,95 +1514,163 @@ END_FUNCTION quic_frame_close
 .space 224  /* retain the placement of downstream linked functions */
 
 /*
- * quic_frame_new_cid(p, end) -> a0 the position after the NEW_CONNECTION_ID
- * frame, or 0; a1 0 or the error. We hold the peer's connection ID in use and
- * one spare (active_connection_id_limit 2); retire_prior_to moves us to the
- * spare and retires the old one.
- * s2 end, s3 seq, s4 retire_prior_to, s5 the ID, s6 its length, s7 the token, s8 the frame end.
+ * quic_frame_new_cid(state, request, packet, outcome) -> status.
+ * The shared frame request supplies the connection offset and the bounded
+ * packet cursor. Read the sequence number and retirement floor first.
  */
 LOCAL_FUNCTION quic_frame_new_cid
-    ENTER   V2_CALL_FRAME + COPY_LOCALS + CID_PUT_LOCALS
-    mv      s2, a1
-    QUIC_V2_WIRE
-    beqz    a0, 8f
-    ld      s3, (FL + 24)(sp)
-    ld      s4, (FL + 32)(sp)
-    bltu    s3, s4, 7f
-    bgeu    a0, s2, 8f
-    lbu     s6, 0(a0)
-    addi    a0, a0, 1
-    beqz    s6, 7f
-    li      t0, QUIC_CID_MAX
-    bltu    t0, s6, 7f
-    mv      s5, a0
-    add     s7, s5, s6
-    addi    s8, s7, 16
-    bltu    s2, s8, 8f
-    ld      t0, (C_RCID + QUIC_CID_LENGTH)(s1)
-    beqz    t0, 6f                          # the peer uses an empty ID
-    ld      t0, C_RCID_SEQ(s1)
-    beq     s3, t0, 5f                      # known
-    ld      t1, C_NCID_SEQ(s1)
-    beq     s3, t1, 5f
-    ld      t0, C_RETIRE_PRIOR(s1)
-    bgeu    t0, s4, 11f
-    mv      t0, s4
-11: sd      t0, C_RETIRE_PRIOR(s1)
-    bgeu    s3, t0, 1f
-    sd      s3, C_RETIRE_SEQ(s1)            # retired already
-    j       4f
-1:  ld      t1, C_NCID_SEQ(s1)              # the spare
+    ENTER   16, 0, 1
+    mv      s1, a0
+    mv      s2, a2
+    mv      s3, a3
+    ld      t2, 0(a1)
+    ld      t0, 8(a1)
+    ld      a1, 16(a1)
+    sd      t2, 80(sp)
+    mv      a0, s2
+    addi    a2, sp, 88
+    li      t1, 16
+1:  bgeu    t0, a1, 8f
+    add     a7, a0, t0
+    lbu     a3, 0(a7)
+    srli    a4, a3, 6
+    li      a6, 1
+    sll     a4, a6, a4
+    sub     a5, a1, t0
+    bltu    a5, a4, 8f
+    add     a4, a4, t0
+    andi    a5, a3, 0x3f
+    addi    t0, t0, 1
+2:  bgeu    t0, a4, 3f
+    add     a7, a0, t0
+    lbu     a7, 0(a7)
+    slli    a5, a5, 8
+    or      a5, a5, a7
+    addi    t0, t0, 1
+    j       2b
+3:  sd      a5, 0(a2)
+    addi    a2, a2, 8
+    srli    t1, t1, 1
+    li      t2, 4
+    bne     t1, t2, 1b
+    # Check both integers, the CID extent and all 16 token bytes before any write.
+    ld      s4, 88(sp)
+    ld      a0, 80(sp)
+    add     s1, s1, a0
+    bltu    s4, a5, 8f
+    bgeu    t0, a1, 8f
+    add     t2, s2, t0
+    lbu     a3, 0(t2)
+    addi    t0, t0, 1
+    beqz    a3, 8f
+    li      a7, QUIC_CID_MAX
+    bltu    a7, a3, 8f
+    sub     a7, a1, t0
+    addi    a1, a3, 16
+    bltu    a7, a1, 8f
+    add     a1, a1, t0
+    add     s2, s2, t0
+    ld      a7, C_RCID(s1)
+    beqz    a7, 70f
+    ld      a2, C_RETIRE_SEQ(s1)
+    ld      a7, C_RETIRE_PRIOR(s1)
+    bgeu    a5, a7, 10f
+    mv      a5, a7
+10: ld      a4, C_RCID_SEQ(s1)
+    ld      a6, C_NCID_SEQ(s1)
+    bgeu    s4, a5, 11f
+    # An already retired sequence still needs a retirement frame.
     li      t2, -1
-    beq     t1, t2, 2f
-    bgeu    t1, t0, 3f
-    sd      t1, C_RETIRE_SEQ(s1)            # the spare is retired: replace it
-2:  sd      s6, (FL + V2_CALL_FRAME)(sp)
-    addi    a2, s1, C_NCID
-    mv      a0, s5
-    addi    a1, sp, (FL + V2_CALL_FRAME)
-    CID_PUT_FROM_WIRE (FL + V2_CALL_FRAME + COPY_LOCALS)
-    sd      s3, C_NCID_SEQ(s1)
-    addi    a0, s1, C_NCID_TOKEN
-    mv      a1, s7
-    li      a2, 16
-    COPY_BYTES V2_CALL_FRAME
-    j       4f
-3:  ld      t0, C_RCID_SEQ(s1)              # one more than the limit
-    ld      t1, C_RETIRE_PRIOR(s1)
-    bgeu    t0, t1, 71f
-4:  ld      t0, C_RCID_SEQ(s1)              # move off a retired ID in use
-    ld      t1, C_RETIRE_PRIOR(s1)
-    bgeu    t0, t1, 5f
-    ld      t2, C_NCID_SEQ(s1)
-    li      t3, -1
-    beq     t2, t3, 5f
-    bltu    t2, t1, 5f
-    sd      t0, C_RETIRE_SEQ(s1)
+    beq     a2, t2, 12f
+    bne     a2, s4, 71f
+12: mv      a2, s4
+    j       60f
+11: bgeu    a4, a5, 20f
+    # Only one distinct unsent retirement fits in the connection.
+    bltu    a6, a5, 71f
+    li      t2, -1
+    beq     a2, t2, 13f
+    bne     a2, a4, 71f
+13: mv      a2, a4
+    ld      a7, C_FLAGS(s1)
+    li      t2, CF_RESET_TOKEN
+    or      a7, a7, t2
+    sd      a7, C_FLAGS(s1)
     addi    a0, s1, C_RCID
-    addi    a1, s1, C_NCID
-    li      a2, (QUIC_CID_SIZE + 8 + 16)
-    COPY_BYTES V2_CALL_FRAME
-    li      t0, NONE
-    sd      t0, C_NCID_SEQ(s1)
-    ld      t0, C_FLAGS(s1)
-    ORV     t0, CF_RESET_TOKEN
-    sd      t0, C_FLAGS(s1)
-5:  mv      a0, s8
-    li      a1, 0
+    li      t2, -1
+    beq     a6, t2, 30f
+    # Promote the surviving spare, including its original reset token.
+    ld      a7, (C_NCID + 0)(s1)
+    sd      a7, 0(a0)
+    ld      a7, (C_NCID + 8)(s1)
+    sd      a7, 8(a0)
+    ld      a7, (C_NCID + 16)(s1)
+    sd      a7, 16(a0)
+    ld      a7, (C_NCID + 24)(s1)
+    sd      a7, 24(a0)
+    ld      a7, (C_NCID + 32)(s1)
+    sd      a7, 32(a0)
+    ld      a7, (C_NCID + 40)(s1)
+    sd      a7, 40(a0)
+    ld      a7, (C_NCID + 48)(s1)
+    sd      a7, 48(a0)
+    beq     s4, a6, 21f
+    j       22f
+20: bgeu    a6, a5, 23f
+    li      t2, -1
+    beq     a2, t2, 14f
+    bne     a2, a6, 71f
+14: mv      a2, a6
+    bne     s4, a4, 22f
+21: li      a7, NONE
+    sd      a7, C_NCID_SEQ(s1)
+    j       60f
+23: beq     s4, a4, 60f
+    beq     s4, a6, 60f
+    li      t2, -1
+    beq     a6, t2, 22f
+    j       71f
+22: addi    a0, s1, C_NCID
+30:
+    # Install one padded connection ID, sequence number and token.
+    sd      a3, 0(a0)
+    sd      zero, 8(a0)
+    sd      zero, 16(a0)
+    sd      zero, 24(a0)
+    sd      s4, 32(a0)
+    addi    a0, a0, 8
+    li      t0, 0
+31: add     t2, s2, t0
+    lbu     a7, 0(t2)
+    add     t2, a0, t0
+    sb      a7, 0(t2)
+    addi    t0, t0, 1
+    bltu    t0, a3, 31b
+    add     s2, s2, a3
+    addi    a0, a0, 32
+    li      t0, 0
+    li      a3, 16
+32: add     t2, s2, t0
+    lbu     a7, 0(t2)
+    add     t2, a0, t0
+    sb      a7, 0(t2)
+    addi    t0, t0, 1
+    bltu    t0, a3, 32b
+60: sd      a5, C_RETIRE_PRIOR(s1)
+    sd      a2, C_RETIRE_SEQ(s1)
+    li      a7, 0
+    j       72f
+70: li      a7, ERR_PROTOCOL
+    j       72f
+71: li      a7, ERR_CID_LIMIT
+72: sd      a7, 0(s3)
+    sd      a1, 8(s3)
+    li      a0, 0
     j       9f
-6:  mv      a0, s8
-    li      a1, ERR_PROTOCOL
-    j       9f
-7:  mv      a0, s8
-    li      a1, ERR_FRAME_ENCODING
-    j       9f
-71: mv      a0, s8
-    li      a1, ERR_CID_LIMIT
-    j       9f
-8:  li      a0, 0
-    li      a1, 0
-9:  LEAVE   V2_CALL_FRAME + COPY_LOCALS + CID_PUT_LOCALS
+8:  li      a0, 2
+9:  LEAVE   16, 0, 1
 END_FUNCTION quic_frame_new_cid
+.space 64  /* retain downstream function placement */
 
 /*
  * quic_on_crypto(space, offset, data, len) -> 0 or the error code: CRYPTO

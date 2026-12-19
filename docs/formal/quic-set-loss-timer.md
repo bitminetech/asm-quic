@@ -29,7 +29,12 @@ eight-byte return slot at entry RSP. The deepest nested call uses the word
 at RSP minus 64. The [first-return rule](../../lean/Expected/QuicSetLossTimerRFCPath.lean)
 takes a native transition function and a continuation test. Each target
 constructs a fetched path to that continuation and excludes an earlier
-visit. Determinism gives the same final state for every such execution,
+visit. All three timer bodies fit in 464 bytes. The RV64 return after
+loss processing is at offset 472, within the 512-byte decoder dispatch
+range. The proof bounds every fetched timer PC below offset 464 and
+checks the nested callees separately.
+
+Determinism gives the same final state for every such execution,
 without a supplied trace length or result. The frame covers every byte
 outside private stack and timer storage. The final status is zero, so
 there is no nonzero path after the commit.

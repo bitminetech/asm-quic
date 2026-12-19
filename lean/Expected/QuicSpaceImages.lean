@@ -37,7 +37,7 @@ def incoming : Profile → List Site
      ⟨0x17bc, le 5 0xffffe83fe8, le 5 0x3824448b48⟩,
      ⟨0x184a, le 5 0xffffe7b1e8, le 5 0x3824448b48⟩,
      ⟨0x18f2, le 5 0xffffe709e8, le 5 0x3824448b48⟩,
-     ⟨0x1925, le 5 0xffffe6d6e8, le 5 0x3824448b48⟩,
+     ⟨0x1922, le 5 0xffffe6d9e8, le 5 0x3824448b48⟩,
      ⟨0x405d, le 5 0xffffbf9ee8, le 8 0xa824848b48⟩,
      ⟨0x40dc, le 5 0xffffbf1fe8, le 5 0x4824448b48⟩,
      ⟨0x501a, le 5 0xffffafe1e8, le 5 0x6824448b48⟩,
@@ -45,8 +45,8 @@ def incoming : Profile → List Site
      ⟨0x5f02, le 5 0xffffa0f9e8, le 8 0x22824848b48⟩,
      ⟨0x61bc, le 5 0xffff9e3fe8, le 5 0x4824448b48⟩,
      ⟨0x62b1, le 5 0xffff9d4ae8, le 5 0x5824448b48⟩,
-     ⟨0x67f9, le 5 0xffff9802e8, le 8 0x8824848b48⟩,
-     ⟨0x683a, le 5 0xffff97c1e8, le 8 0x8824848b48⟩]
+     ⟨0x6832, le 5 0xffff97c9e8, le 8 0x8824848b48⟩,
+     ⟨0x6873, le 5 0xffff9788e8, le 8 0x8824848b48⟩]
   | .linuxArm | .windowsArm | .macosArm =>
     [⟨0x03c4, le 4 0x97ffff0f, le 4 0xf94033f5⟩,
      ⟨0x091c, le 4 0x97fffdb9, le 4 0xf94023e9⟩,
@@ -69,8 +69,8 @@ def incoming : Profile → List Site
      ⟨0x5e18, le 4 0x97ffe87a, le 4 0xf94137e0⟩,
      ⟨0x60b4, le 4 0x97ffe7d3, le 4 0xf94047e0⟩,
      ⟨0x61d0, le 4 0x97ffe78c, le 4 0xf9404fe0⟩,
-     ⟨0x675c, le 4 0x97ffe629, le 4 0xf94067e0⟩,
-     ⟨0x678c, le 4 0x97ffe61d, le 4 0xf94067e0⟩]
+     ⟨0x677c, le 4 0x97ffe621, le 4 0xf94067e0⟩,
+     ⟨0x67ac, le 4 0x97ffe615, le 4 0xf94067e0⟩]
   | .linuxRV =>
     [⟨0x037a, le 4 0xc87ff0ef, le 2 0x79c6⟩,
      ⟨0x0844, le 4 0xfbcff0ef, le 2 0x72c6⟩,
@@ -93,8 +93,8 @@ def incoming : Profile → List Site
      ⟨0x4f9e, le 4 0x862fb0ef, le 4 0x27813503⟩,
      ⟨0x51f4, le 4 0xe0dfa0ef, le 2 0x656a⟩,
      ⟨0x52ec, le 4 0xd15fa0ef, le 2 0x752a⟩,
-     ⟨0x57e8, le 4 0x819fa0ef, le 2 0x656e⟩,
-     ⟨0x580a, le 4 0xff6fa0ef, le 2 0x656e⟩]
+     ⟨0x5804, le 4 0xffcfa0ef, le 2 0x656e⟩,
+     ⟨0x5826, le 4 0xfdafa0ef, le 2 0x656e⟩]
 
 def LinkedCall (p : Profile) (load : Load p) (byte : Address → BitVec 8)
     (executable : Address → Nat → Prop) (output : Address) : Prop :=

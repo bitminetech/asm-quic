@@ -60,7 +60,7 @@ theorem linux_equal : LinuxExpected := by
   · intro l a e
     change LoadedEntry l a at e
     obtain ⟨heap⟩ := e.heap
-    obtain ⟨t,run,pc,status,frame,mem⟩ :=
+    obtain ⟨t,run,pc,status,frame,_,mem⟩ :=
       (simulation e).exec (route_valid heap).1 (s := a.initial) ⟨rfl,rfl⟩
     have link : t.regs.get? .x1 = some (returnPC l) := by
       rw [← frame.1 .x1 (by simp [ScratchRegister])]

@@ -328,10 +328,10 @@ LOCAL_FUNCTION quic_ring_tidy
     ret
 END_FUNCTION quic_ring_tidy
 
-.macro RING_TIDY
+.macro RING_TIDY state=x27
     add     x0, x19, #C_SENT_CAP
     ldr     x1, [x19, #C_SENT]
-    add     x1, x27, x1
+    add     x1, \state, x1
     bl      quic_ring_tidy
 .endm
 
@@ -1131,16 +1131,19 @@ LOCAL_FUNCTION quic_set_loss_timer
 END_FUNCTION quic_set_loss_timer
 
 /*
- * quic_on_loss_timer(): the loss detection timer fired: loss detection in the
+ * quic_on_loss_timer(state, connection) -> status. The connection word is
+ * the state-relative offset of the live connection. Detect loss in the
  * space of the earliest loss time, or a probe timeout: the space of the
  * earliest probe sends an ack-eliciting probe, with its unacknowledged CRYPTO
  * data again, and the backoff doubles (RFC 9002 section 6.2.4).
  * x20 index, x21 the earliest, x22 its space, x23 the space record.
  */
 LOCAL_FUNCTION quic_on_loss_timer
-    ENTER   16 + SPACE_PTR_LOCALS
+    ENTER   16 + SPACE_PTR_LOCALS, 0, 1
+    mov     x24, x0
+    ldr     x19, [x1]
+    add     x19, x24, x19
     mov     x21, #NONE
-    mov     x22, #0
     mov     x20, #0
 1:  mov     x1, x20
     SPACE_PTR 16
@@ -1154,14 +1157,14 @@ LOCAL_FUNCTION quic_on_loss_timer
     b.lo    1b
     cmn     x21, #1
     b.eq    3f
-    sub     x9, x19, x27
+    sub     x9, x19, x24
     stp     x9, x22, [sp, #96]
-    mov     x0, x27
+    mov     x0, x24
     add     x1, sp, #96
     bl      quic_detect_loss
-    RING_TIDY
+    RING_TIDY x24
     mov     x0, x19
-    add     x1, x27, #ST_NOW
+    add     x1, x24, #ST_NOW
     bl      quic_set_loss_timer
     b       9f
 3:  mov     x22, #NONE                      /* PTO: the space whose probe is earliest */
@@ -1207,21 +1210,22 @@ LOCAL_FUNCTION quic_on_loss_timer
     str     x9, [x23, #SP_FLAGS]
     cmp     x22, #SPACE_APP
     b.eq    7f
-    sub     x9, x19, x27
+    sub     x9, x19, x24
     stp     x9, x22, [sp, #96]
-    mov     x0, x27
+    mov     x0, x24
     add     x1, sp, #96
     add     x2, sp, #112
     bl      quic_crypto_unacked
     ldr     x9, [sp, #112]
     str     x9, [x23, #SP_CTX_SENT]
 7:  ldr     x9, [x19, #C_PTO_COUNT]
-    add     x9, x9, #1
+    adds    x9, x9, #1
+    b.cs    8f
     str     x9, [x19, #C_PTO_COUNT]
-    mov     x0, x19
-    add     x1, x27, #ST_NOW
+8:  mov     x0, x19
+    add     x1, x24, #ST_NOW
     bl      quic_set_loss_timer
-9:  LEAVE   16 + SPACE_PTR_LOCALS
+9:  LEAVE   16 + SPACE_PTR_LOCALS, 0, 1
 END_FUNCTION quic_on_loss_timer
 
 /*

@@ -1,0 +1,133 @@
+import Proofs.QuicOnLossTimerARM64ProbeChoice
+import Proofs.QuicOnLossTimerWords
+
+namespace Quic.OnLossTimer.ARM64
+
+open Arm64
+open Quic.Baseline Quic.OnLossTimer.Registered
+open Quic.StreamFree.Registered (wordAt written wordWritten wordPreserved Spill submem subvalid)
+open Quic.StreamAdvance.ARM64 (MemoryFrame)
+open Quic.HeapAlloc (Bytes readLE Write)
+open Quic.HeapFree.Registered (Event inside)
+open Quic.Put24.Contract (Load Profile)
+
+set_option maxRecDepth 30000
+set_option maxHeartbeats 3500000
+
+variable {os : OS} {load : Load os.profile} {a : Invocation os} {s t : State}
+
+open Quic.SetLossTimer (Space spaceBase unset)
+variable {pc : Nat} {i : Address} {best : Option Space} {q : Space}
+
+variable {f : Space → Address} {c : Children State}
+    {spacePack : SpaceLog → c.Log} {periodPack : PeriodEvents → c.Log}
+
+def ProbeTrace (a : Invocation os) (q : Space) (es : PeriodEvents) : Prop :=
+  if excluded a q then es = [] else PeriodEventsFor a q es
+
+def probeBodyLog (spacePack : SpaceLog → c.Log) (a : Invocation os) (q : Space) :=
+  (lookupLog (c := c) spacePack a .probe (probeSendLog a.b) (probeRecvLog a.b) ++
+    (probeStoreLog a.b).map Observation.step) ++ (gateLog a q).map Observation.step
+
+def probeTurnLog (spacePack : SpaceLog → c.Log) (periodPack : PeriodEvents → c.Log)
+    (a : Invocation os) (f : Space → Address) (q : Space) (best : Option Space) (es : PeriodEvents) :=
+  (probeBodyLog (c := c) spacePack a q ++
+    (if excluded a q then [] else eligibleLog (c := c) periodPack a f q best es)) ++
+    (probeBumpLog a.b).map Observation.step
+
+theorem probeBody (e : Loaded load a) (z : SpaceEnv a) (links : SupportsSpace a c spacePack)
+    (scan : ProbeScan a f s 168 q.id best) :
+    ∃ t, Walk a c (probeBodyLog (c := c) spacePack a q) s t ∧
+      Gate a f q best (if excluded a q then 308 else 228) t := by
+  obtain ⟨u,via,found⟩ := probeLookup e z scan.ready scan.lead.index (valid_id q)
+  obtain ⟨v,store,stage⟩ := probeStore (q := q) e found (scan.lead.cross found.keeps)
+  obtain ⟨w,check,scope,post⟩ := gate e stage
+  exact ⟨w,((via.walk e links).append (tracked store (probeStoreScope e))).append (tracked check scope),post⟩
+
+theorem probeTurn (e : Loaded load a) (z : SpaceEnv a) (env : PeriodEnv a)
+    (links : SupportsSpace a c spacePack) (pto : SupportsPeriod a c periodPack)
+    (eq : f q = if excluded a q then unset
+      else SetLossTimer.deadline (sentAt a q) (probeDuration a q).toNat)
+    (scan : ProbeScan a f s 168 q.id best) :
+    ∃ es t, ProbeTrace a q es ∧
+      Walk a c (probeTurnLog (c := c) spacePack periodPack a f q best es) s t ∧
+      ProbeScan a f t (if (q.id+1).toNat < (3 : Address).toNat then 168 else 320)
+        (q.id+1) (consider f best q) := by
+  obtain ⟨u,body,stage⟩ := probeBody (q := q) e z links scan
+  by_cases omitSpace : excluded a q
+  · rw [if_pos omitSpace] at stage eq
+    have start : ProbeScan a f u 308 q.id best := ⟨stage.ready,stage.lead⟩
+    obtain ⟨t,go,next⟩ := probeBump e start
+    refine ⟨[],t,?_,?_,?_⟩
+    · rw [ProbeTrace,if_pos omitSpace]
+    · rw [probeTurnLog,if_pos omitSpace,List.append_nil]
+      exact body.append (tracked go (probeBumpScope e))
+    · rw [skipBest best eq]
+      exact next
+  · rw [if_neg omitSpace] at stage eq
+    obtain ⟨es,v,trace,run,post⟩ := eligible e env pto stage eq.symm
+    obtain ⟨t,go,next⟩ := probeBump e post
+    refine ⟨es,t,?_,?_,next⟩
+    · rw [ProbeTrace,if_neg omitSpace];exact trace
+    · rw [probeTurnLog,if_neg omitSpace]
+      exact (body.append run).append (tracked go (probeBumpScope e))
+
+def probeScanLog (spacePack : SpaceLog → c.Log) (periodPack : PeriodEvents → c.Log)
+    (a : Invocation os) (f : Space → Address) (ei eh ea : PeriodEvents) :=
+  let first := consider f none .initial
+  let second := consider f first .handshake
+  (((probeInitLog a.b).map Observation.step ++
+      probeTurnLog (c := c) spacePack periodPack a f .initial none ei) ++
+    probeTurnLog (c := c) spacePack periodPack a f .handshake first eh) ++
+    probeTurnLog (c := c) spacePack periodPack a f .application second ea
+
+set_option maxHeartbeats 500000
+
+theorem combineProbes
+    (P : Space → PeriodEvents → Prop)
+    (log : Space → Option Space → PeriodEvents → List (Observation c.Log))
+    (head : List (Observation c.Log))
+    (start : ∃ u, Walk a c head s u ∧ ProbeScan a f u 168 0 none)
+    (turn : ∀ q : Space, ∀ v best, ProbeScan a f v 168 q.id best →
+      ∃ es t, P q es ∧ Walk a c (log q best es) v t ∧
+        ProbeScan a f t (if (q.id+1).toNat < (3 : Address).toNat then 168 else 320)
+          (q.id+1) (consider f best q)) :
+    let first := consider f none .initial
+    let second := consider f first .handshake
+    ∃ ei eh ea t, P .initial ei ∧ P .handshake eh ∧ P .application ea ∧
+      Walk a c (((head ++ log .initial none ei) ++ log .handshake first eh) ++
+        log .application second ea) s t ∧ ProbeScan a f t 320 3 (earliest f) := by
+  obtain ⟨u,init,entry⟩ := start
+  obtain ⟨ei,v,ti,ri,si⟩ := turn .initial u none entry
+  obtain ⟨eh,w,th,rh,sh⟩ := turn .handshake v _ si
+  obtain ⟨ea,y,ta,ra,sa⟩ := turn .application w _ sh
+  dsimp only
+  rw [← scanned]
+  exact ⟨ei,eh,ea,y,ti,th,ta,((init.append ri).append rh).append ra,sa⟩
+
+theorem probeScanWith (e : Loaded load a) (z : SpaceEnv a) (env : PeriodEnv a)
+    (links : SupportsSpace a c spacePack) (pto : SupportsPeriod a c periodPack)
+    (eq : ∀ q, f q = if excluded a q then unset
+      else SetLossTimer.deadline (sentAt a q) (probeDuration a q).toNat)
+    (r : Scan a s 160 3 none) :
+    ∃ ei eh ea t, ProbeTrace a .initial ei ∧ ProbeTrace a .handshake eh ∧
+      ProbeTrace a .application ea ∧
+      Walk a c (probeScanLog (c := c) spacePack periodPack a f ei eh ea) s t ∧
+      ProbeScan a f t 320 3 (earliest f) := by
+  obtain ⟨u,init,entry⟩ := probeInit (f := f) e r
+  exact combineProbes (a := a) (f := f) (c := c) (ProbeTrace a)
+    (probeTurnLog (c := c) spacePack periodPack a f)
+    ((probeInitLog a.b).map Observation.step)
+    ⟨u,tracked init (probeInitScope e),entry⟩
+    (fun q _ _ stage => probeTurn (q := q) e z env links pto (eq q) stage)
+
+theorem probeScan (e : Loaded load a) (z : SpaceEnv a) (env : PeriodEnv a)
+    (links : SupportsSpace a c spacePack) (pto : SupportsPeriod a c periodPack)
+    (r : Scan a s 160 3 none) :
+    ∃ ei eh ea t, ProbeTrace a .initial ei ∧ ProbeTrace a .handshake eh ∧
+      ProbeTrace a .application ea ∧
+      Walk a c (probeScanLog (c := c) spacePack periodPack a (schedule a) ei eh ea) s t ∧
+      ProbeScan a (schedule a) t 320 3 (earliest (schedule a)) :=
+  probeScanWith (f := schedule a) e z env links pto (probeValue a) r
+
+end Quic.OnLossTimer.ARM64

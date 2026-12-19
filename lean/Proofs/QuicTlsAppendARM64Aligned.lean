@@ -130,6 +130,25 @@ private theorem baseline (os : OS) : Equal (requirements (registered os)) := by
     · rintro ⟨returned, live, sp, core⟩
       exact ⟨ret ▸ returned, live, sp, frameTransfer s t core⟩
 
+/-- In addition to permission bits, the caller needs backing for later loads. -/
+theorem alignedReadable {os : OS} {l : Load os.profile} {s t : State} {events : List Access}
+    (h : AlignedLoaded os l s) (r : AlignedRun (os := os) l s events t) :
+    ∀ v n, s.cpu.mem.canRead v n = true → t.cpu.mem.canRead v n = true := by
+  obtain ⟨sub, pc, call, loaded⟩ := h.body
+  obtain ⟨i, j, middle, mid, tail, _, _, _, f, u, _, _, _, f', u', run, extent, outside, traceEq⟩ := r
+  cases Option.some.inj ((firstFetch h).symm.trans f)
+  rw [firstStep h] at u
+  subst middle
+  cases Option.some.inj ((secondFetch h).symm.trans f')
+  rw [secondStep] at u'
+  subst mid
+  have ret : continuation sub = continuation l := by simp [continuation, call]
+  obtain ⟨u,steps,facts⟩ := Quic.TlsAppend.ARM64.run loaded
+  rw [pc,ret] at steps
+  have eq := (deterministic steps run).2
+  rw [← eq]
+  exact facts.readable
+
 theorem linux_aligned_equal : LinuxAlignedExpected := baseline .linux
 theorem windows_aligned_equal : WindowsAlignedExpected := baseline .windows
 theorem macos_aligned_equal : MacosAlignedExpected := baseline .macos

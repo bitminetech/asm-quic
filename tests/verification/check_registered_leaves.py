@@ -41,7 +41,7 @@ NAMES = {
     "HistoryReserve": ("quic_history_reserve", ["quic_datagram"]),
     "DropSpaceRecords": ("quic_drop_space_records", ["quic_discard_space", "quic_on_retry"]),
     "V3": ("quic_v3", ["quic_frames", "quic_frame_ack", "quic_frame_ack", "quic_frame_close"]),
-    "V2": ("quic_v2", ["quic_frames"] * 4 + ["quic_frame_ack", "quic_frame_new_cid"]),
+    "V2": ("quic_v2", ["quic_frames"] * 4 + ["quic_frame_ack"]),
     "TPInt": ("quic_tp_int", ["quic_tp_write"] * 6),
     "SetLossTimer": ("quic_set_loss_timer", ["quic_discard_space", "quic_record_sent", "quic_on_ack",
                      "quic_on_loss_timer", "quic_on_loss_timer", "quic_on_datagram", "quic_on_retry",
@@ -64,6 +64,8 @@ NAMES = {
     "HandshakeComplete": ("quic_handshake_complete", ["quic_client_finish", "quic_tls_message"]),
     "DiscardSpace": ("quic_discard_space", ["quic_handshake_complete", "quic_confirm", "quic_packet_in",
                                            "quic_packet_finish"]),
+    "AckFrame": ("quic_ack_frame", ["quic_frames_out"]),
+    "OnLossTimer": ("quic_on_loss_timer", ["quic_conn_timers"]),
     "DetectLoss": ("quic_detect_loss", ["quic_on_ack", "quic_on_loss_timer"]),
     "RecordGone": ("quic_record_gone", ["quic_on_ack", "quic_detect_loss"]),
     "RefLost": ("quic_ref_lost", ["quic_record_gone"]),
@@ -76,7 +78,10 @@ NAMES = {
     "FrameClose": ("quic_frame_close", ["quic_frames"]),
     "OnMaxStreamData": ("quic_on_max_stream_data", ["quic_frames"]),
     "OnStopSending": ("quic_on_stop_sending", ["quic_frames"]),
+    "FrameStream": ("quic_frame_stream", ["quic_frames"]),
     "OnStreamFrame": ("quic_on_stream_frame", ["quic_frame_stream"]),
+    "CryptoOut": ("quic_crypto_out", ["quic_client_hello"] + ["quic_client_finish"] * 3 +
+                  ["quic_server_hello"] + ["quic_server_flight"] * 5),
     "SegmentAdd": ("quic_segment_add", ["quic_on_stream_frame"]),
     "OnResetStream": ("quic_on_reset_stream", ["quic_frames"]),
     "PeerStream": ("quic_peer_stream", ["quic_on_stream_frame", "quic_on_reset_stream", "quic_on_stop_sending", "quic_on_max_stream_data"]),
@@ -105,7 +110,7 @@ NAMES = {
     "Room": ("quic_room", ["quic_stream_tell"] * 5 + ["quic_conn_output", "quic_step"] +
              ["quic_conn_tell"] * 3),
     "CidPut": ("quic_cid_put", ["quic_on_datagram"] * 2 + ["quic_accept"] * 3 +
-               ["quic_on_retry"] * 2 + ["quic_frame_new_cid"]),
+               ["quic_on_retry"] * 2),
     "StreamFind": ("quic_stream_find", ["quic_peer_stream"]),
     "RxLimits": ("quic_rx_limits", ["quic_on_stream_frame", "quic_on_reset_stream"]),
     "StreamCredit": ("quic_stream_credit", ["quic_stream_tell"]),
@@ -135,7 +140,9 @@ NAMES = {
     "RangeInsert": ("quic_range_insert", ["quic_recv_pn"]),
     "RangeRemove": ("quic_range_remove", ["quic_recv_pn"]),
     "RangesRemove": ("quic_ranges_remove", ["quic_stream_advance", "quic_stream_out"]),
-    "SigalgsOk": ("quic_sigalgs_ok", ["quic_on_cr", "quic_on_client_hello"]),
+    "FrameNewCid": ("quic_frame_new_cid", ["quic_frames"]),
+    "OnCR": ("quic_on_cr", ["quic_tls_message"]),
+    "SigalgsOk": ("quic_sigalgs_ok", ["quic_on_client_hello"]),
     "AllocSlot": ("quic_alloc_slot", ["quic_conn_new", "quic_stream_new"]),
 }
 
@@ -164,6 +171,13 @@ def registration(name, prefix, profile, os, isa):
             sites = f"({root}.widths .{profile}).map Prod.fst"
         reg = (f"(({root}.linkedEntry .{profile}).toNat, ({root}.incoming .{profile}).map fun s => "
                "(s.offset, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat, s.setup.map UInt8.toNat))")
+    elif name in ("OnCR", "FrameNewCid"):
+        image = f"({root}.fetchImage .{profile})"
+        table = {"arm64": "armSites", "riscv64": "rvSites", "x86_64": "x86Sites"}[isa]
+        sites = f"{root}.{table}"
+        reg = (f"let m := {root}.linkMap .{profile}; "
+               "m.incoming.map fun e => (m.entry.toNat, e.site.toNat, e.call.map UInt8.toNat, "
+               "e.resume.map UInt8.toNat, e.setup.map UInt8.toNat)")
     elif name == "AllocSlot":
         sites = f"{prefix}.sites" if isa != "arm64" else f"(List.range {prefix}.words.length).map (· * 4)"
         reg = (f"({root}.edges .{profile}).map fun e => (e.linkedEntry.toNat, e.linkedCall.toNat, "
@@ -172,7 +186,7 @@ def registration(name, prefix, profile, os, isa):
         if isa == "riscv64":
             sites = f"{prefix}.sites"
         reg = (f"let p := Quic.Put24.Contract.Profile.{profile}; "
-               "([Quic.SigalgsOk.Caller.certificateRequest, .clientHello].map fun c => "
+               "([Quic.SigalgsOk.Caller.clientHello].map fun c => "
                "(let bytes := Quic.SigalgsOk.incoming p c; "
                "((Quic.SigalgsOk.linkedEntry p).toNat, (Quic.SigalgsOk.linkedCall p c).toNat, "
                "bytes.1.map UInt8.toNat, bytes.2.map UInt8.toNat)))")
@@ -206,6 +220,9 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             symbol = "_" + symbol
     if name in ("Room", "WakeAt", "Action", "CheckEvent") and target.startswith("macos-"):
         callers = ["_quic_step" if c == "quic_step" else c for c in callers]
+    if name in ("OnCR", "FrameNewCid"):
+        setups = {site: bytes(setup) for _, site, _, _, setup in reg}
+        reg = [(base, site, op, resume) for base, site, op, resume, _ in reg]
     setups = setups or {}
     if name in ("Handle", "ConnHandle"):
         entry, edges = reg
@@ -215,7 +232,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("SetLossTimer", "StateSize", "StreamDropRx", "StreamDrop", "SegmentAdd", "CertExts", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "SetLossTimer", "StateSize", "StreamDropRx", "StreamDrop", "SegmentAdd", "CertExts", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding
@@ -287,7 +304,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             windows.append([code[a].hex() for a in span])
         encoded = json.dumps(windows, separators=(",", ":")).encode()
         require(hashlib.sha256(encoded).hexdigest() == window_hash, "caller window differs")
-    elif name in ("OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    elif name in ("AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         # Bind the entire registered continuation of each incoming call.
         require([(entry, pc, list(raw)) for _, pc, raw in calls] ==
                 [(base, pc, op) for base, pc, op, _ in reg], f"wrong {symbol} calls")

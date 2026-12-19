@@ -80,6 +80,6 @@ theorem one_branch {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     exact one_skip entry h site effect
   · simp only [take, if_true] at effect ⊢
     obtain ⟨run, pc, frame⟩ := one_jump entry h site (address load.actualEntry dest) effect
-    exact ⟨run, ⟨pc, frame⟩⟩
+    exact ⟨run, ⟨pc, frame, ((h.known.set _ _).set _ _).set _ _⟩⟩
 
 end Quic.HeapAlloc.RISCV64

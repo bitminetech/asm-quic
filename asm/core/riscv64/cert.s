@@ -829,7 +829,47 @@ LOCAL_FUNCTION quic_cert_spki
     ret
     .option pop
 END_FUNCTION quic_cert_spki
-.space 304  /* retain downstream linked placements */
+
+/*
+ * quic_peer_id_ok() -> 1 when the peer ID the dialer named is the multihash of
+ * the peer's host key: identity for a protobuf of at most 42 bytes, else
+ * SHA-256 (libp2p peer IDs). s2 the TLS block.
+ */
+.set PI_LIST, 0                         /* ByteList: 24 + 128 */
+.set PI_ID, 152                         /* 48 bytes */
+.set PI_FRAME, 208
+LOCAL_FUNCTION quic_peer_id_ok
+    ENTER   COPY_LOCALS + 32, PI_FRAME
+    ld      s3, (T_PEER + QUIC_CI_HOST_LEN)(s2)
+    li      t0, 42
+    bltu    t0, s3, 1f
+    sb      zero, (FL + PI_ID)(sp)
+    sb      s3, (FL + PI_ID + 1)(sp)
+    addi    a0, sp, (FL + PI_ID + 2)
+    addi    a1, s2, (T_PEER + QUIC_CI_HOST)
+    mv      a2, s3
+    COPY_BYTES 0, PI_FRAME
+    addi    s4, s3, 2
+    j       2f
+1:  BYTELIST sp, (FL + PI_LIST), 152, s3
+    addi    a0, sp, (FL + PI_LIST + 24)
+    addi    a1, s2, (T_PEER + QUIC_CI_HOST)
+    mv      a2, s3
+    COPY_BYTES 0, PI_FRAME
+    /* Little-endian SHA-256 code and digest length. The digest replaces bytes 2..33. */
+    li      t0, 0x2012
+    sd      t0, (FL + PI_ID)(sp)
+    addi    a0, sp, (FL + PI_LIST)
+    addi    a1, sp, (FL + PI_ID + 2)
+    CALL_GLOBAL crypto_sha256
+    li      s4, 34
+2:  addi    a0, sp, (FL + PI_ID)
+    mv      a1, s4
+    addi    a2, s2, T_PID
+    ld      a3, T_PID_LEN(s2)
+    BYTES_IS (FL + PI_FRAME + COPY_LOCALS)
+    LEAVE   COPY_LOCALS + 32, PI_FRAME
+END_FUNCTION quic_peer_id_ok
 
 /* X_TLV2 bounds a validated outer SEQUENCE. Stage up to 89 bytes in
  * CW_TBS, before or after self-signature verification uses that workspace.

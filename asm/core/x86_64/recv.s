@@ -966,7 +966,7 @@ LOCAL_FUNCTION quic_frames
     cmp     $0x17, %rdx
     jbe     33f
     cmp     $0x18, %rdx
-    je      35f
+    je      25f
     cmp     $0x19, %rdx
     je      33f
     cmp     $0x1A, %rdx
@@ -1062,9 +1062,7 @@ LOCAL_FUNCTION quic_frames
     jne     80f
     mov     %rbp, %rdi
     mov     %r12, %rsi
-    QUIC_VGET_WIRE (32)
-    test    %rax, %rax
-    jz      81f
+    QUIC_VGET_WIRE (32), 81f
     mov     %r12, %rcx
     sub     %rax, %rcx
     cmp     %rcx, %rdx
@@ -1073,16 +1071,34 @@ LOCAL_FUNCTION quic_frames
     jz      81f
     lea     (%rax,%rdx), %rbp
     jmp     1b
-25: mov     %rbp, %rdi                      /* STREAM */
-    mov     %r12, %rsi
-    mov     X24(%rsp), %rdx
-    call    quic_frame_stream
-    jmp     60f
+25: mov     %r15, %rdi                      /* STREAM or NEW_CONNECTION_ID */
+    lea     32(%rsp), %rsi
+    lea     SC_PKT_BUF(%r14), %rdx
+    mov     %rbx, %rax
+    sub     %rdi, %rax
+    mov     %rax, (%rsi)
+    sub     %rdx, %rbp
+    mov     %rbp, 8(%rsi)
+    mov     %r12, %rax
+    sub     %rdx, %rax
+    mov     %rax, 16(%rsi)
+    mov     X24(%rsp), %rax
+    mov     %rax, 24(%rsi)
+    lea     32(%rsi), %rcx
+    cmp     $0x18, %rax
+    jne     26f
+    call    quic_frame_new_cid
+    jmp     27f
+26: call    quic_frame_stream
+27: test    %rax, %rax
+    jnz     81f
+    mov     64(%rsp), %rax
+    mov     72(%rsp), %rbp
+    lea     SC_PKT_BUF(%r14,%rbp), %rbp
+    jmp     61f
 30: mov     %rbp, %rdi                      /* MAX_DATA */
     mov     %r12, %rsi
-    QUIC_VGET_WIRE (32)
-    test    %rax, %rax
-    jz      81f
+    QUIC_VGET_WIRE (32), 81f
     mov     %rax, %rbp
     cmp     C_TX_MAX(%rbx), %rdx
     jbe     1b
@@ -1105,9 +1121,7 @@ LOCAL_FUNCTION quic_frames
     jmp     61f
 32: mov     %rbp, %rdi                      /* MAX_STREAMS (bidirectional) */
     mov     %r12, %rsi
-    QUIC_VGET_WIRE (32)
-    test    %rax, %rax
-    jz      81f
+    QUIC_VGET_WIRE (32), 81f
     mov     %rax, %rbp
     movabs  $(1 << 60), %rcx
     cmp     %rcx, %rdx
@@ -1124,9 +1138,7 @@ LOCAL_FUNCTION quic_frames
     jmp     1b
 33: mov     %rbp, %rdi                      /* MAX_STREAMS (uni), DATA_BLOCKED, STREAMS_BLOCKED, RETIRE_CONNECTION_ID: one varint */
     mov     %r12, %rsi
-    QUIC_VGET_WIRE (32)
-    test    %rax, %rax
-    jz      81f
+    QUIC_VGET_WIRE (32), 81f
     mov     %rax, %rbp
     jmp     36f
 34: mov     %rbp, %rdi                      /* STREAM_DATA_BLOCKED: two varints */
@@ -1136,10 +1148,6 @@ LOCAL_FUNCTION quic_frames
     jz      81f
     mov     %rax, %rbp
     jmp     1b
-35: mov     %rbp, %rdi                      /* NEW_CONNECTION_ID */
-    mov     %r12, %rsi
-    call    quic_frame_new_cid
-    jmp     60f
 37: mov     %r12, %rax                      /* PATH_CHALLENGE */
     sub     %rbp, %rax
     cmp     $8, %rax
@@ -1189,12 +1197,6 @@ LOCAL_FUNCTION quic_frames
     jnz     81f
     mov     $-1, %rax
     jmp     99f
-60: test    %rax, %rax                      /* rax the position, rdx the error */
-    jz      81f
-    test    %rdx, %rdx
-    jnz     98f
-    mov     %rax, %rbp
-    jmp     1b
 61: test    %rax, %rax                      /* rax the error */
     jnz     99f
     jmp     1b
@@ -1208,6 +1210,7 @@ LOCAL_FUNCTION quic_frames
 99: mov     X23(%rsp), %rdx
     LEAVE   V2_CALL_FRAME + QFA_CALL_FRAME, 0, 2
 END_FUNCTION quic_frames
+.space 16  /* retain downstream function placement */
 
 /* quic_v2(wire, available, out) -> status. Publish only after both reads. */
 LOCAL_FUNCTION quic_v2
@@ -1412,69 +1415,79 @@ LOCAL_FUNCTION quic_frame_ack
 END_FUNCTION quic_frame_ack
 
 /*
- * quic_frame_stream(p, end, type) -> rax the position after the STREAM frame
- * or 0; rdx 0 or the error.
- * rbp position, r12 end, r13 type, X23 id, X24 offset, X25 length, X26 the frame end.
+ * quic_frame_stream(state, request, packet, outcome) -> status.
+ * Test type bits 8, 4 and 2 in turn for ID, OFF and LEN. Stage zero
+ * for absent fields and check the body before entering the receiver.
  */
 LOCAL_FUNCTION quic_frame_stream
-    ENTER   VGET_FRAME + 16
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
-    mov     %rdx, %r13
-    QUIC_VGET_WIRE (32), 8f
-    mov     %rax, %rbp
-    mov     %rdx, X23(%rsp)
-    movq    $0, X24(%rsp)
-    test    $4, %r13b
-    jz      1f
-    mov     %rbp, %rdi
-    mov     %r12, %rsi
-    QUIC_VGET_WIRE (32), 8f
-    mov     %rax, %rbp
-    mov     %rdx, X24(%rsp)
-1:  mov     %r12, %rax                      /* no LEN: to the end of the packet */
-    sub     %rbp, %rax
-    mov     %rax, X25(%rsp)
-    test    $2, %r13b
-    jz      2f
-    mov     %rbp, %rdi
-    mov     %r12, %rsi
-    QUIC_VGET_WIRE (32), 8f
-    mov     %rax, %rbp
-    mov     %r12, %rcx
-    sub     %rbp, %rcx
-    cmp     %rcx, %rdx
-    ja      8f
-    mov     %rdx, X25(%rsp)
-2:  mov     X25(%rsp), %rcx
-    lea     (%rbp,%rcx), %rax
-    mov     %rax, X26(%rsp)
-    mov     %rbx, %rax
-    sub     %r15, %rax
+    ENTER   48, 0, 2
+    mov     %rdi, %rbx
+    mov     %rdx, %rbp
+    mov     %rcx, %r12
+    mov     (%rsi), %rax
+    mov     8(%rsi), %r10
+    mov     24(%rsi), %r13
+    mov     16(%rsi), %rsi
     mov     %rax, 32(%rsp)
-    mov     X23(%rsp), %rax
-    mov     %rax, 40(%rsp)
-    mov     X24(%rsp), %rax
-    mov     %rax, 48(%rsp)
-    mov     %rcx, 56(%rsp)
-    mov     %rbp, %rax
+    mov     %rbp, %rdi
+    lea     40(%rsp), %rdx
+    mov     $8, %r11d
+1:  xor     %r9d, %r9d
+    test    %r11, %r13
+    jz      3f
+    cmp     %rsi, %r10
+    jae     8f
+    movzbl  (%rdi,%r10), %ecx
+    mov     %ecx, %r9d
+    shr     $6, %ecx
+    mov     $1, %r8d
+    shl     %cl, %r8
+    mov     %rsi, %rax
+    sub     %r10, %rax
+    cmp     %r8, %rax
+    jb      8f
+    add     %r10, %r8
+    and     $0x3f, %r9d
+    inc     %r10
+2:  cmp     %r8, %r10
+    jae     3f
+    shl     $8, %r9
+    movzbl  (%rdi,%r10), %ecx
+    or      %rcx, %r9
+    inc     %r10
+    jmp     2b
+3:  mov     %r9, (%rdx)
+    add     $8, %rdx
+    shr     $1, %r11
+    cmp     $1, %r11
+    jne     1b
+    sub     %r10, %rsi
+    mov     56(%rsp), %rax
+    cmp     %rsi, %rax
+    ja      8f
+    test    $2, %r13b
+    cmovz   %rsi, %rax
+    mov     %rax, 56(%rsp)
+    add     %r10, %rax
+    mov     %rax, X23(%rsp)
+    mov     %r10, %rax
     and     $7, %eax
-    mov     %rax, 64(%rsp)
     and     $1, %r13d
+    mov     %rax, 64(%rsp)
     mov     %r13, 72(%rsp)
-    mov     %r15, %rdi
+    and     $-8, %r10
+    mov     %rbx, %rdi
     lea     32(%rsp), %rsi
-    mov     %rbp, %rdx
-    and     $-8, %rdx
-    lea     80(%rsp), %rcx
+    lea     (%rbp,%r10), %rdx
+    mov     %r12, %rcx
     call    quic_on_stream_frame
-    mov     80(%rsp), %rdx
-    mov     X26(%rsp), %rax
+    mov     X23(%rsp), %rcx
+    mov     %rcx, 8(%r12)
     jmp     9f
-8:  xor     %eax, %eax
-    xor     %edx, %edx
-9:  LEAVE   VGET_FRAME + 16
+8:  mov     $2, %eax
+9:  LEAVE   48, 0, 2
 END_FUNCTION quic_frame_stream
+.space 272  /* retain downstream function placement */
 
 /*
  * quic_frame_close(packet, bounds, conn, now) -> status
@@ -1510,104 +1523,179 @@ END_FUNCTION quic_frame_close
 .space 368  /* retain the placement of downstream linked functions */
 
 /*
- * quic_frame_new_cid(p, end) -> rax the position after the NEW_CONNECTION_ID
- * frame, or 0; rdx 0 or the error. We hold the peer's connection ID in use and
- * one spare (active_connection_id_limit 2); retire_prior_to moves us to the
- * spare and retires the old one.
- * rbp end, r12 seq, r13 retire_prior_to, X23 the ID, X24 its length,
- * X25 the token, X26 the frame end.
+ * quic_frame_new_cid(state, request, packet, outcome) -> status.
+ * The shared frame request supplies the connection offset and the bounded
+ * packet cursor. Read the sequence number and retirement floor first.
  */
 LOCAL_FUNCTION quic_frame_new_cid
-    ENTER   V2_CALL_FRAME + COPY_LOCALS + CID_PUT_LOCALS
-    mov     %rsi, %rbp
-    QUIC_V2_WIRE
-    test    %rax, %rax
-    jz      8f
-    mov     56(%rsp), %r12
-    mov     64(%rsp), %r13
-    cmp     %r13, %r12
-    jb      7f
-    cmp     %rbp, %rax
+    ENTER   48, 0, 2
+    mov     %rdi, %rbx
+    mov     %rdx, %rbp
+    mov     %rcx, %r12
+    mov     (%rsi), %rax
+    mov     8(%rsi), %r10
+    mov     16(%rsi), %rsi
+    mov     %rax, 32(%rsp)
+    mov     %rbp, %rdi
+    lea     40(%rsp), %rdx
+    mov     $16, %r11d
+1:  cmp     %rsi, %r10
     jae     8f
-    movzbl  (%rax), %ecx
-    inc     %rax
-    mov     %rcx, X24(%rsp)
-    test    %rcx, %rcx
-    jz      7f
-    cmp     $QUIC_CID_MAX, %rcx
-    ja      7f
-    mov     %rax, X23(%rsp)
-    add     %rcx, %rax
-    mov     %rax, X25(%rsp)
-    add     $16, %rax
-    mov     %rax, X26(%rsp)
-    cmp     %rbp, %rax
-    ja      8f
-    cmpq    $0, (C_RCID + QUIC_CID_LENGTH)(%rbx)
-    je      6f                              /* the peer uses an empty ID */
-    cmp     C_RCID_SEQ(%rbx), %r12
-    je      5f                              /* known */
-    cmp     C_NCID_SEQ(%rbx), %r12
-    je      5f
-    mov     C_RETIRE_PRIOR(%rbx), %rax
-    cmp     %r13, %rax
-    jae     11f
-    mov     %r13, %rax
-11: mov     %rax, C_RETIRE_PRIOR(%rbx)
-    cmp     %rax, %r12
-    jae     1f
-    mov     %r12, C_RETIRE_SEQ(%rbx)        /* retired already */
-    jmp     4f
-1:  mov     C_NCID_SEQ(%rbx), %rcx          /* the spare */
-    cmp     $-1, %rcx
-    je      2f
-    cmp     %rax, %rcx
+    movzbl  (%rdi,%r10), %ecx
+    mov     %ecx, %r9d
+    shr     $6, %ecx
+    mov     $1, %r8d
+    shl     %cl, %r8
+    mov     %rsi, %rax
+    sub     %r10, %rax
+    cmp     %r8, %rax
+    jb      8f
+    add     %r10, %r8
+    and     $0x3f, %r9d
+    inc     %r10
+2:  cmp     %r8, %r10
     jae     3f
-    mov     %rcx, C_RETIRE_SEQ(%rbx)        /* the spare is retired: replace it */
-2:  lea     C_NCID(%rbx), %rdx
-    mov     X23(%rsp), %rdi
-    lea     X24(%rsp), %rsi
-    CID_PUT_FROM_WIRE (32 + V2_CALL_FRAME + COPY_LOCALS)
-    mov     %r12, C_NCID_SEQ(%rbx)
-    lea     C_NCID_TOKEN(%rbx), %rdi
-    mov     X25(%rsp), %rsi
-    mov     $16, %edx
-    COPY_BYTES V2_CALL_FRAME
-    jmp     4f
-3:  mov     C_RCID_SEQ(%rbx), %rax          /* one more than the limit */
-    cmp     C_RETIRE_PRIOR(%rbx), %rax
-    jae     71f
-4:  mov     C_RCID_SEQ(%rbx), %rax          /* move off a retired ID in use */
-    mov     C_RETIRE_PRIOR(%rbx), %rcx
+    shl     $8, %r9
+    movzbl  (%rdi,%r10), %ecx
+    or      %rcx, %r9
+    inc     %r10
+    jmp     2b
+3:  mov     %r9, (%rdx)
+    add     $8, %rdx
+    shr     $1, %r11
+    cmp     $4, %r11
+    jne     1b
+    /* Check both integers, the CID extent and all 16 token bytes before any write. */
+    mov     40(%rsp), %r13
+    mov     32(%rsp), %rdi
+    add     %rdi, %rbx
+    cmp     %r9, %r13
+    jb      8f
+    cmp     %rsi, %r10
+    jae     8f
+    movzbl  (%rbp,%r10), %ecx
+    inc     %r10
+    test    %rcx, %rcx
+    jz      8f
+    mov     $QUIC_CID_MAX, %rax
     cmp     %rcx, %rax
-    jae     5f
-    mov     C_NCID_SEQ(%rbx), %rdx
+    jb      8f
+    mov     %rsi, %rax
+    sub     %r10, %rax
+    lea     16(%rcx), %rsi
+    cmp     %rsi, %rax
+    jb      8f
+    add     %r10, %rsi
+    add     %r10, %rbp
+    mov     C_RCID(%rbx), %rax
+    test    %rax, %rax
+    jz      70f
+    mov     C_RETIRE_SEQ(%rbx), %rdx
+    mov     C_RETIRE_PRIOR(%rbx), %rax
+    cmp     %rax, %r9
+    jae     10f
+    mov     %rax, %r9
+10: mov     C_RCID_SEQ(%rbx), %r8
+    mov     C_NCID_SEQ(%rbx), %r11
+    cmp     %r9, %r13
+    jae     11f
+    /* An already retired sequence still needs a retirement frame. */
     cmp     $-1, %rdx
-    je      5f
-    cmp     %rcx, %rdx
-    jb      5f
-    mov     %rax, C_RETIRE_SEQ(%rbx)
+    je      12f
+    cmp     %r13, %rdx
+    jne     71f
+12: mov     %r13, %rdx
+    jmp     60f
+11: cmp     %r9, %r8
+    jae     20f
+    /* Only one distinct unsent retirement fits in the connection. */
+    cmp     %r9, %r11
+    jb      71f
+    cmp     $-1, %rdx
+    je      13f
+    cmp     %r8, %rdx
+    jne     71f
+13: mov     %r8, %rdx
+    mov     C_FLAGS(%rbx), %rax
+    or      $CF_RESET_TOKEN, %rax
+    mov     %rax, C_FLAGS(%rbx)
     lea     C_RCID(%rbx), %rdi
-    lea     C_NCID(%rbx), %rsi
-    mov     $(QUIC_CID_SIZE + 8 + 16), %edx
-    COPY_BYTES V2_CALL_FRAME
-    movq    $NONE, C_NCID_SEQ(%rbx)
-    orq     $CF_RESET_TOKEN, C_FLAGS(%rbx)
-5:  mov     X26(%rsp), %rax
-    xor     %edx, %edx
+    cmp     $-1, %r11
+    je      30f
+    /* Promote the surviving spare, including its original reset token. */
+    mov     (C_NCID + 0)(%rbx), %rax
+    mov     %rax, 0(%rdi)
+    mov     (C_NCID + 8)(%rbx), %rax
+    mov     %rax, 8(%rdi)
+    mov     (C_NCID + 16)(%rbx), %rax
+    mov     %rax, 16(%rdi)
+    mov     (C_NCID + 24)(%rbx), %rax
+    mov     %rax, 24(%rdi)
+    mov     (C_NCID + 32)(%rbx), %rax
+    mov     %rax, 32(%rdi)
+    mov     (C_NCID + 40)(%rbx), %rax
+    mov     %rax, 40(%rdi)
+    mov     (C_NCID + 48)(%rbx), %rax
+    mov     %rax, 48(%rdi)
+    cmp     %r11, %r13
+    je      21f
+    jmp     22f
+20: cmp     %r9, %r11
+    jae     23f
+    cmp     $-1, %rdx
+    je      14f
+    cmp     %r11, %rdx
+    jne     71f
+14: mov     %r11, %rdx
+    cmp     %r8, %r13
+    jne     22f
+21: mov     $NONE, %rax
+    mov     %rax, C_NCID_SEQ(%rbx)
+    jmp     60f
+23: cmp     %r8, %r13
+    je      60f
+    cmp     %r11, %r13
+    je      60f
+    cmp     $-1, %r11
+    je      22f
+    jmp     71f
+22: lea     C_NCID(%rbx), %rdi
+30:
+    /* Install one padded connection ID, sequence number and token. */
+    mov     %rcx, 0(%rdi)
+    movq    $0, 8(%rdi)
+    movq    $0, 16(%rdi)
+    movq    $0, 24(%rdi)
+    mov     %r13, 32(%rdi)
+    lea     8(%rdi), %rdi
+    mov     $0, %r10
+31: movzbl  (%rbp,%r10), %eax
+    mov     %al, (%rdi,%r10)
+    inc     %r10
+    cmp     %rcx, %r10
+    jb      31b
+    add     %rcx, %rbp
+    lea     32(%rdi), %rdi
+    mov     $0, %r10
+    mov     $16, %rcx
+32: movzbl  (%rbp,%r10), %eax
+    mov     %al, (%rdi,%r10)
+    inc     %r10
+    cmp     %rcx, %r10
+    jb      32b
+60: mov     %r9, C_RETIRE_PRIOR(%rbx)
+    mov     %rdx, C_RETIRE_SEQ(%rbx)
+    mov     $0, %rax
+    jmp     72f
+70: mov     $ERR_PROTOCOL, %rax
+    jmp     72f
+71: mov     $ERR_CID_LIMIT, %rax
+72: mov     %rax, 0(%r12)
+    mov     %rsi, 8(%r12)
+    mov     $0, %rax
     jmp     9f
-6:  mov     X26(%rsp), %rax
-    mov     $ERR_PROTOCOL, %edx
-    jmp     9f
-7:  mov     X26(%rsp), %rax
-    mov     $ERR_FRAME_ENCODING, %edx
-    jmp     9f
-71: mov     X26(%rsp), %rax
-    mov     $ERR_CID_LIMIT, %edx
-    jmp     9f
-8:  xor     %eax, %eax
-    xor     %edx, %edx
-9:  LEAVE   V2_CALL_FRAME + COPY_LOCALS + CID_PUT_LOCALS
+8:  mov     $2, %rax
+9:  LEAVE   48, 0, 2
 END_FUNCTION quic_frame_new_cid
 
 /*

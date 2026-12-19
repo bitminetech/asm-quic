@@ -1,5 +1,7 @@
 # `quic_rd16` development verification
 
+**Current caller coverage.** Twenty-seven calls remain in ServerHello (9), EncryptedExtensions (3), Certificate (1), CertificateVerify (2) and ClientHello (12). The CertificateRequest parser reads its own bounded fields and distinguishes malformed signature lists from valid lists with no match. The development records below describe the earlier linked builds.
+
 The leaf reads a two-byte big-endian field when the independently supplied extent is at least two. Its reference applies ETHLIB `ByteOrder.ofBE` at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`. A short input returns status 2 and leaves memory unchanged. The short path reads the extent word and, on x86-64, the return address.
 
 | ISA | Theorem | Expected statement | Maximum instructions |

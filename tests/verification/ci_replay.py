@@ -425,6 +425,11 @@ IMAGES = {
         "riscv64": "7b1519bade5ddfef4301b8587723943946da4d48a70325f0daf4879f959ec7e0",
         "x86_64": "1e29f445a17c0e10c18336c73a56815938c7d3363f548a543e1d65da517c8d1f"
     },
+    "FrameStream": {
+        "arm64": "b52aa29b94e3733046a1486ecd6c60dd65efad7de58fae2e32b6bfe2f4f04293",
+        "riscv64": "dd544579c71d65941446311786d7d6978d8d68af0e16d02a90e67dd52ef8d1b9",
+        "x86_64": "b64e0fdcd1241a53c52049bbb3cd27c7cdda0fb57365bbe9cfd3caffec9ae97c"
+    },
     "OnStreamFrame": {
         "arm64": "9f270ecc9b82fcde31fe6e616ca9de417dd31fc34d6577c187dbcd0860e04299",
         "riscv64": "b071e308ed936c9e80ecfb0ac1542b7a50d23def836dd5224b1e56703931757b",
@@ -690,9 +695,34 @@ IMAGES = {
         "riscv64": "c4d76d07d6d3981adb38d4eacaa9925dfc872adcb6f64112a88173bdbab17b75",
         "x86_64": "1c85130518cd61e5d7dd090f88c6946fd07078ee8591fc95be072c3ad1f0ffb7"
     },
+    "CryptoOut": {
+        "arm64": "0df251f04a9899930049848393ecfbb077c70fe2d96961878117383f13b7e505",
+        "riscv64": "4060fd4103a4a19fa049e3741c8095d5879fc7624ea1764f3f2c6ca4bef05771",
+        "x86_64": "d5a24cd77b2c1044141f3143264218ea1c4aaab76d5bb2c073a975f1196e265f"
+    },
+    "AckFrame": {
+        "arm64": "46f14dfc3ddb0421166937887273877f463ee1bbc42019cc7c94ec9a8b583c76",
+        "riscv64": "fd7e88ab27e012f45f4d63d794bfeffc5ed5d5c88a2664af5522bafb12dc3655",
+        "x86_64": "4c3cd262da78c566b1c9413c22443683f678d6e51e078a814dd3de9f00bc431f"
+    },
+    "OnLossTimer": {
+        "arm64": "7ab479c583026bc4a61168b0158504a76d9f6cd2af71729007a337caebd5b6e2",
+        "riscv64": "e86e1360b71afc950cb8637ff650c01f626e47acf55b2eb27dca46175208c662",
+        "x86_64": "23192880d60e29528ceb5be296dc5e12bec4f801d0a2d5fb25eaf30fd801e60f"
+    },
+    "FrameNewCid": {
+        "arm64": "0e75e947ed1329aaf4d548afd085070a665a926cc75131a82abde89c40ddf050",
+        "riscv64": "2b50c995f5c0f8dbd39fc002191e47af7638e9e9788c0ee971313e54b210743e",
+        "x86_64": "4a33aa9bfa1502d5a6638118bf681bd8e0226622b52927240fa10736e2bb080c"
+    },
+    "OnCR": {
+        "arm64": "3eba2da1eff313ab1d51f508cf46384fa0e74cb69cb5f3aa9c31b12e7275a2cf",
+        "riscv64": "3c119ffced6272bcec5460fbd933b5d532815064185cc1729157e436f89351a6",
+        "x86_64": "f152557a7cd38c080938fc3e8b97ad471bf63013cd3ce211add35d9544b9026b"
+    },
     "SigalgsOk": {
         "arm64": "ba673f87ee98e8856b5f6da56a2edb8110294c3f9087db5bc031aa58b57af8eb",
-        "riscv64": "1939f805bf886de4374293e840f75e6b7e15fe1e6daf66dfee5ee88fffce8b71",
+        "riscv64": "321aafc603c67398b87a15dcbfb9688fed65519ead16335857fb0053a4cbb5f2",
         "x86_64": "d4158adebced2ff2b6ccea5962efde9b1ab0a028a829bd934b2ae673b05961d4"
     },
     "PhaseStart": {
@@ -903,7 +933,9 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
+    if name in ("AckFrame", "OnLossTimer"):
+        return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
+    if name in ("CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Complete"
     if name == "ShellBind" and suffix == "RISCV64":
         return expected_module_name(name, suffix) + "Linux"
@@ -992,7 +1024,7 @@ def expected_module_name(name, suffix):
         return "QuicRecordSent" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "FrameClose":
         return "QuicFrameClose" + suffix.replace("X86_64", "X86") + "Machine"
-    if name in ("OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    if name in ("AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Machine"
     if name == "OnResetStream":
         return "QuicOnResetStream" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1053,7 +1085,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -1199,8 +1231,20 @@ def validate(job, args, manifest, name):
         inputs.extend(["tests/verification/quic_record_sent_vectors.c", "tests/verification/check_record_sent_linux.sh"])
     if name == "CertSpki":
         inputs.extend(["tests/verification/quic_cert_spki_vectors.c", "tests/verification/check_cert_spki_linux.sh"])
+    if name == "CryptoOut":
+        inputs.extend(["tests/verification/quic_crypto_out_vectors.c", "tests/verification/check_crypto_out_linux.sh"])
+    if name == "AckFrame":
+        inputs.extend(["tests/verification/quic_ack_frame_vectors.c", "tests/verification/check_ack_frame_linux.sh"])
+    if name == "OnLossTimer":
+        inputs.extend(["tests/verification/quic_on_loss_timer_vectors.c", "tests/verification/check_on_loss_timer_linux.sh"])
+    if name == "FrameNewCid":
+        inputs.extend(["tests/verification/quic_frame_new_cid_vectors.c", "tests/verification/check_frame_new_cid_linux.sh"])
+    if name == "OnCR":
+        inputs.extend(["tests/verification/quic_on_cr_vectors.c", "tests/verification/check_on_cr_linux.sh"])
+    if name == "FrameStream":
+        inputs.extend(["tests/verification/quic_stream_frame_fixture.h", "tests/verification/quic_frame_stream_vectors.c", "tests/verification/check_frame_stream_linux.sh"])
     if name == "OnStreamFrame":
-        inputs.extend(["tests/verification/quic_on_stream_frame_vectors.c", "tests/verification/check_on_stream_frame_linux.sh"])
+        inputs.extend(["tests/verification/quic_stream_frame_fixture.h", "tests/verification/quic_on_stream_frame_vectors.c", "tests/verification/check_on_stream_frame_linux.sh"])
     if name == "SegmentAdd":
         inputs.extend(["tests/verification/quic_segment_add_vectors.c", "tests/verification/check_segment_add_linux.sh"])
     if name == "CertExts":

@@ -981,7 +981,7 @@ LOCAL_FUNCTION quic_frames
     cmp     x24, #0x17
     b.eq    33f
     cmp     x24, #0x18
-    b.eq    35f
+    b.eq    25f
     cmp     x24, #0x19
     b.eq    33f
     cmp     x24, #0x1A
@@ -1066,23 +1066,35 @@ LOCAL_FUNCTION quic_frames
     cbnz    x9, 80f
     mov     x0, x20
     mov     x1, x21
-    QUIC_VGET_WIRE (96)
-    cbz     x0, 81f
+    QUIC_VGET_WIRE (96), 81f
     sub     x10, x21, x0
     cmp     x1, x10
     b.hi    81f
     cbz     x1, 81f
     add     x20, x0, x1
     b       1b
-25: mov     x0, x20                         /* STREAM */
-    mov     x1, x21
-    mov     x2, x24
-    bl      quic_frame_stream
-    b       60f
+25: mov     x0, x27                         /* STREAM or NEW_CONNECTION_ID */
+    add     x1, sp, #96
+    add     x2, x28, #SC_PKT_BUF
+    sub     x9, x19, x0
+    sub     x10, x20, x2
+    sub     x11, x21, x2
+    stp     x9, x10, [x1]
+    stp     x11, x24, [x1, #16]
+    add     x3, x1, #32
+    cmp     x24, #0x18
+    b.ne    26f
+    bl      quic_frame_new_cid
+    b       27f
+26: bl      quic_frame_stream
+27: cbnz    x0, 81f
+    ldp     x0, x9, [sp, #128]
+    add     x20, x28, #SC_PKT_BUF
+    add     x20, x20, x9
+    b       61f
 30: mov     x0, x20                         /* MAX_DATA */
     mov     x1, x21
-    QUIC_VGET_WIRE (96)
-    cbz     x0, 81f
+    QUIC_VGET_WIRE (96), 81f
     mov     x20, x0
     ldr     x9, [x19, #C_TX_MAX]
     cmp     x1, x9
@@ -1104,8 +1116,7 @@ LOCAL_FUNCTION quic_frames
     b       61f
 32: mov     x0, x20                         /* MAX_STREAMS (bidirectional) */
     mov     x1, x21
-    QUIC_VGET_WIRE (96)
-    cbz     x0, 81f
+    QUIC_VGET_WIRE (96), 81f
     mov     x20, x0
     mov     x9, #1
     lsl     x9, x9, #60
@@ -1123,8 +1134,7 @@ LOCAL_FUNCTION quic_frames
     b       1b
 33: mov     x0, x20                         /* MAX_STREAMS (uni), DATA_BLOCKED, STREAMS_BLOCKED, RETIRE_CONNECTION_ID: one varint */
     mov     x1, x21
-    QUIC_VGET_WIRE (96)
-    cbz     x0, 81f
+    QUIC_VGET_WIRE (96), 81f
     mov     x20, x0
     b       36f
 34: mov     x0, x20                         /* STREAM_DATA_BLOCKED: two varints */
@@ -1133,10 +1143,6 @@ LOCAL_FUNCTION quic_frames
     cbz     x0, 81f
     mov     x20, x0
     b       1b
-35: mov     x0, x20                         /* NEW_CONNECTION_ID */
-    mov     x1, x21
-    bl      quic_frame_new_cid
-    b       60f
 37: sub     x9, x21, x20                    /* PATH_CHALLENGE */
     cmp     x9, #8
     b.lo    81f
@@ -1181,10 +1187,6 @@ LOCAL_FUNCTION quic_frames
     cbnz    x0, 81f
     mov     x0, #-1
     b       99f
-60: cbz     x0, 81f                         /* x0 the position, x1 the error */
-    cbnz    x1, 98f
-    mov     x20, x0
-    b       1b
 61: cbnz    x0, 97f                         /* x0 the error */
     b       1b
 80: mov     x0, #ERR_PROTOCOL
@@ -1198,6 +1200,7 @@ LOCAL_FUNCTION quic_frames
 99: mov     x1, x23
     LEAVE   V2_CALL_FRAME + QFA_CALL_FRAME, 0, 2
 END_FUNCTION quic_frames
+.space 32  /* retain downstream function placement */
 
 /* quic_v2(wire, available, out) -> status. Publish only after both reads. */
 LOCAL_FUNCTION quic_v2
@@ -1370,55 +1373,70 @@ LOCAL_FUNCTION quic_frame_ack
 END_FUNCTION quic_frame_ack
 
 /*
- * quic_frame_stream(p, end, type) -> x0 the position after the STREAM frame
- * or 0; x1 0 or the error.
- * x20 position, x21 end, x22 type, x23 id, x24 offset.
+ * quic_frame_stream(state, request, packet, outcome) -> status.
+ * Test type bits 8, 4 and 2 in turn for ID, OFF and LEN. Stage zero
+ * for absent fields and check the body before entering the receiver.
  */
 LOCAL_FUNCTION quic_frame_stream
-    ENTER   VGET_FRAME + 16
-    mov     x20, x0
-    mov     x21, x1
-    mov     x22, x2
-    mov     x1, x21
-    QUIC_VGET_WIRE (96), 8f
-    mov     x20, x0
-    mov     x23, x1
-    mov     x24, #0
-    tbz     x22, #2, 1f
-    mov     x1, x21
-    QUIC_VGET_WIRE (96), 8f
-    mov     x20, x0
-    mov     x24, x1
-1:  sub     x3, x21, x20                    /* no LEN: to the end of the packet */
-    tbz     x22, #1, 2f
+    ENTER   16, 0, 1
+    mov     x19, x0
+    mov     x20, x2
+    mov     x21, x3
+    ldp     x8, x9, [x1]
+    ldp     x1, x22, [x1, #16]
+    str     x8, [sp, #64]
     mov     x0, x20
-    mov     x1, x21
-    QUIC_VGET_WIRE (96), 8f
-    mov     x20, x0
-    sub     x9, x21, x20
-    cmp     x1, x9
+    add     x2, sp, #72
+    mov     x10, #8
+1:  mov     x6, #0
+    tst     x22, x10
+    b.eq    3f
+    cmp     x9, x1
+    b.hs    8f
+    ldrb    w3, [x0, x9]
+    lsr     x6, x3, #6
+    mov     x4, #1
+    lsl     x4, x4, x6
+    sub     x5, x1, x9
+    cmp     x5, x4
+    b.lo    8f
+    add     x4, x9, x4
+    and     x6, x3, #0x3f
+    add     x9, x9, #1
+2:  cmp     x9, x4
+    b.hs    3f
+    ldrb    w3, [x0, x9]
+    orr     x6, x3, x6, lsl #8
+    add     x9, x9, #1
+    b       2b
+3:  str     x6, [x2]
+    add     x2, x2, #8
+    lsr     x10, x10, #1
+    cmp     x10, #1
+    b.ne    1b
+    sub     x8, x1, x9
+    ldr     x11, [sp, #88]
+    cmp     x11, x8
     b.hi    8f
-    mov     x3, x1
-2:  add     x25, x20, x3
-    sub     x9, x19, x27
-    stp     x9, x23, [sp, #96]
-    stp     x24, x3, [sp, #112]
-    and     x9, x20, #7
+    tst     x22, #2
+    csel    x11, x8, x11, eq
+    str     x11, [sp, #88]
+    add     x23, x9, x11
+    and     x8, x9, #7
     and     x10, x22, #1
-    stp     x9, x10, [sp, #128]
-    mov     x0, x27
-    add     x1, sp, #96
-    and     x2, x20, #-8
-    add     x3, sp, #144
+    stp     x8, x10, [sp, #96]
+    and     x9, x9, #-8
+    mov     x0, x19
+    add     x1, sp, #64
+    add     x2, x20, x9
+    mov     x3, x21
     bl      quic_on_stream_frame
-    ldr     x1, [sp, #144]
-    mov     x0, x25
+    str     x23, [x21, #8]
     b       9f
-8:  mov     x0, #0
-    mov     x1, #0
-9:  LEAVE   VGET_FRAME + 16
+8:  mov     x0, #2
+9:  LEAVE   16, 0, 1
 END_FUNCTION quic_frame_stream
-.space 32  /* retain downstream function placement */
+.space 240  /* retain downstream function placement */
 
 /*
  * quic_frame_close(packet, bounds, conn, now) -> status
@@ -1457,101 +1475,164 @@ END_FUNCTION quic_frame_close
 .space 320  /* retain the placement of downstream linked functions */
 
 /*
- * quic_frame_new_cid(p, end) -> x0 the position after the NEW_CONNECTION_ID
- * frame, or 0; x1 0 or the error. We hold the peer's connection ID in use and
- * one spare (active_connection_id_limit 2); retire_prior_to moves us to the
- * spare and retires the old one.
- * x20 end, x21 seq, x22 retire_prior_to, x23 the ID, x24 its length, x25 the token.
+ * quic_frame_new_cid(state, request, packet, outcome) -> status.
+ * The shared frame request supplies the connection offset and the bounded
+ * packet cursor. Read the sequence number and retirement floor first.
  */
 LOCAL_FUNCTION quic_frame_new_cid
-    ENTER   V2_CALL_FRAME + COPY_LOCALS + CID_PUT_LOCALS
-    mov     x20, x1
-    QUIC_V2_WIRE
-    cbz     x0, 8f
-    ldp     x21, x22, [sp, #120]
-    cmp     x22, x21
-    b.hi    7f
-    cmp     x0, x20
+    ENTER   16, 0, 1
+    mov     x19, x0
+    mov     x20, x2
+    mov     x21, x3
+    ldp     x8, x9, [x1]
+    ldr     x1, [x1, #16]
+    str     x8, [sp, #64]
+    mov     x0, x20
+    add     x2, sp, #72
+    mov     x10, #16
+1:  cmp     x9, x1
     b.hs    8f
-    ldrb    w24, [x0], #1
-    cbz     x24, 7f
-    cmp     x24, #QUIC_CID_MAX
-    b.hi    7f
-    mov     x23, x0
-    add     x25, x23, x24
-    add     x26, x25, #16
-    cmp     x26, x20
-    b.hi    8f
-    ldr     x9, [x19, #(C_RCID + QUIC_CID_LENGTH)]
-    cbz     x9, 6f                          /* the peer uses an empty ID */
-    ldr     x9, [x19, #C_RCID_SEQ]
-    cmp     x21, x9
-    b.eq    5f                              /* known */
-    ldr     x10, [x19, #C_NCID_SEQ]
-    cmp     x21, x10
-    b.eq    5f
-    ldr     x9, [x19, #C_RETIRE_PRIOR]
-    cmp     x22, x9
-    csel    x9, x22, x9, hi
-    str     x9, [x19, #C_RETIRE_PRIOR]
-    cmp     x21, x9
-    b.hs    1f
-    str     x21, [x19, #C_RETIRE_SEQ]       /* retired already */
-    b       4f
-1:  ldr     x10, [x19, #C_NCID_SEQ]         /* the spare */
-    cmn     x10, #1
-    b.eq    2f
-    cmp     x10, x9
+    ldrb    w3, [x0, x9]
+    lsr     x6, x3, #6
+    mov     x4, #1
+    lsl     x4, x4, x6
+    sub     x5, x1, x9
+    cmp     x5, x4
+    b.lo    8f
+    add     x4, x9, x4
+    and     x6, x3, #0x3f
+    add     x9, x9, #1
+2:  cmp     x9, x4
     b.hs    3f
-    str     x10, [x19, #C_RETIRE_SEQ]       /* the spare is retired: replace it */
-2:  str     x24, [sp, #V2_CALL_FRAME]
-    add     x2, x19, #C_NCID
-    mov     x0, x23
-    add     x1, sp, #V2_CALL_FRAME
-    CID_PUT_FROM_WIRE (96 + V2_CALL_FRAME + COPY_LOCALS)
-    str     x21, [x19, #C_NCID_SEQ]
-    ldp     x9, x10, [x25]
-    add     x11, x19, #C_NCID_TOKEN
-    stp     x9, x10, [x11]
-    b       4f
-3:  ldr     x9, [x19, #C_RCID_SEQ]          /* one more than the limit */
-    ldr     x10, [x19, #C_RETIRE_PRIOR]
-    cmp     x9, x10
-    b.hs    71f
-4:  ldr     x9, [x19, #C_RCID_SEQ]          /* move off a retired ID in use */
-    ldr     x10, [x19, #C_RETIRE_PRIOR]
-    cmp     x9, x10
-    b.hs    5f
-    ldr     x11, [x19, #C_NCID_SEQ]
-    cmn     x11, #1
-    b.eq    5f
-    cmp     x11, x10
-    b.lo    5f
-    str     x9, [x19, #C_RETIRE_SEQ]
-    add     x0, x19, #C_RCID
-    add     x1, x19, #C_NCID
-    mov     x2, #(QUIC_CID_SIZE + 8 + 16)
-    COPY_BYTES V2_CALL_FRAME
-    mov     x9, #NONE
-    str     x9, [x19, #C_NCID_SEQ]
-    ldr     x9, [x19, #C_FLAGS]
-    orr     x9, x9, #CF_RESET_TOKEN
-    str     x9, [x19, #C_FLAGS]
-5:  mov     x0, x26
-    mov     x1, #0
+    ldrb    w3, [x0, x9]
+    orr     x6, x3, x6, lsl #8
+    add     x9, x9, #1
+    b       2b
+3:  str     x6, [x2]
+    add     x2, x2, #8
+    lsr     x10, x10, #1
+    cmp     x10, #4
+    b.ne    1b
+    /* Check both integers, the CID extent and all 16 token bytes before any write. */
+    ldr     x22, [sp, #72]
+    ldr     x8, [sp, #64]
+    add     x19, x19, x8
+    cmp     x22, x6
+    b.lo    8f
+    cmp     x9, x1
+    b.hs    8f
+    ldrb    w3, [x20, x9]
+    add     x9, x9, #1
+    cbz     x3, 8f
+    mov     x7, #QUIC_CID_MAX
+    cmp     x7, x3
+    b.lo    8f
+    sub     x7, x1, x9
+    add     x1, x3, #16
+    cmp     x7, x1
+    b.lo    8f
+    add     x1, x1, x9
+    add     x20, x20, x9
+    ldr     x7, [x19, #C_RCID]
+    cbz     x7, 70f
+    ldr     x2, [x19, #C_RETIRE_SEQ]
+    ldr     x7, [x19, #C_RETIRE_PRIOR]
+    cmp     x6, x7
+    b.hs    10f
+    mov     x6, x7
+10: ldr     x4, [x19, #C_RCID_SEQ]
+    ldr     x5, [x19, #C_NCID_SEQ]
+    cmp     x22, x6
+    b.hs    11f
+    /* An already retired sequence still needs a retirement frame. */
+    cmn     x2, #1
+    b.eq    12f
+    cmp     x2, x22
+    b.ne    71f
+12: mov     x2, x22
+    b       60f
+11: cmp     x4, x6
+    b.hs    20f
+    /* Only one distinct unsent retirement fits in the connection. */
+    cmp     x5, x6
+    b.lo    71f
+    cmn     x2, #1
+    b.eq    13f
+    cmp     x2, x4
+    b.ne    71f
+13: mov     x2, x4
+    ldr     x7, [x19, #C_FLAGS]
+    orr     x7, x7, #CF_RESET_TOKEN
+    str     x7, [x19, #C_FLAGS]
+    add     x8, x19, #C_RCID
+    cmn     x5, #1
+    b.eq    30f
+    /* Promote the surviving spare, including its original reset token. */
+    ldp     x7, x10, [x19, #(C_NCID + 0)]
+    stp     x7, x10, [x8, #0]
+    ldp     x7, x10, [x19, #(C_NCID + 16)]
+    stp     x7, x10, [x8, #16]
+    ldp     x7, x10, [x19, #(C_NCID + 32)]
+    stp     x7, x10, [x8, #32]
+    ldr     x7, [x19, #(C_NCID + 48)]
+    str     x7, [x8, #48]
+    cmp     x22, x5
+    b.eq    21f
+    b       22f
+20: cmp     x5, x6
+    b.hs    23f
+    cmn     x2, #1
+    b.eq    14f
+    cmp     x2, x5
+    b.ne    71f
+14: mov     x2, x5
+    cmp     x22, x4
+    b.ne    22f
+21: mov     x7, #NONE
+    str     x7, [x19, #C_NCID_SEQ]
+    b       60f
+23: cmp     x22, x4
+    b.eq    60f
+    cmp     x22, x5
+    b.eq    60f
+    cmn     x5, #1
+    b.eq    22f
+    b       71f
+22: add     x8, x19, #C_NCID
+30:
+    /* Install one padded connection ID, sequence number and token. */
+    str     x3, [x8, #0]
+    str     xzr, [x8, #8]
+    str     xzr, [x8, #16]
+    str     xzr, [x8, #24]
+    str     x22, [x8, #32]
+    add     x8, x8, #8
+    mov     x9, #0
+31: ldrb    w7, [x20, x9]
+    strb    w7, [x8, x9]
+    add     x9, x9, #1
+    cmp     x9, x3
+    b.lo    31b
+    add     x20, x20, x3
+    add     x8, x8, #32
+    mov     x9, #0
+    mov     x3, #16
+32: ldrb    w7, [x20, x9]
+    strb    w7, [x8, x9]
+    add     x9, x9, #1
+    cmp     x9, x3
+    b.lo    32b
+60: stp     x6, x2, [x19, #C_RETIRE_PRIOR]
+    mov     x7, #0
+    b       72f
+70: mov     x7, #ERR_PROTOCOL
+    b       72f
+71: mov     x7, #ERR_CID_LIMIT
+72: stp     x7, x1, [x21]
+    mov     x0, #0
     b       9f
-6:  mov     x0, x26
-    mov     x1, #ERR_PROTOCOL
-    b       9f
-7:  mov     x0, x26
-    mov     x1, #ERR_FRAME_ENCODING
-    b       9f
-71: mov     x0, x26
-    mov     x1, #ERR_CID_LIMIT
-    b       9f
-8:  mov     x0, #0
-    mov     x1, #0
-9:  LEAVE   V2_CALL_FRAME + COPY_LOCALS + CID_PUT_LOCALS
+8:  mov     x0, #2
+9:  LEAVE   16, 0, 1
 END_FUNCTION quic_frame_new_cid
 
 /*

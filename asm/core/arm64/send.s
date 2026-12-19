@@ -636,11 +636,19 @@ LOCAL_FUNCTION quic_frames_out
     bl      quic_app_pending
     ldr     x0, [sp, #16]
     cbz     x0, 2f
-1:  mov     x0, x21
-    mov     x1, x22
+1:  sub     x2, x22, #(MAX_DATAGRAM - TAG_LEN)
+    sub     x9, x21, x2
+    ldr     x10, [x27, #ST_NOW]
+    stp     x9, x10, [sp]
+    str     x20, [sp, #16]
+    mov     x0, x26
+    mov     x1, sp
+    add     x3, sp, #24
     bl      quic_ack_frame
-    cbz     x0, 2f
-    mov     x21, x0
+    ldr     x9, [sp, #24]
+    cbz     x9, 2f
+    sub     x21, x22, #(MAX_DATAGRAM - TAG_LEN)
+    add     x21, x21, x9
     str     xzr, [x26, #SP_ACK_COUNT]
     mov     x9, #NONE
     str     x9, [x26, #SP_ACK_AT]
@@ -793,66 +801,68 @@ LOCAL_FUNCTION quic_frames_out
 END_FUNCTION quic_frames_out
 
 /*
- * quic_ack_frame(p, end) -> the position after an ACK frame of the received
- * ranges of the space, as many as fit, or 0 when none fits. The delay is
- * in units of 8 microseconds (ack_delay_exponent 3) in the Application space.
- * x20 space, x21 p, x22 end, x23 the ranges, x24 index, x25 count kept, x26 the space record.
+ * quic_ack_frame(space, request, packet, next) -> status.
+ * The aligned packet prefix ends at the datagram limit minus TAG_LEN.
+ * Request words are the packet offset, current time and packet space ID.
+ * The offset after an emitted ACK is positive. Zero means deferral.
  */
 LOCAL_FUNCTION quic_ack_frame
-    ENTER   0, 48
-    mov     x21, x0
-    mov     x22, x1
-    sub     x9, x22, x21
-    cmp     x9, #40
+    ENTER   0, 48, 1
+    mov     x19, x2                         /* packet */
+    mov     x20, x1                         /* request */
+    add     x21, x0, #SP_RANGES
+    mov     x22, x3                         /* next */
+    ldr     x9, [x1]
+    mov     x10, #(MAX_DATAGRAM - TAG_LEN)
+    sub     x10, x10, x9
+    cmp     x10, #40
     b.lo    8f
-    add     x23, x26, #SP_RANGES
-    ldr     x25, [x26, #SP_NRANGES]
-    sub     x9, x22, x21                    /* ranges that fit: 16 bytes each at most */
-    sub     x9, x9, #32
-    lsr     x9, x9, #4
-    add     x9, x9, #1
-    cmp     x25, x9
-    csel    x25, x25, x9, ls
-    mov     w9, #0x02
-    strb    w9, [x21], #1
-    mov     x0, x21
-    ldr     x1, [x23, #8]                   /* the largest */
+    ldr     x23, [x0, #SP_NRANGES]
+    sub     x23, x23, #1
+    sub     x10, x10, #32
+    lsr     x10, x10, #4
+    cmp     x23, x10
+    csel    x23, x23, x10, ls               /* additional range count */
+    add     x0, x19, x9
+    mov     w10, #2
+    strb    w10, [x0], #1
+    ldr     x1, [x21, #8]
     QUIC_VPUT_WIRE 0
     mov     x1, #0
-    cmp     x20, #SPACE_APP
+    ldr     x9, [x20, #16]
+    cmp     x9, #SPACE_APP
     b.ne    1f
-    ldr     x9, [x27, #ST_NOW]
-    ldr     x10, [x26, #SP_RECV_TIME]
+    ldr     x9, [x20, #8]
+    ldur    x10, [x21, #(SP_RECV_TIME - SP_RANGES)]
     subs    x1, x9, x10
     csel    x1, xzr, x1, lo
     lsr     x1, x1, #3
-    MOV64   x9, 0x3FFFFFFF
+    mov     x9, #0x3FFFFFFF
     cmp     x1, x9
     csel    x1, x1, x9, ls
 1:  QUIC_VPUT_WIRE 0
-    sub     x1, x25, #1
+    mov     x1, x23
     QUIC_VPUT_WIRE 0
-    ldp     x9, x10, [x23]
-    sub     x1, x10, x9                     /* the first range */
+    ldp     x9, x10, [x21]
+    sub     x1, x10, x9
     QUIC_VPUT_WIRE 0
-    mov     x24, #1
-2:  cmp     x24, x25
-    b.hs    3f
-    add     x9, x23, x24, lsl #4
-    ldp     x10, x11, [x9]                  /* this range */
-    ldr     x12, [x9, #-16]                 /* the smallest of the one before */
-    sub     x1, x12, x11
-    sub     x1, x1, #2                      /* gap */
-    stp     x10, x11, [x28, #SC_FRAME]
+2:  cbz     x23, 3f
+    ldr     x9, [x21], #16
+    ldp     x10, x11, [x21]
+    sub     x1, x9, x11
+    sub     x1, x1, #2
+    sub     x24, x11, x10
     QUIC_VPUT_WIRE 0
-    ldp     x10, x11, [x28, #SC_FRAME]
-    sub     x1, x11, x10
+    mov     x1, x24
     QUIC_VPUT_WIRE 0
-    add     x24, x24, #1
+    sub     x23, x23, #1
     b       2b
-3:  b       9f
+3:  sub     x0, x0, x19
+    b       9f
 8:  mov     x0, #0
-9:  LEAVE   0, 48
+9:  str     x0, [x22]
+    mov     x0, #0
+    LEAVE   0, 48, 1
 END_FUNCTION quic_ack_frame
 
 /*

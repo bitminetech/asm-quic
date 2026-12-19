@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicTlsAppendRISCV64
 import Proofs.RISCV64WordRAM
 import Proofs.QuicTlsAppendBaseline
@@ -92,14 +93,14 @@ theorem siteAway (entry : Loaded l s) (i : Nat) (hi : i ∈ offsets) :
   have bound := (offsetBound i hi).1
   omega
 
-theorem decodeFetched (entry : Loaded l s) (frame : ProtectedFrame s.footprint s.machine m)
+theorem decodeFetched (entry : Loaded l s) (frame : ResidentFrame s.footprint s.machine m)
     (i : Nat) (hi : i ∈ offsets) (pc : m.regs.get? .PC = some (atOffset l.actualEntry i)) :
     fetchDecode.run m = .ok (some (decodedAt i)) m := by
   have even : i % 2 = 0 := by have := (offsetBound i hi).2; omega
   have fetched := fetch_from_mapping (atOffset l.actualEntry i) (halfword i) (halfword (i+2))
-    pc (siteAligned entry i even) (zca_of_frame frame entry.misa)
+    pc (siteAligned entry i even) (zca_of_frame frame.protectedFrame entry.misa)
     (initialFetchGranules_to_fetchGranules (entry.fetchGrant m frame i hi))
-  have landing := landing_disabled_of_frame frame entry.misa entry.senvcfg entry.menvcfg entry.user
+  have landing := landing_disabled_of_frame frame.protectedFrame entry.misa entry.senvcfg entry.menvcfg entry.user
   simp only [fetchDecode, run_bind, fetched, notCompressed i hi, Bool.false_eq_true, if_false, decodeImage m i hi landing, run_pure]
 
 def plain (base : Word) (i : Nat) : Access := ⟨atOffset base i, 4, none, none⟩
@@ -154,9 +155,9 @@ theorem deterministic (a : Steps resume s xs t) (b : Steps resume s ys u) :
 def staged (base : Word) (m : RAMMachine) (i : Nat) := put m .nextPC (atOffset base (i+4))
 def retired (m : RAMMachine) (pc : Word) := put m .PC pc
 
-theorem afterStaging {s : Guest} (fr : ProtectedFrame s.footprint s.machine m) :
-    ProtectedFrame s.footprint s.machine (staged base m i) :=
-  frame_trans fr (frame_put _ _ _ _ (by simp [ScratchRegister]))
+theorem afterStaging {s : Guest} (fr : ResidentFrame s.footprint s.machine m) :
+    ResidentFrame s.footprint s.machine (staged base m i) :=
+  resident_trans fr (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem stagePC (h : m.regs.get? .PC = some p) : (staged base m i).regs.get? .PC = some p :=
   (read_put_other _ _ _ _ (by decide)).trans h
@@ -165,7 +166,7 @@ theorem stageReg {rg : Register} {v : RegisterType rg} (h : m.regs.get? rg = som
     (staged base m i).regs.get? rg = some v :=
   (read_put_other _ _ _ _ away).trans h
 
-theorem stepOne (entry : Loaded l s) (fr : ProtectedFrame s.footprint s.machine m)
+theorem stepOne (entry : Loaded l s) (fr : ResidentFrame s.footprint s.machine m)
     (i : Nat) (hi : i ∈ offsets) (pc : m.regs.get? .PC = some (atOffset l.actualEntry i))
     (ins : instruction) (decode : decodedAt i = ins)
     (obs : (observe ins).run m = .ok e m)

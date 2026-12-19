@@ -80,8 +80,8 @@ private theorem completeEntry {l : Load .linuxRV} {s : Guest} (h : Loaded l s) :
   cases g <;> decide +kernel
 
 private theorem G.setFrame (g : G) (s : RAMMachine) (x : Word) (fp : Nat → Prop) :
-    ProtectedFrame fp s (g.set s x) := by
-  apply frame_put
+    ResidentFrame fp s (g.set s x) := by
+  apply resident_put
   cases g <;> simp [G.reg, ScratchRegister]
 
 def srcIndex : Option G → regidx
@@ -102,30 +102,30 @@ structure Cursor (l : Load .linuxRV) (s : Guest) (i : Nat) where
   cpu : RAMMachine
   pc : cpu.regs.get? .PC = some (atOffset l.actualEntry i)
   complete : Complete cpu
-  frame : ProtectedFrame s.footprint s.machine cpu
+  frame : ResidentFrame s.footprint s.machine cpu
 
 def Cursor.stage {l : Load .linuxRV} {s : Guest} {i : Nat} (c : Cursor l s i)
     (n : Nat) : RAMMachine := put c.cpu .nextPC (atOffset l.actualEntry (i+n))
 
 theorem Cursor.stageFrame {l : Load .linuxRV} {s : Guest} {i : Nat} (c : Cursor l s i)
-    (n : Nat) : ProtectedFrame s.footprint s.machine (c.stage n) :=
-  frame_trans c.frame (frame_put _ _ _ _ (by simp [ScratchRegister]))
+    (n : Nat) : ResidentFrame s.footprint s.machine (c.stage n) :=
+  resident_trans c.frame (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem Cursor.stageComplete {l : Load .linuxRV} {s : Guest} {i : Nat} (c : Cursor l s i)
     (n : Nat) : Complete (c.stage n) := c.complete.put _ _ _
 
 def Cursor.advance {l : Load .linuxRV} {s : Guest} {i : Nat} (_ : Cursor l s i)
     (j : Nat) (after : RAMMachine) (h : Complete after)
-    (frame : ProtectedFrame s.footprint s.machine after) : Cursor l s j :=
+    (frame : ResidentFrame s.footprint s.machine after) : Cursor l s j :=
   ⟨put after .PC (atOffset l.actualEntry j), read_put _ _ _, h.put _ _ _,
-    frame_trans frame (frame_put _ _ _ _ (by simp [ScratchRegister]))⟩
+    resident_trans frame (resident_put _ _ _ _ (by simp [ScratchRegister]))⟩
 
 theorem Cursor.step (c : Cursor l s i) (entry : Loaded l s) (hi : i ∈ offsets)
     (ins : instruction) (decoded : decodedAt i = ins)
     (event : Access) (obs : (observe ins).run c.cpu = .ok event c.cpu)
     (effect : (execute ins).run (c.stage 4) = .ok (.Retire_Success ()) after)
     (next : after.regs.get? .nextPC = some (atOffset l.actualEntry j))
-    (complete : Complete after) (framed : ProtectedFrame s.footprint s.machine after)
+    (complete : Complete after) (framed : ResidentFrame s.footprint s.machine after)
     (shape : Shell c.cpu after) :
     Segment (continuation l) c.cpu [event] (c.advance j after complete framed).cpu :=
   stepOne entry c.frame i hi c.pc ins decoded obs effect next shape
@@ -148,7 +148,7 @@ private theorem executeAddi (a : BitVec 12) (r : Option G) (d : G)
 def Cursor.writeStage {l : Load .linuxRV} {s : Guest} {i : Nat} (c : Cursor l s i)
     (n : Nat) (d : G) (v : Word) : Cursor l s (i+n) :=
   c.advance (i+n) (d.set (c.stage n) v)
-    ((c.stageComplete n).put _ _ _) (frame_trans (c.stageFrame n) (d.setFrame _ _ _))
+    ((c.stageComplete n).put _ _ _) (resident_trans (c.stageFrame n) (d.setFrame _ _ _))
 
 theorem Cursor.writeStep (c : Cursor l s i) (entry : Loaded l s) (hi : i ∈ offsets)
     (ins : instruction) (d : G) (v : Word) (decoded : decodedAt i = ins)
@@ -247,7 +247,7 @@ def Cursor.branchStage {l : Load .linuxRV} {s : Guest} {i : Nat} (c : Cursor l s
     (n j : Nat) (taken : Bool) : Cursor l s (if taken then j else i+n) :=
   match taken with
   | true => c.advance j (put (c.stage n) .nextPC (atOffset l.actualEntry j))
-      ((c.stageComplete n).put _ _ _) (frame_trans (c.stageFrame n) (frame_put _ _ _ _ (by simp [ScratchRegister])))
+      ((c.stageComplete n).put _ _ _) (resident_trans (c.stageFrame n) (resident_put _ _ _ _ (by simp [ScratchRegister])))
   | false => c.advance (i+n) (c.stage n) (c.stageComplete n) (c.stageFrame n)
 
 theorem Cursor.branch (c : Cursor l s i) (entry : Loaded l s) (hi : i ∈ offsets)
@@ -274,7 +274,7 @@ theorem Cursor.branch (c : Cursor l s i) (entry : Loaded l s) (hi : i ∈ offset
   have right := readSource rhs stage (c.stageComplete 4)
   rw [eq] at left right
   have effect := executeBranch stage _ imm _ _ _ _ atPC left right aligned
-    (zca_of_frame (c.stageFrame 4) entry.misa) op which
+    (zca_of_frame (c.stageFrame 4).protectedFrame entry.misa) op which
   rw [dest, comparison] at effect
   cases taken
   · simp only [Bool.false_eq_true, if_false] at effect
@@ -283,7 +283,7 @@ theorem Cursor.branch (c : Cursor l s i) (entry : Loaded l s) (hi : i ∈ offset
   · simp only [if_true] at effect
     exact c.step entry hi _ decoded _ (observedPlain c _ (fun _ => rfl)) effect
       (read_put _ _ _) ((c.stageComplete 4).put _ _ _)
-      (frame_trans (c.stageFrame 4) (frame_put _ _ _ _ (by simp [ScratchRegister]))) rfl
+      (resident_trans (c.stageFrame 4) (resident_put _ _ _ _ (by simp [ScratchRegister]))) rfl
 
 theorem branchTarget (base : Word) (i j : Nat) (delta : BitVec 13)
     (h : BitVec.ofNat 64 i + sign_extend delta = BitVec.ofNat 64 j) :
@@ -296,17 +296,17 @@ theorem Cursor.returnStep (c : Cursor l s i) (entry : Loaded l s) (hi : i ∈ of
     let finish := put (c.stage 4) .nextPC dest
     let out := retired finish dest
     Steps dest c.cpu [plain l.actualEntry i] out ∧
-      ProtectedFrame s.footprint s.machine out := by
+      ResidentFrame s.footprint s.machine out := by
   intro dest finish out
   have fr := c.stageFrame 4
   have link : (c.stage 4).regs.get? .x1 = some dest :=
-    (fr.1 _ (by simp [ScratchRegister])).symm.trans entry.link
+    (fr.regs _ (by simp [ScratchRegister])).symm.trans entry.link
   have exec := run_link_return (c.stage 4) dest (atOffset l.actualEntry (i+4))
     link (read_put _ _ _) (halfword_aligned_of_toNat _ entry.returnAligned)
-    (zca_of_frame fr entry.misa)
-    (landing_disabled_of_frame fr entry.misa entry.senvcfg entry.menvcfg entry.user)
-  refine ⟨?_, frame_trans (frame_trans fr (frame_put _ _ _ _ (by simp [ScratchRegister])))
-    (frame_put _ _ _ _ (by simp [ScratchRegister]))⟩
+    (zca_of_frame fr.protectedFrame entry.misa)
+    (landing_disabled_of_frame fr.protectedFrame entry.misa entry.senvcfg entry.menvcfg entry.user)
+  refine ⟨?_, resident_trans (resident_trans fr (resident_put _ _ _ _ (by simp [ScratchRegister])))
+    (resident_put _ _ _ _ (by simp [ScratchRegister]))⟩
   apply Segment.appendTo (stepOne entry c.frame i hi c.pc _ dec (observedPlain c _ (fun _ => rfl))
     exec (read_put _ _ _) rfl)
   exact .returned _ (read_put _ _ _)

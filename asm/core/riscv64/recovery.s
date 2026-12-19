@@ -337,10 +337,10 @@ LOCAL_FUNCTION quic_ring_tidy
     ret
 END_FUNCTION quic_ring_tidy
 
-.macro RING_TIDY
+.macro RING_TIDY state=s9
     LDX     a1, s1, C_SENT
     addi    a0, t6, (C_SENT_CAP - 2047)
-    add     a1, s9, a1
+    add     a1, \state, a1
     call    quic_ring_tidy
 .endm
 
@@ -1170,14 +1170,18 @@ LOCAL_FUNCTION quic_set_loss_timer
 END_FUNCTION quic_set_loss_timer
 
 /*
- * quic_on_loss_timer(): the loss detection timer fired: loss detection in the
+ * quic_on_loss_timer(state, connection) -> status. The connection word is
+ * the state-relative offset of the live connection. Detect loss in the
  * space of the earliest loss time, or a probe timeout: the space of the
  * earliest probe sends an ack-eliciting probe, with its unacknowledged CRYPTO
  * data again, and the backoff doubles (RFC 9002 section 6.2.4).
  * s2 index, s3 the earliest, s4 its space, s5 the space record.
  */
 LOCAL_FUNCTION quic_on_loss_timer
-    ENTER   16 + SPACE_PTR_LOCALS
+    ENTER   16 + SPACE_PTR_LOCALS, 0, 1
+    mv      s6, a0
+    ld      s1, 0(a1)
+    add     s1, s1, s6
     li      s3, NONE
     li      s4, 0
     li      s2, 0
@@ -1192,15 +1196,15 @@ LOCAL_FUNCTION quic_on_loss_timer
     bltu    s2, t0, 1b
     li      t0, -1
     beq     s3, t0, 3f
-    sub     t0, s1, s9
+    sub     t0, s1, s6
     sd      t0, FL(sp)
     sd      s4, (FL + 8)(sp)
-    mv      a0, s9
+    mv      a0, s6
     addi    a1, sp, FL
     call    quic_detect_loss
-    RING_TIDY
+    RING_TIDY s6
     mv      a0, s1
-    addi    a1, s9, ST_NOW
+    addi    a1, s6, ST_NOW
     call    quic_set_loss_timer
     j       9f
 3:  li      s4, NONE                        # PTO: the space whose probe is earliest
@@ -1245,10 +1249,10 @@ LOCAL_FUNCTION quic_on_loss_timer
     sd      t0, SP_FLAGS(s5)
     li      t1, SPACE_APP
     beq     s4, t1, 7f
-    sub     t0, s1, s9
+    sub     t0, s1, s6
     sd      t0, (FL + QCU_CONN)(sp)
     sd      s4, (FL + QCU_SPACE)(sp)
-    mv      a0, s9
+    mv      a0, s6
     addi    a1, sp, FL
     addi    a2, sp, (FL + QCU_SIZE)
     call    quic_crypto_unacked
@@ -1256,11 +1260,12 @@ LOCAL_FUNCTION quic_on_loss_timer
     sd      t0, SP_CTX_SENT(s5)
 7:  LDX     t0, s1, C_PTO_COUNT
     addi    t0, t0, 1
+    beqz    t0, 8f
     SDX     t0, s1, C_PTO_COUNT
-    mv      a0, s1
-    addi    a1, s9, ST_NOW
+8:  mv      a0, s1
+    addi    a1, s6, ST_NOW
     call    quic_set_loss_timer
-9:  LEAVE   16 + SPACE_PTR_LOCALS
+9:  LEAVE   16 + SPACE_PTR_LOCALS, 0, 1
 END_FUNCTION quic_on_loss_timer
 
 /*

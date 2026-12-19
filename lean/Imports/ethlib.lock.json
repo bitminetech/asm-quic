@@ -158,6 +158,15 @@
         "EthLib.Networking.Libp2p.Tls.readTail",
         "EthLib.Networking.Libp2p.Tls.libp2pOid"
       ]
+    },
+    "EthLib/Networking/Quic/Tls/Placement.lean": {
+      "original_source": "EthLib/Networking/Quic/Tls/Handshake.lean",
+      "original_sha256": "ddbd046508b6155f6f9afe2cebe1c9bf4133c97c32f4591709ba5793d3961017",
+      "sha256": "d5d61a4a73c32413a863f27113e18e71479f8d1ecc9b74b36020e35306fd996a",
+      "names": [
+        "EthLib.Networking.Quic.Tls.Handshake.Context",
+        "EthLib.Networking.Quic.Tls.Handshake.allowedExtension"
+      ]
     }
   }
 }

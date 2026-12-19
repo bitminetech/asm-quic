@@ -164,8 +164,8 @@
  * the second argument register, and valid IDs always yield status zero.
  */
 .set SPACE_PTR_LOCALS, 16
-.macro SPACE_PTR locals, extra=0
-    mov     %rsi, (32 + \extra + \locals)(%rsp)
+.macro SPACE_PTR locals, extra=0, index=%rsi
+    mov     \index, (32 + \extra + \locals)(%rsp)
     lea     (32 + \extra + \locals)(%rsp), %rdi
     lea     (40 + \extra + \locals)(%rsp), %rsi
     call    quic_space

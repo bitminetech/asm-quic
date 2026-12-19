@@ -805,7 +805,49 @@ LOCAL_FUNCTION quic_cert_spki
     mov     x0, #0
     ret
 END_FUNCTION quic_cert_spki
-.space 528  /* retain downstream linked placements */
+
+/*
+ * quic_peer_id_ok() -> 1 when the peer ID the dialer named is the multihash of
+ * the peer's host key: identity for a protobuf of at most 42 bytes, else
+ * SHA-256 (libp2p peer IDs). x20 the TLS block.
+ */
+.set PI_LIST, 0                         /* ByteList: 24 + 128 */
+.set PI_ID, 152                         /* 48 bytes */
+.set PI_FRAME, 208
+LOCAL_FUNCTION quic_peer_id_ok
+    ENTER   COPY_LOCALS + 32, PI_FRAME
+    ldr     x21, [x20, #(T_PEER + QUIC_CI_HOST_LEN)]
+    cmp     x21, #42
+    b.hi    1f
+    strb    wzr, [sp, #PI_ID]
+    strb    w21, [sp, #(PI_ID + 1)]
+    add     x0, sp, #(PI_ID + 2)
+    add     x1, x20, #(T_PEER + QUIC_CI_HOST)
+    mov     x2, x21
+    COPY_BYTES 0, PI_FRAME
+    add     x22, x21, #2
+    b       2f
+1:  BYTELIST sp, PI_LIST, 152, x21
+    add     x0, sp, #(PI_LIST + 24)
+    add     x1, x20, #(T_PEER + QUIC_CI_HOST)
+    mov     x2, x21
+    COPY_BYTES 0, PI_FRAME
+    mov     w9, #0x12
+    strb    w9, [sp, #PI_ID]
+    mov     w9, #0x20
+    strb    w9, [sp, #(PI_ID + 1)]
+    add     x0, sp, #PI_LIST
+    add     x1, sp, #(PI_ID + 2)
+    CALL_GLOBAL crypto_sha256
+    mov     x22, #34
+2:  add     x0, sp, #PI_ID
+    mov     x1, x22
+    add     x2, x20, #T_PID
+    ldr     x3, [x20, #T_PID_LEN]
+    BYTES_IS (96 + PI_FRAME + COPY_LOCALS)
+    LEAVE   COPY_LOCALS + 32, PI_FRAME
+END_FUNCTION quic_peer_id_ok
+.space 128  /* retain downstream linked placements */
 
 /* X_TLV2 bounds a validated outer SEQUENCE. Stage up to 89 bytes in
  * CW_TBS, before or after self-signature verification uses that workspace.

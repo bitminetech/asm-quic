@@ -24,9 +24,45 @@ def jumpStep (base : Address) (off : Nat) (s : RAMMachine) (dest : Address) : RA
 def skipStep (base : Address) (off : Nat) (s : RAMMachine) : RAMMachine :=
   put (stage base off s) .PC (address base off+4#64)
 
+theorem patch_regs (s : RAMMachine) (p : Address) (w : Nat) (v : BitVec (8*w)) :
+    (patch s p w v).regs = s.regs := by
+  have eq (xs : List Nat) (m : RAMMachine) :
+      (xs.foldl (fun q i => patchRAM q (p+BitVec.ofNat 64 i)
+        ((v >>> (8 * i)).setWidth 8)) m).regs = m.regs := by
+    induction xs generalizing m with
+    | nil => rfl
+    | cons j rest ih => exact ih (patchRAM m _ _)
+  exact eq _ _
+
+/-- Instructions can update scratch registers but cannot remove their backing. -/
+def KeepsRegs (s t : RAMMachine) : Prop :=
+  ∀ r, (s.regs.get? r).isSome → (t.regs.get? r).isSome
+
+theorem KeepsRegs.refl (s : RAMMachine) : KeepsRegs s s := fun _ h => h
+
+theorem KeepsRegs.trans {s t u : RAMMachine} (h : KeepsRegs s t) (k : KeepsRegs t u) :
+    KeepsRegs s u := fun r v => k r (h r v)
+
+theorem KeepsRegs.set {s t : RAMMachine} (h : KeepsRegs s t) (r : Register) (v : RegisterType r) :
+    KeepsRegs s (put t r v) := by
+  intro q vq
+  by_cases eq : q = r
+  · subst q
+    rw [read_put]
+    rfl
+  · rw [read_put_other _ _ _ _ eq]
+    exact h _ vq
+
+theorem KeepsRegs.store {s t : RAMMachine} (h : KeepsRegs s t) (p : Address) (w : Nat)
+    (v : BitVec (8*w)) : KeepsRegs s (patch t p w v) := by
+  intro q vq
+  rw [patch_regs]
+  exact h _ vq
+
 structure At {a : Invocation} (load : Load .linuxRV) (s : RAMMachine) (off : Nat) : Prop where
   pc : s.regs.get? .PC = some (address load.actualEntry off)
   frame : ResidentFrame a.footprint a.initial s
+  known : KeepsRegs a.initial s
 
 abbrev ReadableReg (n : Nat) : Prop :=
   n = 0 ∨ n = 1 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 10 ∨ n = 11 ∨ n = 12 ∨ n = 13 ∨ n = 14 ∨ n = 15 ∨ n = 16 ∨ n = 17
@@ -67,11 +103,12 @@ theorem one_reg {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry loa
       some (address load.actualEntry off + 4#64) :=
     (read_put_other _ _ _ _ different).trans (read_put _ _ _)
   have advances := retire_at entry h.frame site h.pc _ effect next
-  refine ⟨.next site h.pc advances (.nil _), ⟨?_, ?_⟩⟩
+  refine ⟨.next site h.pc advances (.nil _), ⟨?_, ?_, ?_⟩⟩
   · rw [regStep, read_put]
     simp only [address, BitVec.ofNat_add, BitVec.add_assoc]
   · exact resident_trans (resident_trans (resident_trans h.frame (stage_frame a _ _ _))
       (resident_put _ _ _ _ (xreg_scratch known))) (resident_put _ _ _ _ (by simp [ScratchRegister]))
+  · exact ((h.known.set _ _).set _ _).set _ _
 
 theorem one_store {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     {s : RAMMachine} {off : Nat} (h : At (a := a) load s off) (site : off ∈ sites)
@@ -94,11 +131,12 @@ theorem one_store {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
     rw [eq]
     exact read_put _ _ _
   have advances := retire_at entry h.frame site h.pc _ effect next
-  refine ⟨.next site h.pc advances (.nil _), ⟨?_, ?_⟩⟩
+  refine ⟨.next site h.pc advances (.nil _), ⟨?_, ?_, ?_⟩⟩
   · rw [storeStep, read_put]
     simp only [address, BitVec.ofNat_add, BitVec.add_assoc]
   · exact resident_trans (resident_trans (resident_trans h.frame (stage_frame a _ _ _))
       (patch_frame entry _ _ _ _ scope)) (resident_put _ _ _ _ (by simp [ScratchRegister]))
+  · exact ((h.known.set _ _).store _ _ _).set _ _
 
 theorem one_jump {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     {s : RAMMachine} {off : Nat} (h : At (a := a) load s off) (site : off ∈ sites)
@@ -121,11 +159,12 @@ theorem one_skip {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry lo
     Steps load.actualEntry [observe (address load.actualEntry off) off s] s (skipStep load.actualEntry off s) ∧
       At (a := a) load (skipStep load.actualEntry off s) (off+4) := by
   have advances := retire_at entry h.frame site h.pc _ effect (read_put _ _ _)
-  refine ⟨.next site h.pc advances (.nil _), ⟨?_, ?_⟩⟩
+  refine ⟨.next site h.pc advances (.nil _), ⟨?_, ?_, ?_⟩⟩
   · rw [skipStep, read_put]
     simp only [address, BitVec.ofNat_add, BitVec.add_assoc]
   · exact resident_trans (resident_trans h.frame (stage_frame a _ _ _))
       (resident_put _ _ _ _ (by simp [ScratchRegister]))
+  · exact (h.known.set _ _).set _ _
 
 theorem word_seen {s : RAMMachine} {n : Nat} {v : Address} (h : HasWord s n v)
     (nonzero : n ≠ 0) : s.regs.get? (xreg n) = some (word n v) := by
@@ -161,16 +200,6 @@ theorem jump_keeps {base : Address} {off n : Nat} {s : RAMMachine} {v dest : Add
   split at h <;> rename_i test
   · simpa only [if_pos test] using h
   simpa only [if_neg test, jumpStep, stage, read_put_other _ _ _ _ notPC, read_put_other _ _ _ _ notNext] using h
-
-theorem patch_regs (s : RAMMachine) (p : Address) (w : Nat) (v : BitVec (8*w)) :
-    (patch s p w v).regs = s.regs := by
-  have eq (xs : List Nat) (m : RAMMachine) :
-      (xs.foldl (fun q i => patchRAM q (p+BitVec.ofNat 64 i)
-        ((v >>> (8 * i)).setWidth 8)) m).regs = m.regs := by
-    induction xs generalizing m with
-    | nil => rfl
-    | cons j rest ih => exact ih (patchRAM m _ _)
-  exact eq _ _
 
 theorem store_keeps {base : Address} {off n w : Nat} {s : RAMMachine} {v p : Address}
     {data : BitVec (8*w)} (h : HasWord s n v) (notPC : xreg n ≠ .PC) (notNext : xreg n ≠ .nextPC) :
@@ -237,7 +266,7 @@ theorem one_jal {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry loa
   have ex := jump staged _ _ imm pc (read_put _ _ _) align compressed
   rw [target] at ex
   obtain ⟨run, p, f⟩ := one_jump entry h site (address load.actualEntry dest) (encoding.symm ▸ ex)
-  exact ⟨run, ⟨p, f⟩⟩
+  exact ⟨run, ⟨p, f, ((h.known.set _ _).set _ _).set _ _⟩⟩
 
 theorem one_return {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     {s : RAMMachine} {off : Nat} (h : At (a := a) load s off) (site : off ∈ sites)

@@ -110,9 +110,9 @@ WINDOWS = {
         "riscv64": "642f2ee488f42a6b34ed776719b129d3ec2acef3e30c3b5d6f0ebcb73f050c2b"
     },
     "AssignIDs": {
-        "arm64": "f002ad9c76bca77ddac4ac3095672f78d600cf3ce0da76f429bd5a6eb3898ed6",
-        "x86_64": "ccbc4c833d311675270f23919b22050c4ee659dd0e8a514370adea82bbfb7fe9",
-        "riscv64": "f8e58787885208d7046c7d4c7427edeccf6ad822e681e637ab3aeb2411793fd0"
+        "arm64": "991aed327e4e71141d171fa629ad2246bc98354424226006c14bc7f8d25fe422",
+        "x86_64": "e5f784fda0292d81fc7611a6ea7092efdb9d08c08d718c74c567a71f0e076f89",
+        "riscv64": "ed6fb8e6640b2b16f1e4e4b84a0771cdfedc5a3b32f4abcf7135ed227285cf9d"
     }
 }
 

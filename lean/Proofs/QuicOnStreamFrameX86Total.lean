@@ -85,9 +85,9 @@ theorem middleRun (e : Loaded load a) (lease : Lease a) (segment : SegmentLease 
   rw [cost_steps]
   simp [rejectLog] <;> omega
 
-theorem total (e : Loaded load a) (lease : Lease a) (segment : SegmentLease a)
+theorem totalFramed (e : Loaded load a) (lease : Lease a) (segment : SegmentLease a)
     (limits : LimitLease a) (o : Owned a.input) (ms : List SegmentAdd.Move) (plan : Scheduled o ms) :
-    ∃ t, Completed (machine os) ⟨a,o⟩ t (history a o ms) := by
+    ∃ t m, Done 0 a m t ∧ Completed (machine os) ⟨a,o⟩ t (history a o ms) := by
   obtain ⟨u,save,pushed⟩ := push_all e
   obtain ⟨v,read,base,pc,carry⟩ := sum e pushed
   obtain ⟨w,choosePath,ready,atRange⟩ := choose e base pc carry
@@ -100,7 +100,7 @@ theorem total (e : Loaded load a) (lease : Lease a) (segment : SegmentLease a)
   have code := answer.code
   have offset := answer.slot
   rw [← mem] at code offset
-  refine ⟨t,full,congrArg some ret.pc,⟨ret.status,same,?_,?_⟩,ret.frame.outside,ret.abi,?_⟩
+  refine ⟨t,_,ret,full,congrArg some ret.pc,⟨ret.status,same,?_,?_⟩,ret.frame.outside,ret.abi,?_⟩
   · unfold outputWord
     rw [Nat.add_zero]
     exact code
@@ -115,5 +115,11 @@ theorem total (e : Loaded load a) (lease : Lease a) (segment : SegmentLease a)
     simp only [history,cost_append,cost_steps,pushLog,sumLog,finishLog,resetLog,exitLog,
       List.length_append,List.length_cons,List.length_nil]
     omega
+
+theorem total (e : Loaded load a) (lease : Lease a) (segment : SegmentLease a)
+    (limits : LimitLease a) (o : Owned a.input) (ms : List SegmentAdd.Move) (plan : Scheduled o ms) :
+    ∃ t, Completed (machine os) ⟨a,o⟩ t (history a o ms) := by
+  obtain ⟨t,_,_,done⟩ := totalFramed e lease segment limits o ms plan
+  exact ⟨t,done⟩
 
 end Quic.OnStreamFrame.X86_64

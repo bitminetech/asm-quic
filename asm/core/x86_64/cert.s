@@ -804,7 +804,47 @@ LOCAL_FUNCTION quic_cert_spki
     xor     %eax, %eax
     ret
 END_FUNCTION quic_cert_spki
-.space 768  /* retain downstream linked placements */
+
+/*
+ * quic_peer_id_ok() -> 1 when the peer ID the dialer named is the multihash of
+ * the peer's host key: identity for a protobuf of at most 42 bytes, else
+ * SHA-256 (libp2p peer IDs). rbp the TLS block. r12 the key length, r13 the ID length.
+ */
+.set PI_LIST, 0                         /* ByteList: 24 + 128 */
+.set PI_ID, 152                         /* 48 bytes */
+.set PI_FRAME, 208
+LOCAL_FUNCTION quic_peer_id_ok
+    ENTER   COPY_LOCALS + 32, PI_FRAME
+    mov     (T_PEER + QUIC_CI_HOST_LEN)(%rbp), %r12
+    cmp     $42, %r12
+    ja      1f
+    movb    $0, (32 + PI_ID)(%rsp)
+    movb    %r12b, (32 + PI_ID + 1)(%rsp)
+    lea     (32 + PI_ID + 2)(%rsp), %rdi
+    lea     (T_PEER + QUIC_CI_HOST)(%rbp), %rsi
+    mov     %r12, %rdx
+    COPY_BYTES 0, PI_FRAME
+    lea     2(%r12), %r13
+    jmp     2f
+1:  BYTELIST %rsp, (32 + PI_LIST), 152, %r12
+    lea     (32 + PI_LIST + 24)(%rsp), %rdi
+    lea     (T_PEER + QUIC_CI_HOST)(%rbp), %rsi
+    mov     %r12, %rdx
+    COPY_BYTES 0, PI_FRAME
+    movb    $0x12, (32 + PI_ID)(%rsp)
+    movb    $0x20, (32 + PI_ID + 1)(%rsp)
+    lea     (32 + PI_LIST)(%rsp), %rdi
+    lea     (32 + PI_ID + 2)(%rsp), %rsi
+    CALL_GLOBAL crypto_sha256
+    mov     $34, %r13d
+2:  lea     (32 + PI_ID)(%rsp), %rdi
+    mov     %r13, %rsi
+    lea     T_PID(%rbp), %rdx
+    mov     T_PID_LEN(%rbp), %rcx
+    BYTES_IS (32 + PI_FRAME + COPY_LOCALS)
+    LEAVE   COPY_LOCALS + 32, PI_FRAME
+END_FUNCTION quic_peer_id_ok
+.space 368  /* retain downstream linked placements */
 
 /* X_TLV2 bounds a validated outer SEQUENCE. Stage up to 89 bytes in
  * CW_TBS, before or after self-signature verification uses that workspace.

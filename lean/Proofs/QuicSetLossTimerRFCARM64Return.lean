@@ -60,14 +60,14 @@ private theorem computeClear (h : Outside base (spaceBase base) (ptoBase base) r
     Clear ret (publicProbeCompute path base sp conn origin value w) := by
   cases path <;> simp (config := { maxSteps := 500000 }) (disch := decide) only [publicProbeCompute, publicPeriodCall,
     publicPeriodReturn, publicOrigin, computedDeadlineTrace, ProbeCall.resume, ProbeCall.first,
-    ProbeCall.addition, appendClear, choice, consClear, nilClear, outsideAddr (base := base) (ret := ret) (n := 512) h.1,
+    ProbeCall.addition, appendClear, choice, consClear, nilClear, outsideAddr (base := base) (ret := ret) (n := 464) h.1,
     leafClear h.2.2, true_and, and_true, ite_self, ne_eq, not_false_eq_true]
 
 private theorem scanClear (h : Outside base (spaceBase base) (ptoBase base) ret)
     (sp conn flags : Word) (r : Recovery) (space : Space) :
     Clear ret (publicProbeSpace base sp conn flags r space) := by
   simp (config := { maxSteps := 500000 }) (disch := decide) only [publicProbeSpace, publicLookup, Scan.start, publicEligibility,
-    List.map_cons, List.map_nil, appendClear, choice, consClear, nilClear, outsideAddr (base := base) (ret := ret) (n := 512) h.1,
+    List.map_cons, List.map_nil, appendClear, choice, consClear, nilClear, outsideAddr (base := base) (ret := ret) (n := 464) h.1,
     computeClear h, lookupClear h, true_and, and_true, ite_self, ne_eq, not_false_eq_true]
 
 private theorem creditClear (h : Outside base (spaceBase base) (ptoBase base) ret)
@@ -75,7 +75,7 @@ private theorem creditClear (h : Outside base (spaceBase base) (ptoBase base) re
   apply appendClear.mpr
   constructor
   · simp (config := { maxSteps := 500000 }) (disch := decide) only [amplificationPrefixTrace, appendClear, choice, consClear, nilClear,
-      outsideAddr (base := base) (ret := ret) (n := 512) h.1, true_and, and_true, ite_self, ne_eq, not_false_eq_true]
+      outsideAddr (base := base) (ret := ret) (n := 464) h.1, true_and, and_true, ite_self, ne_eq, not_false_eq_true]
   · split
     · exact nilClear
     intro e m
@@ -87,7 +87,7 @@ private theorem noReturn (h : Outside base (spaceBase base) (ptoBase base) ret) 
     Clear ret (beforeCommit base s ++ commitTail base s) := by
   simp (config := { maxSteps := 500000 }) (disch := decide) only [beforeCommit, commitTail, lossScanTrace, prefixTrace, laterLossTrace,
     publicLookup, Scan.start, publicLossRead, publicLossGate, publicProbePart, publicAntiPart,
-    publicAntiGate, publicPeerGate, appendClear, choice, consClear, nilClear, outsideAddr (base := base) (ret := ret) (n := 512) h.1,
+    publicAntiGate, publicPeerGate, appendClear, choice, consClear, nilClear, outsideAddr (base := base) (ret := ret) (n := 464) h.1,
     computeClear h, lookupClear h, scanClear h, creditClear h, true_and, and_true, ite_self, ne_eq, not_false_eq_true]
 
 private theorem fetchPlain (p : Word) (ws : List (BitVec 32)) (s : State) :

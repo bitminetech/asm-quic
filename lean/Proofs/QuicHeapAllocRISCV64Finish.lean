@@ -94,6 +94,7 @@ theorem finish (e : LoadedEntry l a) {v : Nat} (h : Hold l a (.publish v) m s) :
   have w228_10 : HasWord s228 10 (BitVec.ofNat 64 (0)) :=
     jump_keeps w224_10 (by decide) (by decide)
 
-  exact ⟨s228,steps_append run220 (steps_append run224 run228),step228.2.1,w228_10,step228.2.2,m228⟩
+  exact ⟨s228,steps_append run220 (steps_append run224 run228),step228.2.1,w228_10,step228.2.2,
+    ((pc224.known.set _ _).set _ _).set _ _,m228⟩
 
 end Quic.HeapAlloc.RISCV64

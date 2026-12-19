@@ -41,11 +41,12 @@ private theorem localPath (apart : Outside base (spaceBase base) (ptoBase base) 
   induction run with
   | done => exact .done _
   | @next s t i rest ok fetched tail ih =>
-    have h : (s.rip - base).toNat < 512 :=
+    have h : (s.rip - base).toNat < 464 :=
       inside (memoryImage base s.mem) decode rfl fetched (by
         simp only [memoryImage,List.length_map,List.length_range]; decide +kernel)
     refine .next (fun eq => (Nat.not_lt.mpr apart.1) (eq ▸ h)) ?_ ih
-    simp only [advance, if_pos, if_neg, h, fetched] <;> rfl
+    have dispatch : (s.rip - base).toNat < 512 := by omega
+    simp only [advance, if_pos, if_neg, dispatch, fetched] <;> rfl
 
 private theorem spacePath (apart : Outside base (spaceBase base) (ptoBase base) ret)
     (run : Quic.Space.X86_64.Fetched (spaceBase base) s es t) : Until base ret s t := by

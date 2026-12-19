@@ -6,9 +6,16 @@ extern u64 parse_with_tls(parser, const unsigned char *, const unsigned char *, 
 extern u64 quic_rd8(const unsigned char *, const u64 *, u64 *);
 extern u64 quic_on_server_hello(const unsigned char *, const unsigned char *);
 extern u64 quic_alpn_libp2p(const unsigned char *, const u64 *, u64 *);
-extern u64 quic_on_cr(const unsigned char *, const unsigned char *);
+extern u64 quic_on_cr(const unsigned char *, const u64 *, u64 *);
 extern u64 quic_on_cert(const unsigned char *, const unsigned char *);
 extern u64 quic_on_client_hello(const unsigned char *, const unsigned char *);
+
+static u64 request(const unsigned char *wire, const unsigned char *end) {
+    const u64 first = (u64)wire & 7;
+    const u64 span[2] = {first, first + (u64)(end - wire)};
+    u64 outcome = ~0ULL;
+    return quic_on_cr(wire - first, span, &outcome) == 0 ? outcome : ~0ULL;
+}
 
 static int leaf_vectors(void) {
     const u64 sentinel = 0xa5a5a5a5a5a5a5a5ULL;
@@ -32,7 +39,7 @@ int run(void) {
     const int leaf = leaf_vectors();
     if (leaf) return leaf;
 
-    enum { DECODE = 0x100 + 50, ILLEGAL = 0x100 + 47, HANDSHAKE = 0x100 + 40,
+    enum { DECODE = 0x100 + 50, ILLEGAL = 0x100 + 47, MISSING = 0x100 + 109,
            VERSION = 0x100 + 70, CERT_REQUIRED = 0x100 + 116, PROTOCOL = 0x0a };
     struct parser_case {
         parser parse;
@@ -46,9 +53,10 @@ int run(void) {
         {quic_on_server_hello, 37, DECODE, {3, 3, [35] = 0x13, 1}},
         {quic_on_server_hello, 38, ILLEGAL, {3, 3, [35] = 0x13, 1, 1}},
         {quic_on_server_hello, 40, VERSION, {3, 3, [35] = 0x13, 1}},
-        {quic_on_cr, 0, DECODE, {0}},
-        {quic_on_cr, 1, ILLEGAL, {1}},
-        {quic_on_cr, 3, HANDSHAKE, {0, 0, 0}},
+        {request, 0, DECODE, {0}},
+        {request, 1, DECODE, {1}},
+        {request, 3, MISSING, {0, 0, 0}},
+        {request, 4, ILLEGAL, {1, 0, 0, 0}},
         {quic_on_cert, 0, DECODE, {0}},
         {quic_on_cert, 1, ILLEGAL, {1}},
         {quic_on_cert, 4, CERT_REQUIRED, {0, 0, 0, 0}},
