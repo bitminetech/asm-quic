@@ -49,7 +49,6 @@ open Quic.Baseline (Region)
     only platform data, translation and fetch conditions. -/
 structure DecoderConfig where
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  upper : BitVec 16
   status : BitVec 64
   mode : SATPMode
 
@@ -66,12 +65,14 @@ def decoderContext (a : Invocation) (k : ReadKind) (s : RAMMachine) (d : Decoder
   physical := a.physical (arg .linuxRV a.b 16)
   target := resume k a.b
   stack := a.b.fp .linuxRV
-  upper := d.upper
+  upper := 0x0013
   status := d.status
   mode := d.mode
 
 structure DecoderGrant (a : Invocation) : Prop where
   apart : (a.b.stack .linuxRV).Disjoint ⟨a.b.child .varint,Quic.Vget.RISCV64.imageBytes.length⟩
+  padded : (Region.mk (a.b.child .varint) (Quic.Vget.RISCV64.imageBytes.length + 2)).Valid
+  separate : (a.b.stack .linuxRV).Disjoint ⟨a.b.child .varint,Quic.Vget.RISCV64.imageBytes.length + 2⟩
   contiguous : ∀ i < 16, a.physical (relativeAddress (arg .linuxRV a.b 16) i) =
     relativeAddress (a.physical (arg .linuxRV a.b 16)) i
   available : ∀ k s, CallFrame a s → ∃ d : DecoderConfig,
