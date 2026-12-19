@@ -8,8 +8,13 @@ open LeanRV64D Quic.RISCV64.LinuxRAM
 open Quic.TPRead.Registered
 open Quic.Put24.Contract (Load)
 
+/-- The comparison reads newly staged bytes in the reader's private frame.
+    Protect the current contents of every physical byte except its result. -/
+def cidFootprint (a : Invocation) (n : Nat) : Prop :=
+  ∀ i < 8, n ≠ (a.physical (a.b.fp .linuxRV + 168) + BitVec.ofNat 64 i).toNat
+
 def cidGuest (a : Invocation) (s : RAMMachine) : Quic.Equal.RISCV64.PlatformState :=
-  ⟨s,mapping a s,a.physical,a.footprint⟩
+  ⟨s,mapping a s,a.physical,cidFootprint a⟩
 
 def cidTail (b : Buffers) : Address := b.child .cid - 21424
 
@@ -28,7 +33,7 @@ def cidWitness (a : Invocation) (s t : RAMMachine) (es : CIDTrace) : Prop :=
     Quic.CidIs.RISCV64.BaselineEntry load guest ∧
     Quic.CidIs.RISCV64.observes load guest es out ∧
     Quic.CidIs.RISCV64.transfer (Quic.CidIs.RISCV64.nativeKey load guest)
-      guest.mapping a.physical a.footprint s es t ∧
+      guest.mapping a.physical guest.footprint s es t ∧
     Quic.CidIs.RISCV64.visibleMemory load guest out ∧
     t.regs.get? .x10 = some 0 ∧ es.length ≤ 9 * (Quic.CidIs.RISCV64.key load guest).count + 19
 
