@@ -228,7 +228,7 @@ def finished (initial final : State) (selected : BitVec 64) : Prop :=
 set_option linter.unusedSimpArgs false in
 private theorem short_path (base : BitVec 64) (s : State) (entry : Entry base s)
     (short : (s.mem.read64 (s.readReg64 .x0)).toNat < 64) :
-    ∃ t, final base s = some (t, expectedTrace base s) ∧ finished s t 1 := by
+    ∃ t, final base s = some (t, expectedTrace base s) ∧ finished s t 1 ∧ t.vregs = s.vregs := by
   simp only [final, fuel, short, if_true]
   let a := (s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC
   let b := (a.setPState (compareFlags (a.readReg64 .x2) 64)).advancePC
@@ -287,7 +287,7 @@ set_option linter.unusedSimpArgs false in
 private theorem second_path (base : BitVec 64) (s : State) (entry : Entry base s)
     (h1 : ¬ (s.mem.read64 (s.readReg64 .x0)).toNat < 64)
     (h2 : (s.mem.read64 (s.readReg64 .x0)).toNat < 16384) :
-    ∃ t, final base s = some (t, expectedTrace base s) ∧ finished s t 2 := by
+    ∃ t, final base s = some (t, expectedTrace base s) ∧ finished s t 2 ∧ t.vregs = s.vregs := by
   simp only [final, fuel, h1, h2, if_true, if_false]
   let s1 := (s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC
   let s2 := (s1.setPState (compareFlags (s1.readReg64 .x2) 64)).advancePC
@@ -375,7 +375,7 @@ private theorem third_path (base : BitVec 64) (s : State) (entry : Entry base s)
     (h1 : ¬ (s.mem.read64 (s.readReg64 .x0)).toNat < 64)
     (h2 : ¬ (s.mem.read64 (s.readReg64 .x0)).toNat < 16384)
     (h3 : (s.mem.read64 (s.readReg64 .x0)).toNat < 1073741824) :
-    ∃ t, final base s = some (t, expectedTrace base s) ∧ finished s t 4 := by
+    ∃ t, final base s = some (t, expectedTrace base s) ∧ finished s t 4 ∧ t.vregs = s.vregs := by
   simp only [final, fuel, h1, h2, h3, if_true, if_false]
   let s1 := (s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC
   let s2 := (s1.setPState (compareFlags (s1.readReg64 .x2) 64)).advancePC
@@ -478,7 +478,7 @@ private theorem fourth_path (base : BitVec 64) (s : State) (entry : Entry base s
     (h1 : ¬ (s.mem.read64 (s.readReg64 .x0)).toNat < 64)
     (h2 : ¬ (s.mem.read64 (s.readReg64 .x0)).toNat < 16384)
     (h3 : ¬ (s.mem.read64 (s.readReg64 .x0)).toNat < 1073741824) :
-    ∃ t, final base s = some (t, expectedTrace base s) ∧ finished s t 8 := by
+    ∃ t, final base s = some (t, expectedTrace base s) ∧ finished s t 8 ∧ t.vregs = s.vregs := by
   simp only [final, fuel, h1, h2, h3, if_true, if_false]
   let s1 := (s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC
   let s2 := (s1.setPState (compareFlags (s1.readReg64 .x2) 64)).advancePC
@@ -584,9 +584,9 @@ private theorem fourth_path (base : BitVec 64) (s : State) (entry : Entry base s
     intro i i0 i2 i3
     simp [i0, i2, i3]
 
-theorem execution (base : BitVec 64) (s : State) (entry : Entry base s) :
+theorem executionWithVectors (base : BitVec 64) (s : State) (entry : Entry base s) :
     ∃ t, final base s = some (t, expectedTrace base s) ∧
-      finished s t (BitVec.ofNat 64 (width (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))) entry.valueBound)) := by
+      finished s t (BitVec.ofNat 64 (width (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))) entry.valueBound)) ∧ t.vregs = s.vregs := by
   by_cases h1 : (s.mem.read64 (s.readReg64 .x0)).toNat < 64
   · simpa [width_cases, h1] using short_path base s entry h1
   · by_cases h2 : (s.mem.read64 (s.readReg64 .x0)).toNat < 16384
@@ -594,6 +594,12 @@ theorem execution (base : BitVec 64) (s : State) (entry : Entry base s) :
     · by_cases h3 : (s.mem.read64 (s.readReg64 .x0)).toNat < 1073741824
       · simpa [width_cases, h1, h2, h3] using third_path base s entry h1 h2 h3
       · simpa [width_cases, h1, h2, h3] using fourth_path base s entry h1 h2 h3
+
+theorem execution (base : BitVec 64) (s : State) (entry : Entry base s) :
+    ∃ t, final base s = some (t, expectedTrace base s) ∧
+      finished s t (BitVec.ofNat 64 (width (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))) entry.valueBound)) := by
+  obtain ⟨t,run,post,_⟩ := executionWithVectors base s entry
+  exact ⟨t,run,post⟩
 
 theorem termination : TerminationGuarantee := by
   intro base s entry
