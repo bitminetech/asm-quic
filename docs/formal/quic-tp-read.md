@@ -19,6 +19,14 @@ The [reference proofs](../../lean/Proofs/QuicTPRead.lean) show that a
 transport parameter error preserves the original state and that half the
 wire length rounded down suffices as an iteration bound.
 
+The [connection view](../../lean/Expected/QuicTPReadData.lean) specifies
+each byte of the 2,120-byte prefix. The
+[readback proof](../../lean/Proofs/QuicTPReadData.lean) shows that all
+staged values fit, that reading the published words and token gives the
+reference state, and that rejection preserves every byte of the prefix.
+The successful update leaves all bytes outside the ten words, token
+storage and token flag byte unchanged.
+
 | ISA | Frame including incoming stack return | Limits offset from adjusted SP | Token offset |
 | --- | ---: | ---: | ---: |
 | x86-64 | 256 | 96 | 168 |
