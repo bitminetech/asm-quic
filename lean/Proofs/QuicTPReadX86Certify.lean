@@ -1,6 +1,6 @@
 import Proofs.QuicTPReadX86First
 import Proofs.QuicTPReadDecoderBinding
-import Expected.QuicVgetX86_64Baseline
+import Expected.QuicTPReadX86Varint
 
 namespace Quic.TPRead.X86_64
 open X86
@@ -31,11 +31,6 @@ theorem childBase (e : Loaded l a) (k : ReadKind) :
   have child := e.located.child (decoderSite os k)
   rw [show (callSite (decoderSite os k)).kind = .varint by cases os <;> cases k <;> rfl] at child
   exact child
-
-def RegisteredEntry : (os : OS) → Load os.profile → Cpu → Prop
-  | .linux => Quic.Vget.X86_64.LoadedEntry .linux
-  | .macos => Quic.Vget.X86_64.LoadedEntry .macos
-  | .windows => Quic.Vget.X86_64.LoadedEntry .windows
 
 theorem Arrived.certify (h : Arrived a k origin s cur last wire)
     (e : Loaded l a) (z : DecoderGrant a) (df : origin.flags.df = false) :

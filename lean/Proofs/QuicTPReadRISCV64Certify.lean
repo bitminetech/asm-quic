@@ -1,6 +1,6 @@
 import Proofs.QuicTPReadRISCV64First
 import Proofs.QuicTPReadDecoderBinding
-import Expected.QuicVgetRISCV64Baseline
+import Expected.QuicTPReadRISCV64Varint
 
 noncomputable section
 namespace Quic.TPRead.RISCV64

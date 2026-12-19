@@ -1,6 +1,6 @@
 import Proofs.QuicTPReadARM64First
 import Proofs.QuicTPReadDecoderBinding
-import Expected.QuicVgetARM64Baseline
+import Expected.QuicTPReadARM64Varint
 
 namespace Quic.TPRead.ARM64
 open Quic.Baseline Quic.TPRead.Registered
@@ -30,11 +30,6 @@ theorem childBase (e : Loaded l a) (k : ReadKind) :
   have child := e.located.child (decoderSite os k)
   rw [show (callSite (decoderSite os k)).kind = .varint by cases os <;> cases k <;> rfl] at child
   exact child
-
-def RegisteredEntry : (os : OS) → Load os.profile → Arm64.State → Prop
-  | .linux => Quic.Vget.ARM64.LoadedEntry .linux
-  | .macos => Quic.Vget.ARM64.LoadedEntry .macos
-  | .windows => Quic.Vget.ARM64.LoadedEntry .windows
 
 theorem Arrived.certify (h : Arrived a k origin s cur last wire)
     (e : Loaded l a) (z : DecoderGrant a) :
