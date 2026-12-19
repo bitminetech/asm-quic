@@ -94,4 +94,21 @@ theorem linux_equal : LinuxExpected := baseline .linux
 theorem windows_equal : WindowsExpected := baseline .windows
 theorem macos_equal : MacosExpected := baseline .macos
 
+/-- Interface for live callers that supply the registered copy entry. -/
+theorem callerRun (os : OS) (load : Load os.profile) (s : Sigma (Loaded os))
+    (ready : (registered os).entry load s) :
+    ∃ out, (registered os).run load s (traceAt (key s.2)) out ∧
+      out.regs.rax = 0 ∧ Copied s.2.cpu.mem.read out.mem.read (key s.2).dst (key s.2).src (key s.2).count ∧
+      (registered os).abi load s out ∧ (registered os).frame load s out :=
+  provenRun os load s ready
+
+theorem callerTrace (os : OS) (p : Public) (geom : EntryGeometry os.profile p) :
+    ∀ e ∈ traceAt p,
+      (region p.entry (imageSize os.profile)).Contains e.pc ∧
+      AllowsRead os.profile p e.read ∧ AllowsWrite p e.write ∧ e.pc ∈ ordinary p.entry :=
+  traceFacts os p geom
+
+theorem callerLength (p : Public) : (traceAt p).length = p.count + 4 :=
+  traceLength p
+
 end Quic.Copy.X86_64

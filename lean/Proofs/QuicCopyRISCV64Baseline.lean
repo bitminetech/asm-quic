@@ -189,4 +189,19 @@ theorem linux_equal : LinuxExpected := by
   · intro l s ready
     exact ordinaryActions _ _ fun e member => (traceFacts (key l s) ready.geometry e member).2.2.2
 
+/-- Interface for live callers that supply the registered copy entry. -/
+theorem callerRun (l : Load .linuxRV) (s : Input) (ready : Loaded l s) :
+    ∃ out, registered.run l s (traceAt (key l s)) out ∧
+      registered.status out = 0 ∧
+      Copied (registered.before s) (registered.after out) s.call.dst s.call.src (s.call.remaining s.map).toNat ∧
+      registered.abi l s out ∧ registered.frame l s out ∧
+      (traceAt (key l s)).length ≤ registered.bound (key l s).count :=
+  provenRun l s ready
+
+theorem callerTrace (p : Public) (g : EntryGeometry .linuxRV p) :
+    ∀ e ∈ traceAt p,
+      (region p.entry 50).Contains e.pc ∧ AllowsRead .linuxRV p e.read ∧
+        AllowsWrite p e.write ∧ e.pc ∈ ordinary p.entry :=
+  traceFacts p g
+
 end Quic.Copy.RISCV64
