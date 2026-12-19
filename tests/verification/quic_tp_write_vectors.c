@@ -29,11 +29,12 @@ static int check(unsigned server, unsigned length, unsigned seed, unsigned fill)
     for (unsigned i = 0; i < 112; ++i) buffer[i] = expected[i] = (byte)(fill ^ i);
     for (unsigned i = 0; i < 24; ++i) cfg[i] = ~((u64)i + fill);
     for (unsigned i = 0; i < 33; ++i) conn[i] = (0x0102030405060708ULL + i) ^ fill;
-    cfg[10] = values[seed];
+    cfg[10] = values[seed % 9];
     cfg[13] = values[(seed + 1) % 9];
     cfg[14] = values[(seed + 2) % 9];
     cfg[15] = values[(seed + 3) % 9];
     if (seed == 8) cfg[13] = cfg[14] = cfg[15] = (1ULL << 60) - 1;
+    if (seed == 9) cfg[10] = cfg[13] = cfg[14] = cfg[15] = (1ULL << 62) - 1;
     conn[2] = server;
     conn[29] = server ? length : ~0ULL;
     for (unsigned i = 0; i < 24; ++i) original_cfg[i] = cfg[i];
@@ -57,6 +58,11 @@ static int check(unsigned server, unsigned length, unsigned seed, unsigned fill)
     if (n > 104) return 1;
     for (unsigned i = 0; i < 8; ++i) expected[8 + i] = (byte)((u64)(n - 16) >> (8 * i));
     if (quic_tp_write(cfg, conn, buffer + 8)) return 2;
+#ifdef QUIC_TP_WRITE_LEAN
+    _Static_assert(sizeof tp_write_lean == 440 * 96, "wrong Lean vector count");
+    unsigned row = ((fill != 0) * 10 + seed) * 22 + (server ? length + 1 : 0);
+    for (unsigned i = 0; i < 96; ++i) if (tp_write_lean[row][i] != buffer[8 + i]) return 6;
+#endif
     for (unsigned i = 0; i < 112; ++i) if (expected[i] != buffer[i]) return 3;
     for (unsigned i = 0; i < 24; ++i) if (cfg[i] != original_cfg[i]) return 4;
     for (unsigned i = 0; i < 33; ++i) if (conn[i] != original_conn[i]) return 5;
@@ -65,7 +71,7 @@ static int check(unsigned server, unsigned length, unsigned seed, unsigned fill)
 
 int run(void) {
     for (unsigned fill = 0; fill <= 255; fill += 255)
-        for (unsigned seed = 0; seed < 9; ++seed)
+        for (unsigned seed = 0; seed < 10; ++seed)
             for (unsigned kind = 0; kind <= 21; ++kind) {
                 int rc = check(kind != 0, kind ? kind - 1 : 0, seed, fill);
                 if (rc) return rc;

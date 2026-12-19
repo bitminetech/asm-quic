@@ -1152,7 +1152,9 @@ The [reference](../../lean/Reference/QuicTPWrite.lean) uses ETHLIB varints and
 the [integer parameter encoder](../../lean/Reference/QuicTPInt.lean).
 The [capacity proof](../../lean/Proofs/QuicTPWriteBounds.lean) covers
 both roles. The [vectors](../../tests/verification/quic_tp_write_vectors.c)
-check 396 cases, including every permitted original ID length.
+check 440 cases, including every permitted original ID length and the largest
+62-bit values. The [Lean vector generator](../../tests/verification/QuicTPWriteReferenceVectors.lean)
+supplies all 96 expected output bytes for each case.
 
 ## Function `quic_cid_is`
 

@@ -9,6 +9,11 @@ qemu=${5-}
 root=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+# Set TP_WRITE_REFERENCE to the header emitted by QuicTPWriteReferenceVectors.lean.
+set --
+if [ -n "${TP_WRITE_REFERENCE:-}" ]; then
+    set -- -include "$TP_WRITE_REFERENCE"
+fi
 case $isa in
   x86_64)
     target=x86_64-linux-gnu
@@ -22,7 +27,7 @@ case $isa in
   *) echo "Unsupported ISA $isa" >&2; exit 2 ;;
 esac
 "$objcopy" --globalize-symbol=quic_tp_write "$artifact/quic.o" "$tmp/quic.o"
-"$llvm/clang" --target="$target" -O2 -Wall -Wextra -Werror -I"$tmp" -fno-builtin \
+"$llvm/clang" "$@" --target="$target" -O2 -Wall -Wextra -Werror -I"$tmp" -fno-builtin \
     -ffreestanding -nostdlib -static -fuse-ld=lld -Wl,-e,_start \
     "$tmp/start.s" "$root/quic_tp_write_vectors.c" "$tmp/quic.o" \
     "$artifact"/crypto-*.o -o "$tmp/test"
