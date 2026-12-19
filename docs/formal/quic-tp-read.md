@@ -42,6 +42,31 @@ parameter decisions agree, including rejection. The concrete pair accepts
 two different 16-byte token values and installs the respective tokens.
 The owner must protect token storage and the private stack.
 
+The [public input relation](../../lean/Expected/QuicTPReadPublic.lean)
+distinguishes the widths of the two header integers. Equal numeric
+values and equal total header lengths would still permit the ID and
+length to exchange encoding widths. The
+[proof](../../lean/Proofs/QuicTPReadPublic.lean) allows different
+connection IDs with equal lengths and comparison results. It also
+exhibits two private tokens that differ inside the first decoder window.
+
+## Nested calls
+
+The [window proof](../../lean/Proofs/QuicTPReadWindow.lean) relates
+decoding the first eight available bytes to decoding the entire suffix.
+The [operand proofs](../../lean/Proofs/QuicTPReadOperands.lean) relate
+the byte spans to the decoder, connection ID comparison and token copy.
+The [stack layout](../../lean/Proofs/QuicTPReadSlots.lean) separates
+the decoder's input, count and output from the staged fields.
+
+For each [x86-64](../../lean/Proofs/QuicTPReadX86Vget.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64Vget.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64Vget.lean) decoder call,
+two admitted entries with equal public arguments have matching fetched
+traces and bounded normal returns. The entry lemmas derive the required
+intervals from the reader's frame. The caller still has to establish
+the register, data and platform facts at the call instruction.
+
 ## Executable binding
 
 The [map](../../lean/Expected/QuicTPReadLinked.lean) records both TLS
@@ -61,6 +86,11 @@ Retry, both roles and all token alignments. The
 [linked test](../../tests/verification/check_tp_read_linked_vectors.py)
 runs the target's linked core bytes on Linux. It checks the status, the
 entire connection prefix and guard words.
+
+The [layout witnesses](../../lean/Proofs/QuicTPReadWitness.lean) cover
+both callers, both roles and successful and failing wire inputs on
+every profile. The [route theorem](../../lean/Proofs/QuicTPReadRoute.lean)
+proves uniqueness once a checked path reaches the caller's return address.
 
 Whole-function machine equivalence remains open. The reference proof
 covers parser decisions. The instruction and access traces, callee

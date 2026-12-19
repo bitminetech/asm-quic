@@ -1249,7 +1249,7 @@ quic_tp_read(p, end) -> error
 
 - Provide a readable extension from `p` to `end` excluding `end`, with `p ≤ end` and no address wrap. The bytes may be malformed.
 - Supply an aligned connection with at least 2,120 accessible bytes, the local role, Retry flag and the expected connection IDs. Grant exclusive access to the connection and stack and keep them separate from each other, the input and the executable code.
-- Treat the layout, parameter IDs, lengths, integer limits, local role, Retry state, connection ID comparison results and prior send limit as public. Protect the reset token and keep its contents private. The caller controls timing and the use of the result.
+- Treat the layout, parameter IDs and lengths, both header encoding widths, integer parameter encodings, local role, Retry state, connection ID lengths and comparison results, and prior send limit as public. Protect the reset token and keep its contents private. The caller controls timing and the use of the result.
 
 ### Function does
 
