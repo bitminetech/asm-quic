@@ -71,7 +71,7 @@ theorem Arrived.back (h : Arrived a k origin s cur last wire) (e : Loaded l a)
   intro j hj ne nz
   rw [← h.kept j hj ne]
   have eq := ret.2.2.2.2 j (by bv_omega) (by bv_omega) (by bv_omega) (by bv_omega) (by bv_omega) (by bv_omega)
-  simp [Arm64.State.readReg64,Arm64.State.readReg] at eq
+  simp [Arm64.State.readReg64] at eq
   split at eq
   · exact (nz (by assumption)).elim
   · exact eq

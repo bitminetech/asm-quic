@@ -33,6 +33,7 @@ theorem Arrived.execute (h : Arrived a k origin s cur last wire) (e : Loaded l a
     (z : DecoderGrant a) (rest : Children Arm64.State) :
     ∃ t, Route engine os.profile a.b (decodedChildren a rest)
       [.nested .varint (.inl (varintLog os.profile a.b wire))] s t ∧
+      (varintLog os.profile a.b wire).length ≤ 67 ∧
       t.pc = resume k a.b ∧ Quic.Vget.ARM64.NormalReturn s t ∧
       t.mem = Quic.Vget.ARM64.referenceMemory s := by
   have cert := h.certify e z
@@ -53,7 +54,7 @@ theorem Arrived.execute (h : Arrived a k origin s cur last wire) (e : Loaded l a
   have witness : decoderWitness a s t (varintLog os.profile a.b wire) := by
     have kind : (callSite (decoderSite os k)).kind = .varint := by cases os <;> cases k <;> rfl
     exact ⟨decoderSite os k,kind,cert,(h.log).symm,fetch,ret,mem,bound⟩
-  exact ⟨t,.call .varint (decoderPresent os) (congrArg some h.pc) jump witness unique,done,ret,mem⟩
+  exact ⟨t,.call .varint (decoderPresent os) (congrArg some h.pc) jump witness unique,Nat.le_trans bound (by decide),done,ret,mem⟩
 
 theorem Arrived.result (h : Arrived a k origin s cur last wire)
     (ret : Quic.Vget.ARM64.NormalReturn s t) (mem : t.mem = Quic.Vget.ARM64.referenceMemory s) :
