@@ -111,7 +111,7 @@ theorem committed_tx_bound {s : State} {p : Pending} (h : Staged p) (tx : s.txMa
 
 open Quic.StreamDropRx (readLE_agree readLE_succ read_write_eq)
 
-theorem word (m : Bytes) (p : Pending) (j x : Nat)
+theorem readback_word (m : Bytes) (p : Pending) (j x : Nat)
     (index : j < 10) (fit : x < 2^64)
     (entry : (resultWords (commit (state m) p))[j]? = some x) :
     readLE (publish m p) (2040 + 8*j) 8 = x := by
@@ -178,7 +178,7 @@ theorem readback (m : Bytes) {p : Pending} (h : Staged p) :
   obtain ⟨a,b,c,d,e,f,g,k,l⟩ := h.words
   have tok := token_eq m p h.token
   have tx := committed_tx_bound h (tx_bound m)
-  have w := word m p
+  have w := readback_word m p
   have w0 := w 0 _ (by decide) a rfl
   have w1 := w 1 _ (by decide) b rfl
   have w2 := w 2 _ (by decide) c rfl
