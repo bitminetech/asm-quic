@@ -92,7 +92,24 @@ both callers, both roles and successful and failing wire inputs on
 every profile. The [route theorem](../../lean/Proofs/QuicTPReadRoute.lean)
 proves uniqueness once a checked path reaches the caller's return address.
 
-Whole-function machine equivalence remains open. The reference proof
-covers parser decisions. The instruction and access traces, callee
-preconditions, memory frame, ABI and first return still require proofs
-against the pinned machines.
+## Machine proofs
+
+The [loop invariant](../../lean/Proofs/QuicTPReadLoop.lean) relates the
+remaining bytes to the cursor, preserves the caller's connection and
+records the staged words. The [seen mask](../../lean/Proofs/QuicTPReadMask.lean)
+tracks each accepted ID. Each successful field decode advances the cursor
+by at least two bytes, including when the value is empty.
+
+For empty input, the machine proofs cover entry through the unique first
+return on [x86-64](../../lean/Proofs/QuicTPReadX86Empty.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64Empty.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64Empty.lean).
+Under the loaded-entry conditions, the reader rejects the missing initial
+source connection ID with status 8. It restores the caller's ABI state and
+preserves every byte outside its scratch space. Two such executions with
+the same buffer layout have the same instruction and memory trace.
+
+Whole-function machine equivalence remains open for nonempty inputs.
+The remaining work includes the decoder loops, live child calls, field
+dispatch, publication of accepted values and the corresponding two-run
+traces.
