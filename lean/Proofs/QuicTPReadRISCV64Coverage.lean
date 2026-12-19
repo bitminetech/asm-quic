@@ -376,7 +376,7 @@ private def certified (s : RAMMachine)
    ⟨.small 0x6151, decode_6151 s zca⟩,
    ⟨.small 0x8082, decode_8082 s zca⟩]
 
-private theorem coverage :
+theorem coverage :
     ∀ off ∈ rvSites, encoding off ∈ dictionary ∧ off % 2 = 0 ∧
       off + 4 ≤ (fetchImage .linuxRV).length := by
   have test : (rvSites.all fun off =>
