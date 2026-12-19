@@ -1,13 +1,10 @@
-import Expected.QuicTPReadExecution
+import Expected.QuicTPReadRegions
 import Proofs.QuicHeapAllocRegion
 
 namespace Quic.TPRead.Registered
 
 open Quic.Baseline
 open Quic.Put24.Contract (Load Profile)
-
-def readsImage (read : Address → BitVec 8) (base : Address) (text : List UInt8) : Prop :=
-  ∀ i (h : i < text.length), read (base + BitVec.ofNat 64 i) = text[i].toBitVec
 
 theorem site_offset {d : Nat} {base : Address} (small : d < 2^64) :
     (base + BitVec.ofNat 64 d - base).toNat = d := by
