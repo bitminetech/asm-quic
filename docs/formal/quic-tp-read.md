@@ -202,7 +202,21 @@ unknown fields. They establish a bound of 240 instructions per input byte
 plus 336. The [example](../../lean/Proofs/QuicTPReadNumeric.lean) stages a
 65 ms ACK delay and then rejects a zero UDP payload limit.
 
+For fresh IDs 0, 15 and 16, the machine proofs check the role, retry flag
+and length where applicable. The reader copies up to 20 bytes to its
+private frame. The [connection view](../../lean/Proofs/QuicTPReadIdentity.lean)
+supplies the expected ID and length. The [x86-64](../../lean/Proofs/QuicTPReadX86CIDExecute.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64CIDExecute.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64CIDExecute.lean) proofs use
+the registered `quic_cid_is` execution, including the tail transfer to
+`quic_equal` when the lengths match. Given the code and memory grants,
+the comparison returns to the reader with the reference result in its
+output word. Its trace is identical for equal public layouts and lengths,
+and takes at most 10 instructions per received ID byte plus 21.
+The [x86-64 direction flag](../../lean/Proofs/QuicTPReadX86CIDDirection.lean)
+is preserved across both implementations.
+
 Whole-function machine equivalence remains open for paths through fresh
-IDs 0, 2, 15 and 16. The remaining work includes live CID and token calls,
-final required ID checks, publication of accepted values and the
-corresponding two-run traces.
+IDs 0, 2, 15 and 16. The remaining work includes the post-comparison
+branches, token handling, final required ID checks, publication of
+accepted values and the corresponding two-run traces.
