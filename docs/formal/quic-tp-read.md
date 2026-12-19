@@ -186,7 +186,23 @@ ABI restoration and identical public traces in at most 158 instructions
 per input byte plus 336. The example accepts ID 12, skips an unknown
 field and rejects a second ID 12.
 
-Whole-function machine equivalence remains open. The remaining cases
-include integer validation, live CID and token calls, final required
-ID checks, publication of accepted values and the corresponding
-two-run traces.
+The [integer proof](../../lean/Proofs/QuicTPReadInteger.lean) relates
+the pointer returned by the decoder to complete consumption of a field.
+The machine proofs cover all eleven integer IDs, including rejection of
+empty, truncated and trailing input, all six range checks, conversion of
+the ACK delay to microseconds, and the two paths that skip a decoded value.
+The [staging proof](../../lean/Proofs/QuicTPReadLimitSlot.lean) shows
+that each store leaves the other limits, token and connection intact.
+
+The combined [x86-64](../../lean/Proofs/QuicTPReadX86Numeric.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64Numeric.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64Numeric.lean) proofs extend
+the paired rejection runs to arbitrary sequences of integer, option and
+unknown fields. They establish a bound of 240 instructions per input byte
+plus 336. The [example](../../lean/Proofs/QuicTPReadNumeric.lean) stages a
+65 ms ACK delay and then rejects a zero UDP payload limit.
+
+Whole-function machine equivalence remains open for paths through fresh
+IDs 0, 2, 15 and 16. The remaining work includes live CID and token calls,
+final required ID checks, publication of accepted values and the
+corresponding two-run traces.
