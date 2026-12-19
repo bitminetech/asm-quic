@@ -1242,7 +1242,8 @@ def validate(job, args, manifest, name):
         inputs.extend(["tests/verification/QuicTPWriteReferenceVectors.lean",
                        "tests/verification/quic_tp_write_vectors.c",
                        "tests/verification/check_tp_write_linux.sh",
-                       "tests/verification/check_tp_write_linked_vectors.py"])
+                       "tests/verification/check_tp_write_linked_vectors.py",
+                       "tests/verification/tp_linked_core.py"])
     if name == "AckFrame":
         inputs.extend(["tests/verification/quic_ack_frame_vectors.c", "tests/verification/check_ack_frame_linux.sh"])
     if name == "OnLossTimer":

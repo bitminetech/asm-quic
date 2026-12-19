@@ -1044,9 +1044,6 @@ END_FUNCTION quic_cid_is
     add     x2, x19, #\cid
     add     x3, sp, #(104 + VGET_FRAME)
     bl      quic_cid_is
-    CLEAR_EQUAL 32, 96
-    ldr     x0, [sp, #(104 + VGET_FRAME)]
-    cbz     x0, 8f
 .endm
 
 /*
@@ -1055,25 +1052,30 @@ END_FUNCTION quic_cid_is
  * Unknown parameters are skipped; each known one may appear once.
  * x19 the connection; x21 position, x22 end, x23 seen bits, x24 id, x25 length, x26 the value end.
  */
+/* The first 64 local bytes hold the varint and comparison workspaces.
+ * Stage the nine peer limits and optional 16-byte token until validation. */
+.set TPR_LIMITS, 96 + VGET_FRAME + 16
+.set TPR_TOKEN, TPR_LIMITS + (C_TX_MAX - C_P_IDLE)
+.set TPR_LOCALS, VGET_FRAME + 16 + 96
 LOCAL_FUNCTION quic_tp_read
-    ENTER   VGET_FRAME + 16
+    ENTER   TPR_LOCALS
     mov     x21, x0
     mov     x22, x1
     mov     x23, #0
     /* Defaults (RFC 9000 section 18.2). */
-    str     xzr, [x19, #C_P_IDLE]
+    str     xzr, [sp, #(TPR_LIMITS + C_P_IDLE - C_P_IDLE)]
     mov     x9, #65527
-    str     x9, [x19, #C_P_UDP]
-    str     xzr, [x19, #C_P_MAX_DATA]
-    str     xzr, [x19, #C_P_SD_LOCAL]
-    str     xzr, [x19, #C_P_SD_REMOTE]
-    str     xzr, [x19, #C_P_STREAMS]
+    str     x9, [sp, #(TPR_LIMITS + C_P_UDP - C_P_IDLE)]
+    str     xzr, [sp, #(TPR_LIMITS + C_P_MAX_DATA - C_P_IDLE)]
+    str     xzr, [sp, #(TPR_LIMITS + C_P_SD_LOCAL - C_P_IDLE)]
+    str     xzr, [sp, #(TPR_LIMITS + C_P_SD_REMOTE - C_P_IDLE)]
+    str     xzr, [sp, #(TPR_LIMITS + C_P_STREAMS - C_P_IDLE)]
     mov     x9, #3
-    str     x9, [x19, #C_P_ACK_EXP]
+    str     x9, [sp, #(TPR_LIMITS + C_P_ACK_EXP - C_P_IDLE)]
     mov     x9, #25000
-    str     x9, [x19, #C_P_ACK_DELAY]
+    str     x9, [sp, #(TPR_LIMITS + C_P_ACK_DELAY - C_P_IDLE)]
     mov     x9, #2
-    str     x9, [x19, #C_P_CID_LIMIT]
+    str     x9, [sp, #(TPR_LIMITS + C_P_CID_LIMIT - C_P_IDLE)]
 1:  cmp     x21, x22
     b.hs    7f
     mov     x0, x21
@@ -1117,38 +1119,36 @@ LOCAL_FUNCTION quic_tp_read
     b.ne    8f
     cmp     x24, #0x01
     b.ne    2f
-    str     x1, [x19, #C_P_IDLE]
+    str     x1, [sp, #(TPR_LIMITS + C_P_IDLE - C_P_IDLE)]
     b       6f
 2:  cmp     x24, #0x03
     b.ne    3f
     cmp     x1, #1200
     b.lo    8f
-    str     x1, [x19, #C_P_UDP]
+    str     x1, [sp, #(TPR_LIMITS + C_P_UDP - C_P_IDLE)]
     b       6f
 3:  cmp     x24, #0x04
     b.ne    31f
-    str     x1, [x19, #C_P_MAX_DATA]
+    str     x1, [sp, #(TPR_LIMITS + C_P_MAX_DATA - C_P_IDLE)]
     b       6f
 31: cmp     x24, #0x05
     b.ne    32f
-    str     x1, [x19, #C_P_SD_LOCAL]
+    str     x1, [sp, #(TPR_LIMITS + C_P_SD_LOCAL - C_P_IDLE)]
     b       6f
 32: cmp     x24, #0x06
     b.ne    33f
-    str     x1, [x19, #C_P_SD_REMOTE]
+    str     x1, [sp, #(TPR_LIMITS + C_P_SD_REMOTE - C_P_IDLE)]
     b       6f
 33: cmp     x24, #0x08
     b.ne    34f
-    mov     x9, #1
-    lsl     x9, x9, #60
+    mov     x9, #(1 << 60)
     cmp     x1, x9
     b.hi    8f
-    str     x1, [x19, #C_P_STREAMS]
+    str     x1, [sp, #(TPR_LIMITS + C_P_STREAMS - C_P_IDLE)]
     b       6f
 34: cmp     x24, #0x09
     b.ne    35f
-    mov     x9, #1
-    lsl     x9, x9, #60
+    mov     x9, #(1 << 60)
     cmp     x1, x9
     b.hi    8f
     b       6f
@@ -1156,37 +1156,33 @@ LOCAL_FUNCTION quic_tp_read
     b.ne    36f
     cmp     x1, #20
     b.hi    8f
-    str     x1, [x19, #C_P_ACK_EXP]
+    str     x1, [sp, #(TPR_LIMITS + C_P_ACK_EXP - C_P_IDLE)]
     b       6f
 36: cmp     x24, #0x0B
     b.ne    37f
-    mov     x9, #16384
-    cmp     x1, x9
+    cmp     x1, #4, lsl #12
     b.hs    8f
     mov     x9, #1000
     mul     x1, x1, x9
-    str     x1, [x19, #C_P_ACK_DELAY]
+    str     x1, [sp, #(TPR_LIMITS + C_P_ACK_DELAY - C_P_IDLE)]
     b       6f
 37: cmp     x24, #0x0E
     b.ne    6f                              /* initial_max_stream_data_uni */
     cmp     x1, #2
     b.lo    8f
-    str     x1, [x19, #C_P_CID_LIMIT]
+    str     x1, [sp, #(TPR_LIMITS + C_P_CID_LIMIT - C_P_IDLE)]
     b       6f
 10: ldr     x9, [x19, #C_ROLE]              /* original_destination_connection_id: from a server */
     cbnz    x9, 8f
     TP_COMPARE_CID C_ODCID
-    b       6f
+    b       17f
 12: ldr     x9, [x19, #C_ROLE]              /* stateless_reset_token: from a server */
     cbnz    x9, 8f
     cmp     x25, #16
     b.ne    8f
     ldr     x9, [x21]
     ldr     x10, [x21, #8]
-    stp     x9, x10, [x19, #C_RCID_TOKEN]
-    ldr     x9, [x19, #C_FLAGS]
-    orr     x9, x9, #CF_RESET_TOKEN
-    str     x9, [x19, #C_FLAGS]
+    stp     x9, x10, [sp, #TPR_TOKEN]
     b       6f
 13: cbnz    x25, 8f                         /* disable_active_migration */
     b       6f
@@ -1194,27 +1190,41 @@ LOCAL_FUNCTION quic_tp_read
     cbnz    x9, 8f
     b       6f
 15: TP_COMPARE_CID C_ISCID             /* initial_source_connection_id */
-    b       6f
+    b       17f
 16: ldr     x9, [x19, #C_ROLE]              /* retry_source_connection_id: from a server after a Retry */
     cbnz    x9, 8f
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_RETRIED
     b.eq    8f
     TP_COMPARE_CID C_RSCID
+17: CLEAR_EQUAL 32, 96
+    ldr     x0, [sp, #(104 + VGET_FRAME)]
+    cbz     x0, 8f
 6:  mov     x21, x26
     b       1b
-7:  tst     x23, #(1 << 0x0F)               /* initial_source_connection_id is required */
-    b.eq    8f
+7:  tbz     x23, #15, 8f                    /* initial_source_connection_id is required */
     ldr     x9, [x19, #C_ROLE]
     cbnz    x9, 71f
-    tst     x23, #1                         /* and, from a server, original_destination_connection_id */
-    b.eq    8f
+    tbz     x23, #0, 8f                     /* original_destination_connection_id */
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_RETRIED
     b.eq    71f
-    tst     x23, #(1 << 0x10)
-    b.eq    8f
-71: ldr     x9, [x19, #C_P_MAX_DATA]     /* the connection send limit */
+    tbz     x23, #16, 8f
+71: /* Commit only after all required fields are present. */
+    add     x11, x19, #C_P_IDLE
+    .irp offset,0,16,32,48
+    ldp     x9, x10, [sp, #(TPR_LIMITS + \offset)]
+    stp     x9, x10, [x11, #\offset]
+    .endr
+    ldr     x9, [sp, #(TPR_LIMITS + 64)]
+    str     x9, [x19, #C_P_CID_LIMIT]
+    tbz     x23, #2, 73f
+    ldp     x9, x10, [sp, #TPR_TOKEN]
+    stp     x9, x10, [x19, #C_RCID_TOKEN]
+    ldr     x9, [x19, #C_FLAGS]
+    orr     x9, x9, #CF_RESET_TOKEN
+    str     x9, [x19, #C_FLAGS]
+73: ldr     x9, [x19, #C_P_MAX_DATA]     /* the connection send limit */
     ldr     x10, [x19, #C_TX_MAX]
     cmp     x9, x10
     csel    x9, x9, x10, hi
@@ -1222,7 +1232,7 @@ LOCAL_FUNCTION quic_tp_read
     mov     x0, #0
     b       9f
 8:  mov     x0, #ERR_TP
-9:  LEAVE   VGET_FRAME + 16
+9:  LEAVE   TPR_LOCALS
 END_FUNCTION quic_tp_read
 
 /* ---------------------------------------------------------------- Client */

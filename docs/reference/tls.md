@@ -1245,20 +1245,34 @@ quic_tp_read(p, end) -> error
 | `p` | input | the parameters |
 | `end` | input | their end |
 
+### Caller must
+
+- Provide a readable extension from `p` to `end` excluding `end`, with `p ≤ end` and no address wrap. The bytes may be malformed.
+- Supply an aligned connection with at least 2,120 accessible bytes, the local role, Retry flag and the expected connection IDs. Grant exclusive access to the connection and stack and keep them separate from each other, the input and the executable code.
+- Treat the layout, parameter IDs, lengths, integer limits, local role, Retry state, connection ID comparison results and prior send limit as public. Protect the reset token and keep its contents private. The caller controls timing and the use of the result.
+
 ### Function does
 
-- Skips unknown parameters.
-- Takes each known parameter once, into the connection.
-- Checks the connection IDs and the limits of RFC 9000 section 18.2.
-- Returns 0, or TRANSPORT_PARAMETER_ERROR.
+- Ignores unknown parameters. Rejects duplicate known parameters and checks the required connection IDs and integer limits. A server's preferred address is skipped without interpreting its contents.
+- On success, installs the peer limits and any received reset token. Raises the send limit if the peer grants more credit. Returns zero.
+- On a transport parameter error, returns `TRANSPORT_PARAMETER_ERROR` (8) and leaves the connection unchanged.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, retains the input, or publishes partial results on an error.
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 96 bytes on ARM64, 176 bytes on RISC-V.
+- Uses 256 stack bytes on x86-64 including the incoming return address, 256 on ARM64 and 272 on RISC-V, plus the stack of the active callee.
+- Each complete parameter consumes at least two bytes, including parameters with empty values.
+
+### Reference
+
+The [reader](../../lean/Reference/QuicTPRead.lean) uses the ETHLIB variable-length
+integer decoder. The [reference proofs](../../lean/Proofs/QuicTPRead.lean)
+cover the iteration bound, rollback and send limit. The
+[tests](../../tests/verification/QuicTPReadReferenceVectors.lean) cover
+both roles, Retry, truncated fields and errors after valid fields.
 
 ### ABI
 

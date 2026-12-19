@@ -1060,25 +1060,30 @@ END_FUNCTION quic_cid_is
  * Unknown parameters are skipped; each known one may appear once.
  * s1 the connection; s3 position, s4 end, s5 seen bits, s6 id, s7 length, s8 the value end.
  */
+/* The first 64 local bytes hold the varint and comparison workspaces.
+ * Stage the nine peer limits and optional 16-byte token until validation. */
+.set TPR_LIMITS, FL + VGET_FRAME + COPY_LOCALS
+.set TPR_TOKEN, TPR_LIMITS + (C_TX_MAX - C_P_IDLE)
+.set TPR_LOCALS, VGET_FRAME + COPY_LOCALS + 96
 LOCAL_FUNCTION quic_tp_read
-    ENTER   VGET_FRAME + COPY_LOCALS
+    ENTER   TPR_LOCALS
     mv      s3, a0
     mv      s4, a1
     li      s5, 0
     /* Defaults (RFC 9000 section 18.2). */
-    SDX     zero, s1, C_P_IDLE
+    sd      zero, (TPR_LIMITS + C_P_IDLE - C_P_IDLE)(sp)
     li      t0, 65527
-    SDX     t0, s1, C_P_UDP
-    SDX     zero, s1, C_P_MAX_DATA
-    SDX     zero, s1, C_P_SD_LOCAL
-    SDX     zero, s1, C_P_SD_REMOTE
-    SDX     zero, s1, C_P_STREAMS
+    sd      t0, (TPR_LIMITS + C_P_UDP - C_P_IDLE)(sp)
+    sd      zero, (TPR_LIMITS + C_P_MAX_DATA - C_P_IDLE)(sp)
+    sd      zero, (TPR_LIMITS + C_P_SD_LOCAL - C_P_IDLE)(sp)
+    sd      zero, (TPR_LIMITS + C_P_SD_REMOTE - C_P_IDLE)(sp)
+    sd      zero, (TPR_LIMITS + C_P_STREAMS - C_P_IDLE)(sp)
     li      t0, 3
-    SDX     t0, s1, C_P_ACK_EXP
+    sd      t0, (TPR_LIMITS + C_P_ACK_EXP - C_P_IDLE)(sp)
     li      t0, 25000
-    SDX     t0, s1, C_P_ACK_DELAY
+    sd      t0, (TPR_LIMITS + C_P_ACK_DELAY - C_P_IDLE)(sp)
     li      t0, 2
-    SDX     t0, s1, C_P_CID_LIMIT
+    sd      t0, (TPR_LIMITS + C_P_CID_LIMIT - C_P_IDLE)(sp)
 1:  bgeu    s3, s4, 7f
     mv      a0, s3
     mv      a1, s4
@@ -1118,32 +1123,32 @@ LOCAL_FUNCTION quic_tp_read
     bne     a0, s8, 8f
     li      t0, 0x01
     bne     s6, t0, 2f
-    SDX     a1, s1, C_P_IDLE
+    sd      a1, (TPR_LIMITS + C_P_IDLE - C_P_IDLE)(sp)
     j       6f
 2:  li      t0, 0x03
     bne     s6, t0, 3f
     li      t0, 1200
     bltu    a1, t0, 8f
-    SDX     a1, s1, C_P_UDP
+    sd      a1, (TPR_LIMITS + C_P_UDP - C_P_IDLE)(sp)
     j       6f
 3:  li      t0, 0x04
     bne     s6, t0, 31f
-    SDX     a1, s1, C_P_MAX_DATA
+    sd      a1, (TPR_LIMITS + C_P_MAX_DATA - C_P_IDLE)(sp)
     j       6f
 31: li      t0, 0x05
     bne     s6, t0, 32f
-    SDX     a1, s1, C_P_SD_LOCAL
+    sd      a1, (TPR_LIMITS + C_P_SD_LOCAL - C_P_IDLE)(sp)
     j       6f
 32: li      t0, 0x06
     bne     s6, t0, 33f
-    SDX     a1, s1, C_P_SD_REMOTE
+    sd      a1, (TPR_LIMITS + C_P_SD_REMOTE - C_P_IDLE)(sp)
     j       6f
 33: li      t0, 0x08
     bne     s6, t0, 34f
     li      t0, 1
     slli    t0, t0, 60
     bltu    t0, a1, 8f
-    SDX     a1, s1, C_P_STREAMS
+    sd      a1, (TPR_LIMITS + C_P_STREAMS - C_P_IDLE)(sp)
     j       6f
 34: li      t0, 0x09
     bne     s6, t0, 35f
@@ -1155,7 +1160,7 @@ LOCAL_FUNCTION quic_tp_read
     bne     s6, t0, 36f
     li      t0, 20
     bltu    t0, a1, 8f
-    SDX     a1, s1, C_P_ACK_EXP
+    sd      a1, (TPR_LIMITS + C_P_ACK_EXP - C_P_IDLE)(sp)
     j       6f
 36: li      t0, 0x0B
     bne     s6, t0, 37f
@@ -1163,13 +1168,13 @@ LOCAL_FUNCTION quic_tp_read
     bgeu    a1, t0, 8f
     li      t0, 1000
     mul     a1, a1, t0
-    SDX     a1, s1, C_P_ACK_DELAY
+    sd      a1, (TPR_LIMITS + C_P_ACK_DELAY - C_P_IDLE)(sp)
     j       6f
 37: li      t0, 0x0E
     bne     s6, t0, 6f                      # initial_max_stream_data_uni
     li      t0, 2
     bltu    a1, t0, 8f
-    SDX     a1, s1, C_P_CID_LIMIT
+    sd      a1, (TPR_LIMITS + C_P_CID_LIMIT - C_P_IDLE)(sp)
     j       6f
 10: ld      t0, C_ROLE(s1)                  # original_destination_connection_id: from a server
     bnez    t0, 8f
@@ -1179,13 +1184,10 @@ LOCAL_FUNCTION quic_tp_read
     bnez    t0, 8f
     li      t0, 16
     bne     s7, t0, 8f
-    addi    a0, s1, C_RCID_TOKEN
+    addi    a0, sp, TPR_TOKEN
     mv      a1, s3
     li      a2, 16
     COPY_BYTES VGET_FRAME
-    ld      t0, C_FLAGS(s1)
-    ORV     t0, CF_RESET_TOKEN
-    sd      t0, C_FLAGS(s1)
     j       6f
 13: bnez    s7, 8f                          # disable_active_migration
     j       6f
@@ -1215,7 +1217,22 @@ LOCAL_FUNCTION quic_tp_read
     li      t0, (1 << 0x10)
     and     t0, s5, t0
     beqz    t0, 8f
-71: LDX     t0, s1, C_P_MAX_DATA            # the connection send limit
+71: /* Commit only after all required fields are present. */
+    addi    t0, s1, C_P_IDLE
+    .irp offset,0,8,16,24,32,40,48,56,64
+    ld      t1, (TPR_LIMITS + \offset)(sp)
+    sd      t1, \offset(t0)
+    .endr
+    andi    t0, s5, (1 << 2)
+    beqz    t0, 73f
+    ld      t0, TPR_TOKEN(sp)
+    ld      t1, (TPR_TOKEN + 8)(sp)
+    sd      t0, C_RCID_TOKEN(s1)
+    sd      t1, (C_RCID_TOKEN + 8)(s1)
+    ld      t0, C_FLAGS(s1)
+    ORV     t0, CF_RESET_TOKEN
+    sd      t0, C_FLAGS(s1)
+73: LDX     t0, s1, C_P_MAX_DATA            # the connection send limit
     LDX     t1, s1, C_TX_MAX
     bgeu    t1, t0, 72f
     mv      t1, t0
@@ -1223,8 +1240,9 @@ LOCAL_FUNCTION quic_tp_read
     li      a0, 0
     j       9f
 8:  li      a0, ERR_TP
-9:  LEAVE   VGET_FRAME + COPY_LOCALS
+9:  LEAVE   TPR_LOCALS
 END_FUNCTION quic_tp_read
+.space 22  /* retain downstream linked placements */
 
 /* ---------------------------------------------------------------- Client */
 

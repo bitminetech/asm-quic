@@ -1019,9 +1019,6 @@ END_FUNCTION quic_cid_is
     lea     \cid(%rbx), %rdx
     lea     (32 + VGET_FRAME)(%rsp), %rcx
     call    quic_cid_is
-    CLEAR_EQUAL 32, 0
-    cmpq    $0, (32 + VGET_FRAME)(%rsp)
-    jz      8f
 .endm
 
 /*
@@ -1030,21 +1027,27 @@ END_FUNCTION quic_cid_is
  * Unknown parameters are skipped; each known one may appear once.
  * rbx the connection; r12 position, r13 end, X23 seen bits, X24 id, X25 length, X26 the value end.
  */
+/* The first 64 local bytes hold the varint and comparison workspaces.
+ * Stage the nine peer limits and optional 16-byte token until validation. */
+.set TPR_LIMITS, 32 + VGET_FRAME + COPY_LOCALS
+.set TPR_TOKEN, TPR_LIMITS + (C_TX_MAX - C_P_IDLE)
+.set TPR_LOCALS, VGET_FRAME + COPY_LOCALS + 96
 LOCAL_FUNCTION quic_tp_read
-    ENTER   VGET_FRAME + COPY_LOCALS
+    ENTER   TPR_LOCALS
     mov     %rdi, %r12
     mov     %rsi, %r13
+    lea     TPR_LIMITS(%rsp), %rbp
     movq    $0, X23(%rsp)
     /* Defaults (RFC 9000 section 18.2). */
-    movq    $0, C_P_IDLE(%rbx)
-    movq    $65527, C_P_UDP(%rbx)
-    movq    $0, C_P_MAX_DATA(%rbx)
-    movq    $0, C_P_SD_LOCAL(%rbx)
-    movq    $0, C_P_SD_REMOTE(%rbx)
-    movq    $0, C_P_STREAMS(%rbx)
-    movq    $3, C_P_ACK_EXP(%rbx)
-    movq    $25000, C_P_ACK_DELAY(%rbx)
-    movq    $2, C_P_CID_LIMIT(%rbx)
+    movq    $0, (C_P_IDLE - C_P_IDLE)(%rbp)
+    movq    $65527, (C_P_UDP - C_P_IDLE)(%rbp)
+    movq    $0, (C_P_MAX_DATA - C_P_IDLE)(%rbp)
+    movq    $0, (C_P_SD_LOCAL - C_P_IDLE)(%rbp)
+    movq    $0, (C_P_SD_REMOTE - C_P_IDLE)(%rbp)
+    movq    $0, (C_P_STREAMS - C_P_IDLE)(%rbp)
+    movq    $3, (C_P_ACK_EXP - C_P_IDLE)(%rbp)
+    movq    $25000, (C_P_ACK_DELAY - C_P_IDLE)(%rbp)
+    movq    $2, (C_P_CID_LIMIT - C_P_IDLE)(%rbp)
 1:  cmp     %r13, %r12
     jae     7f
     mov     %r12, %rdi
@@ -1095,32 +1098,32 @@ LOCAL_FUNCTION quic_tp_read
     mov     X24(%rsp), %rcx
     cmp     $0x01, %rcx
     jne     2f
-    mov     %rdx, C_P_IDLE(%rbx)
+    mov     %rdx, (C_P_IDLE - C_P_IDLE)(%rbp)
     jmp     6f
 2:  cmp     $0x03, %rcx
     jne     3f
     cmp     $1200, %rdx
     jb      8f
-    mov     %rdx, C_P_UDP(%rbx)
+    mov     %rdx, (C_P_UDP - C_P_IDLE)(%rbp)
     jmp     6f
 3:  cmp     $0x04, %rcx
     jne     31f
-    mov     %rdx, C_P_MAX_DATA(%rbx)
+    mov     %rdx, (C_P_MAX_DATA - C_P_IDLE)(%rbp)
     jmp     6f
 31: cmp     $0x05, %rcx
     jne     32f
-    mov     %rdx, C_P_SD_LOCAL(%rbx)
+    mov     %rdx, (C_P_SD_LOCAL - C_P_IDLE)(%rbp)
     jmp     6f
 32: cmp     $0x06, %rcx
     jne     33f
-    mov     %rdx, C_P_SD_REMOTE(%rbx)
+    mov     %rdx, (C_P_SD_REMOTE - C_P_IDLE)(%rbp)
     jmp     6f
 33: cmp     $0x08, %rcx
     jne     34f
     movabs  $(1 << 60), %rax
     cmp     %rax, %rdx
     ja      8f
-    mov     %rdx, C_P_STREAMS(%rbx)
+    mov     %rdx, (C_P_STREAMS - C_P_IDLE)(%rbp)
     jmp     6f
 34: cmp     $0x09, %rcx
     jne     35f
@@ -1132,34 +1135,33 @@ LOCAL_FUNCTION quic_tp_read
     jne     36f
     cmp     $20, %rdx
     ja      8f
-    mov     %rdx, C_P_ACK_EXP(%rbx)
+    mov     %rdx, (C_P_ACK_EXP - C_P_IDLE)(%rbp)
     jmp     6f
 36: cmp     $0x0B, %rcx
     jne     37f
     cmp     $16384, %rdx
     jae     8f
     imul    $1000, %rdx, %rdx
-    mov     %rdx, C_P_ACK_DELAY(%rbx)
+    mov     %rdx, (C_P_ACK_DELAY - C_P_IDLE)(%rbp)
     jmp     6f
 37: cmp     $0x0E, %rcx
     jne     6f                              /* initial_max_stream_data_uni */
     cmp     $2, %rdx
     jb      8f
-    mov     %rdx, C_P_CID_LIMIT(%rbx)
+    mov     %rdx, (C_P_CID_LIMIT - C_P_IDLE)(%rbp)
     jmp     6f
 10: cmpq    $0, C_ROLE(%rbx)                /* original_destination_connection_id: from a server */
     jne     8f
     TP_COMPARE_CID C_ODCID
-    jmp     6f
+    jmp     17f
 12: cmpq    $0, C_ROLE(%rbx)                /* stateless_reset_token: from a server */
     jne     8f
     cmpq    $16, X25(%rsp)
     jne     8f
-    lea     C_RCID_TOKEN(%rbx), %rdi
+    lea     TPR_TOKEN(%rsp), %rdi
     mov     %r12, %rsi
     mov     $16, %edx
     COPY_BYTES VGET_FRAME
-    orq     $CF_RESET_TOKEN, C_FLAGS(%rbx)
     jmp     6f
 13: cmpq    $0, X25(%rsp)                   /* disable_active_migration */
     jne     8f
@@ -1168,12 +1170,15 @@ LOCAL_FUNCTION quic_tp_read
     jne     8f
     jmp     6f
 15: TP_COMPARE_CID C_ISCID             /* initial_source_connection_id */
-    jmp     6f
+    jmp     17f
 16: cmpq    $0, C_ROLE(%rbx)                /* retry_source_connection_id: from a server after a Retry */
     jne     8f
     testq   $CF_RETRIED, C_FLAGS(%rbx)
     jz      8f
     TP_COMPARE_CID C_RSCID
+17: CLEAR_EQUAL 32, 0
+    cmpq    $0, (32 + VGET_FRAME)(%rsp)
+    jz      8f
 6:  mov     X26(%rsp), %r12
     jmp     1b
 7:  testq   $(1 << 0x0F), X23(%rsp)         /* initial_source_connection_id is required */
@@ -1186,15 +1191,27 @@ LOCAL_FUNCTION quic_tp_read
     jz      71f
     testq   $(1 << 0x10), X23(%rsp)
     jz      8f
-71: mov     C_P_MAX_DATA(%rbx), %rax        /* the connection send limit */
+71: /* Commit only after all required fields are present. */
+    mov     %rbp, %rsi
+    lea     C_P_IDLE(%rbx), %rdi
+    mov     $(C_TX_MAX - C_P_IDLE), %ecx
+    rep movsb
+    testq   $(1 << 2), X23(%rsp)
+    jz      73f
+    lea     C_RCID_TOKEN(%rbx), %rdi
+    mov     $16, %ecx
+    rep movsb
+    orq     $CF_RESET_TOKEN, C_FLAGS(%rbx)
+73: mov     C_P_MAX_DATA(%rbx), %rax        /* the connection send limit */
     cmp     C_TX_MAX(%rbx), %rax
     jbe     72f
     mov     %rax, C_TX_MAX(%rbx)
 72: xor     %eax, %eax
     jmp     9f
 8:  mov     $ERR_TP, %eax
-9:  LEAVE   VGET_FRAME + COPY_LOCALS
+9:  LEAVE   TPR_LOCALS
 END_FUNCTION quic_tp_read
+.space 96  /* retain downstream linked placements */
 
 /* ---------------------------------------------------------------- Client */
 
