@@ -141,7 +141,19 @@ length and value pointer within 281 instructions from the loop head.
 The [header proof](../../lean/Proofs/QuicTPReadHeader.lean) relates the
 unsigned length comparison to the reference parser's bounds check.
 
+The machine proofs cover both outcomes of the length check. The
+[framing cases](../../lean/Proofs/QuicTPReadFraming.lean) include an
+oversized first value even if both header integers decode. For every
+input on which the reference cannot extract a complete first field,
+the combined [x86-64](../../lean/Proofs/QuicTPReadX86FirstField.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64FirstField.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64FirstField.lean) proofs
+establish a unique first return in at most 336 instructions, status 8,
+ABI restoration, reference agreement, rollback and equal public traces.
+The [oversize example](../../lean/Proofs/QuicTPReadOversize.lean) uses
+different declared lengths that both exceed the available input.
+
 Whole-function machine equivalence remains open for inputs with a
-decodable first header. The remaining work includes the length check,
-field dispatch, live CID and token calls, publication of accepted values
-and the corresponding two-run traces.
+complete first field. The remaining work includes field dispatch, live
+CID and token calls, publication of accepted values and the corresponding
+two-run traces.
