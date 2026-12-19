@@ -57,7 +57,7 @@ theorem WordProgress.step (h : WordProgress a j v keep s n t) (lease : WordLoans
       (wordState t (a.b.child .integer) j (wordLoopData v n) 7) := by
   let q := wordLoopData v n
   have ready := h.ready lease more
-  obtain ⟨_,pc,dst,src,count,mem,regs⟩ := copy_word_equal _ _ _ _ (ready.admit e z)
+  obtain ⟨_,pc,dst,src,count,mem,regs⟩ := copy_word_equal _ _ _ _ (ready.entryConditions e z)
   have ptr (x : Address) : x + BitVec.ofNat 64 (8 * n) + 8 =
       x + BitVec.ofNat 64 (8 * (n+1)) := by
     rw [BitVec.add_assoc,show (8 : Address) = BitVec.ofNat 64 8 from rfl,← BitVec.ofNat_add]
@@ -83,7 +83,7 @@ theorem WordProgress.advance (start : WordProgress a j v keep s 0 s) (lease : Wo
 
 theorem WordProgress.entry (start : WordProgress a j v keep s 0 s) (lease : WordLoans a v keep s)
     (e : Loaded l a) (z : Environment a) : WordLoopEntry s (a.b.child .integer) j v := by
-  refine ⟨fun n hn => ((start.advance lease e z n (Nat.le_of_lt hn)).ready lease hn).admit e z,?_⟩
+  refine ⟨fun n hn => ((start.advance lease e z n (Nat.le_of_lt hn)).ready lease hn).entryConditions e z,?_⟩
   have last := start.advance lease e z _ (Nat.le_refl _)
   apply last.frame.wordExit e z last.pc
   · simpa using last.count

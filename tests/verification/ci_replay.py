@@ -700,6 +700,11 @@ IMAGES = {
         "riscv64": "4060fd4103a4a19fa049e3741c8095d5879fc7624ea1764f3f2c6ca4bef05771",
         "x86_64": "d5a24cd77b2c1044141f3143264218ea1c4aaab76d5bb2c073a975f1196e265f"
     },
+    "TPWrite": {
+        "arm64": "0e55d86ca6e1ffe69df733210e961370e20baf7e5b6f1170a4d9c5ea927b8de3",
+        "riscv64": "ea31eb180a7fef75d24a59ca57903bc43e7ba311baa76c2635681346a5d90c51",
+        "x86_64": "c33efd3d9fd508834b55aea8e1fb565ee78e12ddadfc190545131cbc7cee66cb"
+    },
     "AckFrame": {
         "arm64": "46f14dfc3ddb0421166937887273877f463ee1bbc42019cc7c94ec9a8b583c76",
         "riscv64": "fd7e88ab27e012f45f4d63d794bfeffc5ed5d5c88a2664af5522bafb12dc3655",
@@ -933,7 +938,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("AckFrame", "OnLossTimer"):
+    if name in ("TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
     if name in ("CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Complete"
@@ -1024,7 +1029,7 @@ def expected_module_name(name, suffix):
         return "QuicRecordSent" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "FrameClose":
         return "QuicFrameClose" + suffix.replace("X86_64", "X86") + "Machine"
-    if name in ("AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    if name in ("TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Machine"
     if name == "OnResetStream":
         return "QuicOnResetStream" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1085,7 +1090,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -1233,6 +1238,11 @@ def validate(job, args, manifest, name):
         inputs.extend(["tests/verification/quic_cert_spki_vectors.c", "tests/verification/check_cert_spki_linux.sh"])
     if name == "CryptoOut":
         inputs.extend(["tests/verification/quic_crypto_out_vectors.c", "tests/verification/check_crypto_out_linux.sh"])
+    if name == "TPWrite":
+        inputs.extend(["tests/verification/QuicTPWriteReferenceVectors.lean",
+                       "tests/verification/quic_tp_write_vectors.c",
+                       "tests/verification/check_tp_write_linux.sh",
+                       "tests/verification/check_tp_write_linked_vectors.py"])
     if name == "AckFrame":
         inputs.extend(["tests/verification/quic_ack_frame_vectors.c", "tests/verification/check_ack_frame_linux.sh"])
     if name == "OnLossTimer":

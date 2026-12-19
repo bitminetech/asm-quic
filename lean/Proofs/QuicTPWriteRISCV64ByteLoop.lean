@@ -54,7 +54,7 @@ theorem ByteProgress.step (h : ByteProgress a j v keep s n t) (lease : ByteLoans
       (byteState t (a.b.child .integer) j (byteLoopData v n) 7) := by
   let q := byteLoopData v n
   have ready := h.ready lease more
-  obtain ⟨_,pc,dst,src,count,mem,regs⟩ := copy_byte_equal _ _ _ _ (ready.admit e z)
+  obtain ⟨_,pc,dst,src,count,mem,regs⟩ := copy_byte_equal _ _ _ _ (ready.entryConditions e z)
   have ptr (x : Address) : x + BitVec.ofNat 64 n + 1 =
       x + BitVec.ofNat 64 (n+1) := by
     rw [BitVec.add_assoc,show (1 : Address) = BitVec.ofNat 64 1 from rfl,← BitVec.ofNat_add]
@@ -78,7 +78,7 @@ theorem ByteProgress.advance (start : ByteProgress a j v keep s 0 s) (lease : By
 
 theorem ByteProgress.entry (start : ByteProgress a j v keep s 0 s) (lease : ByteLoans a v keep s)
     (e : Loaded l a) (z : Environment a) : ByteLoopEntry s (a.b.child .integer) j v := by
-  refine ⟨fun n hn => ((start.advance lease e z n (Nat.le_of_lt hn)).ready lease hn).admit e z,?_⟩
+  refine ⟨fun n hn => ((start.advance lease e z n (Nat.le_of_lt hn)).ready lease hn).entryConditions e z,?_⟩
   have last := start.advance lease e z _ (Nat.le_refl _)
   apply last.frame.byteExit e z last.pc
   · simpa using last.count

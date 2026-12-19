@@ -1156,6 +1156,13 @@ check 440 cases, including every permitted original ID length and the largest
 62-bit values. The [Lean vector generator](../../tests/verification/QuicTPWriteReferenceVectors.lean)
 supplies all 96 expected output bytes for each case.
 
+### Proofs
+
+- `equal` covers the six integer calls, both role paths, the full record, register restoration and equal public traces. See the [contract](../../lean/Expected/QuicTPWriteMachine.lean) and [assumptions](../formal/quic-tp-write.md).
+- [x86-64 statements](../../lean/Expected/QuicTPWriteX86Machine.lean) cover Linux, macOS and Windows.
+- [ARM64 statements](../../lean/Expected/QuicTPWriteARM64Machine.lean) cover Linux, macOS and Windows.
+- [RISC-V statement](../../lean/Expected/QuicTPWriteRISCV64Machine.lean) covers Linux.
+
 ## Function `quic_cid_is`
 
 Compares bytes with a connection ID.

@@ -68,7 +68,7 @@ theorem byteSites (j : Fin 4) (i : Fin 8) :
   revert j i
   decide +kernel
 
-theorem ByteReady.admit (h : ByteReady a j s q) (e : Loaded l a) (z : Environment a) :
+theorem ByteReady.entryConditions (h : ByteReady a j s q) (e : Loaded l a) (z : Environment a) :
     ByteCopyEntry s (a.b.child .integer) j q := by
   refine ⟨h.pc,h.count,h.src,h.dst,h.enough,?_,?_,z.even (byteSites j 0).2,
     (e.live _ ((h.states e 6).next _)).2.2.2.2.1,?_⟩

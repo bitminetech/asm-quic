@@ -26,9 +26,14 @@ case $isa in
     printf '.globl _start\n_start:\n call run\n li a7, 93\n ecall\n' > "$tmp/start.s" ;;
   *) echo "Unsupported ISA $isa" >&2; exit 2 ;;
 esac
-"$objcopy" --globalize-symbol=quic_tp_write "$artifact/quic.o" "$tmp/quic.o"
+if [ "$objcopy" = --linked-core ]; then
+    test -n "${TP_WRITE_REFERENCE:-}"
+    set -- "$@" "$artifact/core.s"
+else
+    "$objcopy" --globalize-symbol=quic_tp_write "$artifact/quic.o" "$tmp/quic.o"
+    set -- "$@" "$tmp/quic.o" "$artifact"/crypto-*.o
+fi
 "$llvm/clang" "$@" --target="$target" -O2 -Wall -Wextra -Werror -I"$tmp" -fno-builtin \
     -ffreestanding -nostdlib -static -fuse-ld=lld -Wl,-e,_start \
-    "$tmp/start.s" "$root/quic_tp_write_vectors.c" "$tmp/quic.o" \
-    "$artifact"/crypto-*.o -o "$tmp/test"
+    "$tmp/start.s" "$root/quic_tp_write_vectors.c" -o "$tmp/test"
 ${qemu:+"$qemu"} "$tmp/test"

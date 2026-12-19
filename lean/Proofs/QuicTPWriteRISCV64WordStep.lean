@@ -68,7 +68,7 @@ theorem wordSites (j : Fin 4) (i : Fin 8) :
   revert j i
   decide +kernel
 
-theorem WordReady.admit (h : WordReady a j s q) (e : Loaded l a) (z : Environment a) :
+theorem WordReady.entryConditions (h : WordReady a j s q) (e : Loaded l a) (z : Environment a) :
     WordCopyEntry s (a.b.child .integer) j q := by
   refine ⟨h.pc,h.count,h.src,h.dst,h.limit,h.enough,h.write.aligned,?_,?_,z.even (wordSites j 0).2,
     (e.live _ ((h.states e 6).next _)).2.2.2.2.1,?_⟩
