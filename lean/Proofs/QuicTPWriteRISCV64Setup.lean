@@ -57,7 +57,7 @@ theorem Prepared.setup (h : Prepared a k key v s) (e : Loaded l a) (z : Environm
   · exact (savedOther a s 13 .x11 (by decide) (by decide) (by decide)).trans h.value
   · let q := setupBefore (preparing a s key v 0) (a.b.child .integer) 0
     have ptr : q.regs.get? .x10 = some (field .linuxRV a.b 0) := by
-      simp (disch := decide) only [q,preparing,setupBefore,setupState,setupFinish,read_put_other]
+      simp (disch := decide) only [q,preparing,setupBefore,setupState,read_put_other]
       exact (savedOther a s 13 .x10 (by decide) (by decide) (by decide)).trans h.arg
     have value : arguments a q (field .linuxRV a.b 0) = _ :=
       (arguments_mem (s := savedState a s 13) rfl).trans

@@ -24,7 +24,7 @@ def copyLog (b : Buffers) (k : Fin 8) (ptr : Address) (off n : Nat) :=
 
 theorem copyLength (b : Buffers) (k : Fin 8) (ptr : Address) (off n : Nat) :
     (copyLog b k ptr off n).length = 1 + 1 * n := by
-  simp only [copyLog,List.length_append,List.length_cons,List.length_nil,walkLength]
+  simp only [copyLog,walkLength]
   omega
 
 theorem copyScope (e : Loaded l a) (k : Fin 8) (wire : FromBytes os.profile a.b (bytes s.mem) ptr xs)
