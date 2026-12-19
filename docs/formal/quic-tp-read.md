@@ -125,7 +125,23 @@ The two-run theorem permits different bytes with matching public framing.
 The [example](../../lean/Proofs/QuicTPReadTruncatedID.lean) uses two
 different two-byte prefixes of four-byte encodings.
 
+When the first ID decodes but its length is missing or truncated, the
+[x86-64](../../lean/Proofs/QuicTPReadX86Malformed.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64Malformed.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64Malformed.lean) proofs
+establish the same guarantees within 329 instructions. A missing length
+skips the second decoder call. The [public framing proof](../../lean/Proofs/QuicTPReadBadSize.lean)
+ensures that both runs take the same path.
+
+For a decodable header, the proofs on
+[x86-64](../../lean/Proofs/QuicTPReadX86Header.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64Header.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64Header.lean) recover the ID,
+length and value pointer within 281 instructions from the loop head.
+The [header proof](../../lean/Proofs/QuicTPReadHeader.lean) relates the
+unsigned length comparison to the reference parser's bounds check.
+
 Whole-function machine equivalence remains open for inputs with a
-decodable first ID. The remaining work includes consuming the returned
-values, field dispatch, live CID and token calls, publication of accepted
-values and the corresponding two-run traces.
+decodable first header. The remaining work includes the length check,
+field dispatch, live CID and token calls, publication of accepted values
+and the corresponding two-run traces.
