@@ -1,0 +1,51 @@
+import Proofs.QuicTPReadARM64TokenRound
+import Proofs.QuicTPReadARM64Numeric
+import Proofs.QuicTPReadRebind
+import Proofs.QuicTPReadIteration
+
+namespace Quic.TPRead.ARM64
+open Quic.Baseline Quic.TPRead.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+open Quic.HeapAlloc (Bytes)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 5000000
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os}
+
+open Quic.HeapFree.Registered (inside)
+open Quic.StreamFree.Registered (wordAt subvalid)
+open Quic.TPWrite.ARM64 (read_word)
+variable {s : Arm64.State}
+
+open Quic.Vget (relativeAddress)
+open Arm64
+variable {t : Arm64.State}
+variable {m : Bytes} {cur last : Address} {wire : Wire} {i : Nat}
+
+
+variable {q q' : Pending} {y : Wire} {d : Invocation os} {k : Load os.profile}
+
+theorem allSteps (e : Loaded l a) (f : Loaded k d) (z : DecoderGrant a) (w : DecoderGrant d)
+    (g : CIDGrant a) (g' : CIDGrant d) (rest : Children Arm64.State)
+    (layout : a.b = d.b) (ctx : PublicContext (peerContext a) (peerContext d)) :
+  ∀ {s t cur wire y q q' key v w xs ys},
+    LoopAt a s 92 cur wire q → LoopAt d t 92 cur y q' →
+    erase q = erase q' → PublicWire (peerContext a) (peerContext d) wire y →
+    field wire = some (key,v,xs) → field y = some (key,w,ys) →
+    v.length = w.length → publicValue (peerContext a) key v = publicValue (peerContext d) key w →
+    ∃ log : List (Observation (Sum (List Quic.Vget.TraceEvent) (Sum CIDTrace rest.Log))), ∃ u u',
+      Route engine os.profile a.b (decodedChildren a (cidChildren a rest)) log s u ∧
+      Route engine os.profile d.b (decodedChildren d (cidChildren d rest)) log t u' ∧
+      AfterField a u xs (accept (peerContext a) q key v) ∧
+      AfterField d u' ys (accept (peerContext d) q' key w) ∧
+      ∀ charge : rest.Log → Nat, cost (decoderCharge (cidCharge charge)) log ≤ 240 * (v.length + 2) := by
+  intro s t cur wire y q q' key v val xs ys left right start pub ok ok' sz value
+  by_cases handled : withoutToken q key
+  · exact identitySteps e f z w g g' rest layout ctx left right start pub ok ok' sz value handled
+  have pair : key = 2 ∧ key ∉ q.seen := by simpa [withoutToken] using handled
+  obtain ⟨rfl,fresh⟩ := pair
+  exact tokenField e f z w rest layout ctx left right start pub ok ok' sz fresh
+
+end Quic.TPRead.ARM64
