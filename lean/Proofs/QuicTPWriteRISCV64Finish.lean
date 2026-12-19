@@ -49,15 +49,11 @@ theorem Assembled.success (h : Assembled a s t bs) (e : Loaded l a) (z : Environ
     have := h.small
     exact e.fieldSlot (by omega) (by omega) (by decide)
 
-theorem Assembled.finish (h : Assembled a s t bs) (e : Loaded l a) (z : Environment a)
-    (pre : Prepared a k key v s) (live : Staged a t bs) :
-    FinishEntry t (a.b.child .integer) (finalData a k s bs) := by
+theorem Assembled.restoreReady (h : Assembled a s t bs) (e : Loaded l a) (z : Environment a)
+    (k : Fin 6) (live : Staged a t bs) :
+    RestoreReady a s (finishRestore t (a.b.child .integer) (finalData a k s bs)) := by
   let d := finalData a k s bs
   let b := a.b.child .integer
-  have area := h.area e k
-  refine ⟨h.gate e z k,h.small,rfl,rfl,h.publish e z k,fun ok =>
-    (h.published e z k ok live).1.entry e z area,area.represented,area.injective e,
-    h.splitOutput e k,fun ok => (h.success e z k ok live).1,?_⟩
   have ready : RestoreReady a s (finishRestore t b d) := by
     unfold finishRestore
     split
@@ -70,6 +66,17 @@ theorem Assembled.finish (h : Assembled a s t bs) (e : Loaded l a) (z : Environm
       rw [gated,mem]
       exact h.spilled _ hi _ hj
     next fits => exact (h.success e z k fits live).2
-  exact ready.restore e z pre
+  exact ready
+
+theorem Assembled.finish (h : Assembled a s t bs) (e : Loaded l a) (z : Environment a)
+    (pre : Prepared a k key v s) (live : Staged a t bs) :
+    FinishEntry t (a.b.child .integer) (finalData a k s bs) := by
+  let d := finalData a k s bs
+  let b := a.b.child .integer
+  have area := h.area e k
+  refine ⟨h.gate e z k,h.small,rfl,rfl,h.publish e z k,fun ok =>
+    (h.published e z k ok live).1.entry e z area,area.represented,area.injective e,
+    h.splitOutput e k,fun ok => (h.success e z k ok live).1,?_⟩
+  exact (h.restoreReady e z k live).restore e z pre
 
 end Quic.TPWrite.RISCV64

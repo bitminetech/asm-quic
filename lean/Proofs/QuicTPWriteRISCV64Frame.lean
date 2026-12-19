@@ -22,15 +22,14 @@ abbrev buffers (a : Invocation) := a.b
 
 def duringCall (r : Register) :=
   volatileReg r ∨
-    r ∈ [.x1, .x2, .x8, .x9, .x18, .x19, .x20, .x21, .x22, .x23, .x24]
+    r ∈ [.x1, .x2, .x8, .x9, .x18]
 
-/-- The nested timer spills saved registers even when one of the scans
-    skipped the assignment of a new best space. -/
+/-- Keep the config, connection and result registers available across child calls. -/
 def Present (a : Invocation) (s : RAMMachine) : Prop :=
-  ∀ r ∈ [Register.x18,.x19,.x20], (a.initial.regs.get? r).isSome → (s.regs.get? r).isSome
+  ∀ r ∈ [Register.x8,.x9,.x18], (a.initial.regs.get? r).isSome → (s.regs.get? r).isSome
 
 theorem Present.transport {a : Invocation} {s t : RAMMachine} (prior : Present a s)
-    (kept : ∀ r ∈ [Register.x18,.x19,.x20], s.regs.get? r = t.regs.get? r) : Present a t := by
+    (kept : ∀ r ∈ [Register.x8,.x9,.x18], s.regs.get? r = t.regs.get? r) : Present a t := by
   intro r hr start
   rw [← kept r hr]
   exact prior r hr start
@@ -50,7 +49,7 @@ theorem CallFrame.platform {a : Invocation} {s : RAMMachine}
   · exact .inl tmp
   right
   simp at tmp
-  rcases tmp with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
+  rcases tmp with rfl|rfl|rfl|rfl|rfl <;> decide
 
 theorem Loaded.alignment {load : Load .linuxRV} {a : Invocation}
     (e : Loaded load a) : load.actualEntry.toNat % 4 = 0 := by
