@@ -42,7 +42,7 @@ theorem FindStart.context (h : FindStart a s) (e : Loaded l a) (z : FindEnv a d)
   have pc : o.pc = (d.load .find).actualEntry := (destination (bound_calls e d) .find).symm
   have w := h.writeGrant e
   refine ⟨⟨o,mapping a s,z.footprint,findScope p (d.load .find),
-    z.ordinary s h.fixed,z.words,h.outputSeparate e z,h.pc,h.state,h.arg,h.out,h.link,
+    z.ordinary s h.fixed,z.words s h.fixed,h.outputSeparate e z,h.pc,h.state,h.arg,h.out,h.link,
     frame p,h.sp,g.frame_align e.stackAligned,?_,?_,?_,?_,w.user,w.mstatus,w.translationMode,
     ?_,g.inputValid,g.output_valid,h.arg_align e,g.output_input,g.output_data,?_,?_,
     fun _ member => fetch_scope e z member,?_,?_,?_,?_,?_,?_,?_,?_,w⟩,rfl,rfl,rfl⟩

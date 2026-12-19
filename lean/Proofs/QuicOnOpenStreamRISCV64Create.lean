@@ -122,7 +122,7 @@ theorem create_loaded (e : Loaded load a) (k : CreationReady a s) (active : a.x.
     rw [eq]
     exact e.indexPlatform u (lift u hu)
   · unfold StreamNew.RISCV64.protectedExceptOutput StreamNew.RISCV64.lookupOutput
-    rw [eq]; exact e.indexStore
+    rw [eq]; exact fun u hu => e.indexStore u (lift u hu)
   · intro u hu
     unfold StreamNew.RISCV64.lookupOutput
     rw [eq]

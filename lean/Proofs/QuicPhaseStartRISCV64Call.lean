@@ -212,7 +212,7 @@ private def leafOutput (p : Placement) (c : Call) (s : RAMMachine) (e : Entry p 
     (ram : LeafRAM p c) (pre : Prepared p c s) :
     Quic.PTOPeriodUncapped.RISCV64.OutputRAM (leafContext p c s e ram pre) where
   physical := p.physical (slot c 4)
-  platform := ram.stableWrite
+  platform := ram.stableWrite s pre.frame
   writable := e.platform.store s pre.frame (slot c 4) (stackLoc c 4 (by decide))
   separated := ram.protect
   separateSpace := stackSlotsApart c

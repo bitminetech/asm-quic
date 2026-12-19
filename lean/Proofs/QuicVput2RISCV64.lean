@@ -422,8 +422,8 @@ theorem protected_after_zero (footprint : Nat → Prop) (s : Machine) (pc value 
 theorem write_grant_at_stage
     {mapping : Quic.RISCV64.LinuxRAM.LinuxMapping} {footprint : Nat → Prop}
     {scope : BitVec 64 → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM mapping footprint scope)
-    (initial stage : Machine) (address physical nextPC : BitVec 64)
+    (initial stage : Machine) (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM initial mapping footprint scope)
+    (address physical nextPC : BitVec 64)
     (frame : Quic.RISCV64.LinuxRAM.ProtectedFrame footprint initial stage)
     (grant : Quic.RISCV64.LinuxRAM.OrdinaryByteWrite initial address physical) :
     Quic.RISCV64.LinuxRAM.OrdinaryByteWrite (put stage .nextPC nextPC) address physical := by
@@ -518,11 +518,15 @@ theorem first_steps {mapping : LinuxMapping} {footprint : Nat → Prop}
   have stageUser : staged.regs.get? .cur_privilege = some .User :=
     (read_put_other s .nextPC .cur_privilege _ (by decide)).trans h.privilege
   have fetch0 := fetch_from_initial_frame h.platform (frame_refl footprint s) pc 0x6110 firstHigh
-    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch0 h.misa h.pcReg h.aligned0
+    (h.codeScope pc (by simp)).1
+    (h.codeScope pc (by simp)).2.1
+    (h.codeScope pc (by simp)).2.2 h.fetch0 h.misa h.pcReg h.aligned0
   have frame1 := protected_after_load footprint s pc value
   have pc1 : (afterLoad s pc value).regs.get? .PC = some (pc + 2) := read_put _ .PC _
   have fetch1 := fetch_from_initial_frame h.platform frame1 (pc + 2) 0x5693 0x0086
-    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch2 h.misa pc1 h.aligned2
+    (h.codeScope (pc + 2) (by simp)).1
+    (h.codeScope (pc + 2) (by simp)).2.1
+    (h.codeScope (pc + 2) (by simp)).2.2 h.fetch2 h.misa pc1 h.aligned2
   have landing := landing_disabled_of_frame frame1 h.misa h.supervisor h.machine h.privilege
   constructor
   · have result := retire_load s mapping pc input status mode h.pcReg
@@ -584,7 +588,9 @@ theorem third_step {mapping : LinuxMapping} {footprint : Nat → Prop}
   have frame := protected_after_shift8 footprint s pc value
   have atPC : stage.regs.get? .PC = some (pc + 6) := read_put _ .PC _
   have fetched := fetch_from_initial_frame h.platform frame (pc + 6) 0xe693 0x0406
-    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch6 h.misa atPC h.aligned6
+    (h.codeScope (pc + 6) (by simp)).1
+    (h.codeScope (pc + 6) (by simp)).2.1
+    (h.codeScope (pc + 6) (by simp)).2.2 h.fetch6 h.misa atPC h.aligned6
   have landing := landing_disabled_of_frame frame h.misa h.supervisor h.machine h.privilege
   have step := retire_ori stage (pc + 6) (value >>> 8) atPC (shift_value s pc value)
     (by simpa [isRVC, stage] using fetched) landing
@@ -604,7 +610,9 @@ theorem fourth_step {mapping : LinuxMapping} {footprint : Nat → Prop}
   have frame := protected_after_ori footprint s pc value
   have atPC : stage.regs.get? .PC = some (pc + 10) := read_put _ .PC _
   have fetched := fetch_from_initial_frame h.platform frame (pc + 10) 0x8023 0x00d5
-    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch10 h.misa atPC h.aligned10
+    (h.codeScope (pc + 10) (by simp)).1
+    (h.codeScope (pc + 10) (by simp)).2.1
+    (h.codeScope (pc + 10) (by simp)).2.2 h.fetch10 h.misa atPC h.aligned10
   have landing := landing_disabled_of_frame frame h.misa h.supervisor h.machine h.privilege
   have ptr : staged.regs.get? .x11 = some output :=
     (read_put_other stage .nextPC .x11 _ (by decide)).trans (destination_after_ori s pc value output h.outputReg)
@@ -614,7 +622,7 @@ theorem fourth_step {mapping : LinuxMapping} {footprint : Nat → Prop}
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x11 output ptr]
   have srcRead : (rX_bits (r 13)).run staged = .ok ((value >>> 8) ||| 64#64) staged := by
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x13 _ src]
-  have grant := write_grant_at_stage h.platform s stage _ physical0 (pc + 14) frame h.write0
+  have grant := write_grant_at_stage s stage h.platform _ physical0 (pc + 14) frame h.write0
   have step := retire_store0 stage (pc + 10) output physical0 ((value >>> 8) ||| 64#64) atPC
     (by simpa [isRVC, stage] using fetched) landing
     (by simpa [staged, BitVec.add_assoc] using ptrRead)
@@ -662,7 +670,9 @@ theorem fifth_step {mapping : LinuxMapping} {footprint : Nat → Prop}
   have frame := protected_after_store0 footprint s pc value physical0 h.sep0
   have atPC : stage.regs.get? .PC = some (pc + 14) := read_put _ .PC _
   have fetched := fetch_from_initial_frame h.platform frame (pc + 14) 0x80a3 0x00c5
-    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch14 h.misa atPC h.aligned14
+    (h.codeScope (pc + 14) (by simp)).1
+    (h.codeScope (pc + 14) (by simp)).2.1
+    (h.codeScope (pc + 14) (by simp)).2.2 h.fetch14 h.misa atPC h.aligned14
   have landing := landing_disabled_of_frame frame h.misa h.supervisor h.machine h.privilege
   have stagePtr : stage.regs.get? .x11 = some output :=
     (register_after_store0 s pc value physical0 .x11 (by decide) (by decide)).trans
@@ -676,7 +686,7 @@ theorem fifth_step {mapping : LinuxMapping} {footprint : Nat → Prop}
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x11 output ptr]
   have srcRead : (rX_bits (r 12)).run staged = .ok value staged := by
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x12 _ src]
-  have grant := write_grant_at_stage h.platform s stage _ physical1 (pc + 18) frame h.write1
+  have grant := write_grant_at_stage s stage h.platform _ physical1 (pc + 18) frame h.write1
   have step := retire_store1 stage (pc + 14) output physical1 value atPC
     (by simpa [isRVC, stage] using fetched) landing
     (by simpa [staged, BitVec.add_assoc] using ptrRead)
@@ -697,7 +707,9 @@ theorem sixth_step {mapping : LinuxMapping} {footprint : Nat → Prop}
   have frame := protected_after_store1 footprint s pc value physical0 physical1 h.sep0 h.sep1
   have atPC : stage.regs.get? .PC = some (pc + 18) := read_put _ .PC _
   have fetched := fetch_from_initial_frame h.platform frame (pc + 18) 0x4501 0x8082
-    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch18 h.misa atPC h.aligned18
+    (h.codeScope (pc + 18) (by simp)).1
+    (h.codeScope (pc + 18) (by simp)).2.1
+    (h.codeScope (pc + 18) (by simp)).2.2 h.fetch18 h.misa atPC h.aligned18
   have step := retire_zero stage (pc + 18) atPC (by simpa [isRVC, stage] using fetched)
     (zca_of_frame frame h.misa)
   have result := retireSteps_append_one 5 s stage _ (fifth_step h) step
@@ -715,7 +727,9 @@ theorem seventh_step {mapping : LinuxMapping} {footprint : Nat → Prop}
   have frame := protected_after_zero footprint s pc value physical0 physical1 h.sep0 h.sep1
   have atPC : stage.regs.get? .PC = some (pc + 20) := read_put _ .PC _
   have fetched := fetch_from_initial_frame h.platform frame (pc + 20) 0x8082 lastHigh
-    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch20 h.misa atPC h.aligned20
+    (h.codeScope (pc + 20) (by simp)).1
+    (h.codeScope (pc + 20) (by simp)).2.1
+    (h.codeScope (pc + 20) (by simp)).2.2 h.fetch20 h.misa atPC h.aligned20
   have link : stage.regs.get? .x1 = some target := by
     rw [← frame.1 .x1 (by simp [ScratchRegister])]
     exact h.link

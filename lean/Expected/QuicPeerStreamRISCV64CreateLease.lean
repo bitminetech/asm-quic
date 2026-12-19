@@ -32,8 +32,8 @@ structure CreateLease (a : Invocation) : Prop where
   alloc : ∀ i < Quic.AllocSlot.RISCV64.imageBytes.length,
     mappedRead a.physical a.initial (a.b.alloc + BitVec.ofNat 64 i) =
       Quic.AllocSlot.RISCV64.imageBytes[i]!
-  indexPlatform : ∀ s, PlatformFrame a s → StableOrdinaryRAM (mapping a s) (excluded a) (indexScope a)
-  indexStore : StableWordRAM (excluded a)
+  indexPlatform : ∀ s, PlatformFrame a s → StableOrdinaryRAM s (mapping a s) (excluded a) (indexScope a)
+  indexStore : ∀ s, PlatformFrame a s → StableWordRAM s (excluded a)
   newFetch : ∀ s, PlatformFrame a s → ∀ off ∈ (Quic.StreamNew.Registered.rvSites),
     InitialFetchGranules (mapping a s) s (a.b.create + BitVec.ofNat 64 off)
       (Quic.StreamNew.RISCV64.halfword off) (Quic.StreamNew.RISCV64.halfword (off + 2))

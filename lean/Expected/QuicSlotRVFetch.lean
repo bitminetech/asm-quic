@@ -17,7 +17,7 @@ def sitePC (base : Word) (i : Nat) : Word := base + BitVec.ofNat 64 i
 
 structure FetchContext (mapping : LinuxMapping) (initial : RAMMachine) (base : Word)
     (footprint : Nat → Prop) (scope : Word → Nat → MemoryAccessType mem_payload → Prop) where
-  platform : StableOrdinaryRAM mapping footprint scope
+  platform : StableOrdinaryRAM initial mapping footprint scope
   misa : initial.regs.get? .misa = some 0x800000000014112d#64
   supervisor : initial.regs.get? .senvcfg = some 0#64
   machine : initial.regs.get? .menvcfg = some 0#64

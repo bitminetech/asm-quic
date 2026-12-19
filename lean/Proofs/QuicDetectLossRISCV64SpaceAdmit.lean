@@ -34,7 +34,7 @@ theorem SpaceStart.context (h : SpaceStart a s) (e : Loaded l a) (z : SpaceEnv a
   obtain ⟨tr,rd,unmasked,_⟩ := e.loads s h.fixed (p.arg .linuxRV) 8
     ⟨by decide,g.arg_align e.stackAligned,.inr (.inr (g.stack_read g.arg_word))⟩
   refine ⟨⟨o,mapping a s,z.footprint,spaceScope p (d.load .space),
-    z.ordinary s h.fixed,z.words,h.outputSeparate e z,h.pc,h.arg,h.out,h.link,
+    z.ordinary s h.fixed,z.words s h.fixed,h.outputSeparate e z,h.pc,h.arg,h.out,h.link,
     frame p,h.sp,g.frame_align e.stackAligned,?_,?_,?_,?_,w.user,w.mstatus,w.translationMode,
     g.arg_align e.stackAligned,h.arg_align e,g.arg_valid,g.output_valid,?_,fun _ _ => trivial,fun _ _ => trivial,
     g.distinct,?_,?_,fun _ m => space_fetch_scope e z m,?_,.inl ⟨rfl, Nat.le_refl _, Nat.le_refl _⟩,

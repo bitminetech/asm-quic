@@ -31,9 +31,12 @@ structure OrdinaryWordWrite (s : RAMMachine) (address physical : Address) : Prop
 /-- Platform transport contract for eight-byte stores. The protected physical
 footprint includes translation structures, and the platform must ensure that
 preserving it and control registers preserves the output write lease. -/
-structure StableWordRAM (footprint : Nat → Prop) : Prop where
-  transport : ∀ (s t : RAMMachine) (address physical : Address),
+structure StableWordRAM (s : RAMMachine) (footprint : Nat → Prop) : Prop where
+  wordFrom : ∀ (t : RAMMachine) (address physical : Address),
     ProtectedFrame footprint s t → OrdinaryWordWrite s address physical →
       OrdinaryWordWrite t address physical
+
+abbrev StableWordRAM.transport {footprint} (s : RAMMachine)
+    (h : StableWordRAM s footprint) := h.wordFrom
 
 end Quic.RISCV64.WordRAM

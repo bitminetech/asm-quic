@@ -13,8 +13,10 @@ structure Entry (mapping : LinuxMapping) (footprint : Nat → Prop)
     (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
     (s : Machine) (pc input output physical0 physical1 physical2 target : Address)
     (firstHigh lastHigh : BitVec 16) (status : BitVec 64) (mode : SATPMode) : Prop where
-  platform : StableOrdinaryRAM mapping footprint scope
-  codeScope : ∀ address width, scope address width (.InstructionFetch ())
+  platform : StableOrdinaryRAM s mapping footprint scope
+  codeScope : ∀ a ∈ [pc, pc + 2, pc + 6, pc + 10, pc + 14, pc + 18, pc + 22, pc + 24],
+    scope a 4 (.InstructionFetch ()) ∧ scope a 2 (.InstructionFetch ()) ∧
+    scope (a + 2) 2 (.InstructionFetch ())
   inputScope : scope input 8 (.Load .Data)
   pcReg : s.regs.get? .PC = some pc
   inputReg : s.regs.get? .x10 = some input

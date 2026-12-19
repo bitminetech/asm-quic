@@ -42,11 +42,11 @@ theorem fetch_same (h : m.byteAt = n.byteAt) {v : Address} {x y : BitVec 16}
     fun ha hb => ⟨read_same h (o.upper ha hb).1,
       (mapped_same h _ _).symm.trans (o.upper ha hb).2⟩⟩
 
-theorem stable_same (h : m.byteAt = n.byteAt) {f scope}
-    (o : StableOrdinaryRAM m f scope) : StableOrdinaryRAM n f scope :=
-  ⟨fun s t v w k ctrl fr ok read =>
+theorem stable_same (h : m.byteAt = n.byteAt) {f scope s}
+    (o : StableOrdinaryRAM s m f scope) : StableOrdinaryRAM s n f scope :=
+  ⟨fun t v w k ctrl fr ok read =>
     read_same h (o.transport s t v w k ctrl fr ok (read_same h.symm read)),
-    o.transformLoad,o.userMode,o.transportWrite⟩
+    o.transformLoad,o.userMode,o.writeFrom⟩
 
 open Quic.StreamFree.Registered (subinside)
 open Quic.Lookup.RVBody (Guest Platform)

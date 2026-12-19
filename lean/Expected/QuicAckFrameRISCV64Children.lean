@@ -21,7 +21,10 @@ open Quic.RISCV64.WordRAM
 /-- Protect the child text, translation data and the two initialized words
     for the duration of a single call. The output is outside this footprint. -/
 def putScope (b : Buffers) (v : Address) (n : Nat) : MemoryAccessType mem_payload → Prop
-  | .InstructionFetch _ => True
+  | .InstructionFetch _ => (∃ i ∈ Vput.RISCV64.sites,
+      let pc := b.child .put + BitVec.ofNat 64 i
+      (v = pc ∧ (n = 4 ∨ n = 2)) ∨ (v = pc + 2 ∧ n = 2)) ∨
+      (n = Vput.Registered.callExtent .linuxRV ∧ inside (b.code .linuxRV) v n)
   | .Load .Data => (v = b.work .linuxRV ∨ v = b.work .linuxRV + 8) ∧ n = 8
   | _ => False
 
@@ -38,8 +41,8 @@ structure Environment (a : Invocation) where
   reserve : ∀ i < 16, ¬ protectedBytes (a.physical (a.b.work .linuxRV + 16 + BitVec.ofNat 64 i)).toNat
   contiguous : ∀ i < 16, a.physical (a.b.work .linuxRV + 16 + BitVec.ofNat 64 i) =
     a.physical (a.b.work .linuxRV + 16) + BitVec.ofNat 64 i
-  stable : ∀ s, PlatformFrame a s → StableOrdinaryRAM (mapping a s) protectedBytes (putScope a.b)
-  word : StableWordRAM protectedBytes
+  stable : ∀ s, PlatformFrame a s → StableOrdinaryRAM s (mapping a s) protectedBytes (putScope a.b)
+  word : ∀ s, PlatformFrame a s → StableWordRAM s protectedBytes
   fetch : ∀ s, PlatformFrame a s → ∀ off ∈ Vput.RISCV64.sites,
     InitialFetchGranules (mapping a s) s (a.b.child .put + BitVec.ofNat 64 off)
       (Vput.RISCV64.halfword off)

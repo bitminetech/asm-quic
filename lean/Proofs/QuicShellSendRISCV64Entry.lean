@@ -82,7 +82,7 @@ theorem adapterEntry {cl : Load .linuxRV} (e : Loaded c l p s)
     omega
   refine ⟨Send.placement g e.child bind _ bind.target.symm rfl,?_,e.childAlign,ofit,lfit⟩
   have f := h.stable
-  refine ⟨ext,h.pc,h.input,h.output,h.length,h.sp,h.ret,al,
+  refine ⟨e.platformRAM t f,ext,h.pc,h.input,h.output,h.length,h.sp,h.ret,al,
     e.alignedCode 106 (by decide),e.child.code,Option.some.inj pk.family,?_,
     (f.controls _ (by decide)).trans e.misa,(f.controls _ (by decide)).trans e.supervisor,
     (f.controls _ (by decide)).trans e.machine,(f.controls _ (by decide)).trans e.privilege,

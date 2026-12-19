@@ -32,8 +32,8 @@ structure PeriodEnv (a : Invocation) where
   aligned : (a.b.child .period).toNat % 2 = 0
   footprint : Nat → Prop
   ordinary : ∀ s, PlatformFrame a s →
-    StableOrdinaryRAM (mapping a s) footprint (periodScope a.b)
-  words : StableWordRAM footprint
+    StableOrdinaryRAM s (mapping a s) footprint (periodScope a.b)
+  words : ∀ s, PlatformFrame a s → StableWordRAM s footprint
   reserve : ∀ i < 8, ¬ footprint
     (a.physical (a.b.work .linuxRV + 8 + BitVec.ofNat 64 i)).toNat
   fetch : ∀ s, PlatformFrame a s → ∀ i ∈ allOffsets,

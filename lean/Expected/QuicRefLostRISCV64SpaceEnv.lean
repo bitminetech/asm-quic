@@ -34,8 +34,8 @@ structure SpaceEnv {l : Load .linuxRV} (a : Invocation) (d : Children l) where
   separate : ((buffers a).code .linuxRV).Disjoint (spaceCode (d.load .space))
   footprint : Nat → Prop
   ordinary : ∀ s, CallFrame a s →
-    StableOrdinaryRAM (mapping a s) footprint (spaceScope (buffers a) (d.load .space))
-  words : StableWordRAM footprint
+    StableOrdinaryRAM s (mapping a s) footprint (spaceScope (buffers a) (d.load .space))
+  words : ∀ s, CallFrame a s → StableWordRAM s footprint
   reserve : ∀ i < 8, ¬ footprint
     (a.physical ((buffers a).arg .linuxRV + BitVec.ofNat 64 i)).toNat
   misa : a.initial.regs.get? .misa = some 0x800000000014112d#64

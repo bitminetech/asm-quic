@@ -72,7 +72,7 @@ theorem policyEntry (e : Loaded l a) (len : bs.length = 3) (h : PolicyStaged a s
   refine ⟨key,r.policyIdentity,?_,?_,?_,h.stack,h.base,h.count,h.dest,mode,
     ⟨st,ms,mprv⟩,⟨tm,tr⟩,misa,sup,cfg,?_,g.facts.aligned,?_,trivial,?_,?_,?_,?_,
     e.words s h.frame _ write,e.stablePolicy s h.frame (h.extent.trans len),
-    e.stablePolicyWrite,e.writeLinear _ _ write,safeOID e,?_⟩
+    e.stablePolicyWrite s h.frame (h.extent.trans len),e.writeLinear _ _ write,safeOID e,?_⟩
   · rw [key]; exact g.policyCall bs len
   · rw [←r.policyEntry]; exact h.pc
   · rw [r.policyReturn]; exact h.link

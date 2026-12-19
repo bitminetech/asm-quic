@@ -30,8 +30,8 @@ structure SpaceEnv (a : Invocation) where
   aligned : (a.b.child .space).toNat % 4 = 0
   footprint : Nat → Prop
   ordinary : ∀ s, PlatformFrame a s →
-    StableOrdinaryRAM (mapping a s) footprint (spaceScope a.b)
-  words : StableWordRAM footprint
+    StableOrdinaryRAM s (mapping a s) footprint (spaceScope a.b)
+  words : ∀ s, PlatformFrame a s → StableWordRAM s footprint
   reserve : ∀ i < 8, ¬ footprint
     (a.physical (a.b.work .linuxRV + 24 + BitVec.ofNat 64 i)).toNat
   fetch : ∀ s, PlatformFrame a s → ∀ i ∈ Space.RISCV64.offsets,

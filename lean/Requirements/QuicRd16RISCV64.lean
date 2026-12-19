@@ -20,8 +20,8 @@ structure Context where
   map : LinuxMapping
   footprint : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM map footprint scope
-  wordPlatform : StableWordRAM footprint
+  platform : StableOrdinaryRAM p.entry map footprint scope
+  wordPlatform : StableWordRAM p.entry footprint
   physical : Address
   pc : p.entry.regs.get? .PC = some p.base
   input : p.entry.regs.get? .x10 = some p.input

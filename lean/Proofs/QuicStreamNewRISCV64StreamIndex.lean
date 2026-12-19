@@ -57,7 +57,7 @@ theorem index_entry (e : Loaded load a) {i : Nat} (ok : i < a.input.layout.count
     fun v dst src => e.geometry.stackApart _ (Part.member .index _ _) v (submem out.read dst) src
   let c : Quic.StreamIndex.RISCV64.Context :=
     ⟨indexState a s i,mapping a s,protectedExceptOutput a,lookupScope a,
-      e.lookupPlatform _ r.frame.1,e.wordPlatform,separate,r.pc,r.arg0,r.arg1,r.arg2,r.link,
+      e.lookupPlatform _ r.frame.1,e.wordPlatform _ r.frame.1,separate,r.pc,r.arg0,r.arg1,r.arg2,r.link,
       frameBase (buffers a),r.sp,lookup_stack e,align,
       (keep .misa (by simp [duringCall,volatileReg,ScratchRegister])).symm.trans e.misa,
       (keep .senvcfg (by simp [duringCall,volatileReg,ScratchRegister])).symm.trans e.supervisor,

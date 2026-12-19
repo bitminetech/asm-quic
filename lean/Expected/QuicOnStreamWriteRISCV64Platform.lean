@@ -107,9 +107,9 @@ structure Loaded (load : Load .linuxRV) (a : Invocation) : Prop where
   stores : ∀ s, PlatformFrame a s → ∀ v n, canWrite a.b v n →
     StoreGrant s v (a.physical v) n
   words : ∀ s, PlatformFrame a s → ∀ v, canWrite a.b v 8 → OrdinaryWordWrite s v (a.physical v)
-  slotPlatform : ∀ s, PlatformFrame a s → StableOrdinaryRAM (mapping a s) (slotFootprint a)
+  slotPlatform : ∀ s, PlatformFrame a s → StableOrdinaryRAM s (mapping a s) (slotFootprint a)
     (Lookup.RVBody.scope (a.b.lookupBuffers .linuxRV))
-  slotStore : StableWordRAM (slotFootprint a)
+  slotStore : ∀ s, PlatformFrame a s → StableWordRAM s (slotFootprint a)
   byteStores : ∀ s, PlatformFrame a s → ∀ v, canWrite a.b v 1 →
     OrdinaryByteWrite s v (a.physical v)
   wrapperFetch : ∀ s, PlatformFrame a s → ∀ off ∈ rvSites,

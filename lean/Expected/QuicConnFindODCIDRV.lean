@@ -60,8 +60,8 @@ def key (load : Load .linuxRV) (s : Invocation) : Registered.Public :=
 structure Entry (load : Load .linuxRV) (s : Invocation) where
   footprint : Nat → Prop
   accessScope : Word → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM s.mapping footprint accessScope
-  wordPlatform : StableWordRAM footprint
+  platform : StableOrdinaryRAM s.cpu s.mapping footprint accessScope
+  wordPlatform : StableWordRAM s.cpu footprint
   separatesOutput : ∀ i, i < 8 → ¬ footprint (s.outputPhysical + BitVec.ofNat 64 i).toNat
   physicalExtent : (Quic.Baseline.Region.mk s.outputPhysical 8).Valid
   layout : Layout reader s.mapping s.buffers s.extents

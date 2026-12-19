@@ -120,8 +120,8 @@ structure Entry (c : Context) (n : Load .linuxRV) : Prop where
   stackWritable : ∀ i, i < 160 → c.writable (stackBase c + BitVec.ofNat 64 i)
   resultWritable : ∀ i, i < 8 → c.writable (c.dest + BitVec.ofNat 64 i)
   codeExecutable : ∀ r ∈ [Code c,callerRegion n], ∀ v, r.Contains v → c.executable v
-  platform : ∀ t, Stable c t → StableOrdinaryRAM (ram c t) c.childFootprint c.scope
-  wordPlatform : StableWordRAM c.childFootprint
+  platform : ∀ t, Stable c t → StableOrdinaryRAM t (ram c t) c.childFootprint c.scope
+  wordPlatform : ∀ t, Stable c t → StableWordRAM t c.childFootprint
   childSafe : ∀ i, i < 32 → ¬ c.childFootprint (c.physicalStack + 128 + BitVec.ofNat 64 i).toNat
   mstatus : ∃ status : Address,
     c.entry.regs.get? .mstatus = some status ∧ _get_Mstatus_MPRV status = 0#1

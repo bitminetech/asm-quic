@@ -31,8 +31,8 @@ structure Context where
   mapping : LinuxMapping
   footprint : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM mapping footprint scope
-  wordPlatform : StableWordRAM footprint
+  platform : StableOrdinaryRAM p.entry mapping footprint scope
+  wordPlatform : StableWordRAM p.entry footprint
   separate : ∀ i, i < 16 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat
   pc : p.entry.regs.get? .PC = some p.pc
   keysReg : p.entry.regs.get? .x10 = some p.keys

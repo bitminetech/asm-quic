@@ -71,7 +71,6 @@ structure Context where
   mapping : LinuxMapping
   footprint : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM mapping footprint scope
   physicalOutput : Address
   physicalLength : Address
 
@@ -79,6 +78,7 @@ def read (s : RAMMachine) (a : Address) : BitVec 8 :=
   (s.mem[a.toNat]?).getD 0
 
 structure Entry (c : Context) (family : Family) : Prop where
+  platform : StableOrdinaryRAM c.entry c.mapping c.footprint c.scope
   buffers : EntryBuffers c.buffers c.base bytes.length
   pc : c.entry.regs.get? .PC = some c.base
   input : c.entry.regs.get? .x10 = some c.buffers.input

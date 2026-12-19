@@ -90,10 +90,10 @@ structure Platform (g : Guest) : Prop where
     (transform_effective_address (.Virtaddr v) (.Load .Data)).run s = .ok (.Virtaddr v) s ∧
     (split_on_page_boundary v n).run s = .ok (n, 0) s
   stores : ∀ s, stable g s → ∀ v, canWrite g v → OrdinaryWordWrite s v (g.physical v)
-  ordinary : ∀ s, stable g s → StableOrdinaryRAM (mapping g s) (frozen g) (scope g)
-  mutableLoad : ∀ s, stable g s → StableOrdinaryRAM (mapping g s) (fun _ => True)
+  ordinary : ∀ s, stable g s → StableOrdinaryRAM s (mapping g s) (frozen g) (scope g)
+  mutableLoad : ∀ s, stable g s → StableOrdinaryRAM s (mapping g s) (fun _ => True)
     (WakeAt.RISCV64.wakeAccess g.d.wake)
-  protectedWrite : StableWordRAM (frozen g)
+  protectedWrite : ∀ s, stable g s → StableWordRAM s (frozen g)
 
 structure Call where
   g : Guest

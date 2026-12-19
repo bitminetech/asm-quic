@@ -30,8 +30,8 @@ private theorem admit {load : Load .linuxRV} {a : Args} (e : RingGrants load a) 
     simp (disch := decide) only [u, RVCall.afterCall, read_put_other, entry.machine]
   have aligned : ∀ i ∈ offsets, Sail.BitVec.access (RVCall.target + BitVec.ofNat 64 i) 0 = 0#1 := by
     decide +kernel
-  let ctx : Context := ⟨ringArgs a u, a.mapping, g.footprint, g.scope, g.platform,
-    g.wordPlatform, g.separate, pc, conn, out, lr, stack a, sp, e.stackAligned,
+  let ctx : Context := ⟨ringArgs a u, a.mapping, g.footprint, g.scope, g.platform c frame,
+    g.wordPlatform c frame, g.separate, pc, conn, out, lr, stack a, sp, e.stackAligned,
     show Sail.BitVec.access (RVCall.pc + 4) 0 = 0#1 by decide +kernel,
     isa, sup, mach, ram.user, ram.mstatus, ram.translationMode, e.inputAligned,
     e.outputAligned, e.inputExtent, e.outputExtent, e.codeExtent, e.readable, e.executableRing,

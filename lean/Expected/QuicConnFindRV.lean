@@ -107,8 +107,8 @@ structure Context where
   mapping : LinuxMapping
   footprint : Nat → Prop
   accessScope : Word → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM mapping footprint accessScope
-  wordPlatform : StableWordRAM footprint
+  platform : StableOrdinaryRAM p.start mapping footprint accessScope
+  wordPlatform : StableWordRAM p.start footprint
   separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat
   physicalExtent : (Region.mk p.physical 8).Valid
   pc : p.start.regs.get? .PC = some p.pc

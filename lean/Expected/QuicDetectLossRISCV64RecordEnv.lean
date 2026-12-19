@@ -34,8 +34,8 @@ structure RecordEnv {l : Load .linuxRV} (a : Invocation) (d : Children l) where
   separate : ((buffers a).code .linuxRV).Disjoint (recordCode (d.load .record))
   footprint : Nat → Prop
   ordinary : ∀ s, CallFrame a s →
-    StableOrdinaryRAM (mapping a s) footprint (recordScope (buffers a) (d.load .record))
-  words : StableWordRAM footprint
+    StableOrdinaryRAM s (mapping a s) footprint (recordScope (buffers a) (d.load .record))
+  words : ∀ s, CallFrame a s → StableWordRAM s footprint
   reserve : ∀ i < 8, ¬ footprint
     (a.physical ((buffers a).lookupOut .linuxRV + BitVec.ofNat 64 i)).toNat
   misa : a.initial.regs.get? .misa = some 0x800000000014112d#64

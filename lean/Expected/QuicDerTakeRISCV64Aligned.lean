@@ -46,7 +46,7 @@ structure AlignedLoaded (l : Load .linuxRV) (s : Guest) : Prop where
   fetch : ∀ i ∈ [0,4], InitialFetchGranules s.mapping s.machine (address l.actualEntry i)
       (prefixHalfword i) (prefixHalfword (i+2))
   offsetRead : ReadGrant s.mapping s.machine (address s.countPointer 8) 8
-  stableRead : StableOrdinaryRAM s.mapping s.footprint (PrefixScope l s)
+  stableRead : StableOrdinaryRAM s.machine s.mapping s.footprint (PrefixScope l s)
   geometry : ∃ accessible,
     AlignedGeometry .linuxRV (alignedKey l s) s.span (offsetWord s) accessible ∧
     (∀ j < accessible, ReadGrant s.mapping s.machine (address s.span j) 1)

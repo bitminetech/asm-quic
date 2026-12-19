@@ -108,7 +108,7 @@ private def leafOutput (c : Invocation) (e : Entry c) (ram : LeafRAM c) (s : RAM
     (frame : Frame c s) (args : CalleeArgs c s) :
     Quic.PTOPeriodUncapped.RISCV64.OutputRAM (leafContext c e ram s frame args) where
   physical := c.physical (slot c 6)
-  platform := ram.stableWrite
+  platform := ram.stableWrite s frame
   writable := e.store s frame (slot c 6) (localSlot c 6 (by decide))
   separated := by
     intro i hi h

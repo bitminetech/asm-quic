@@ -18,8 +18,8 @@ structure Context where
   footprint : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
   entry : EntryGrants p input output mapping footprint scope
-  platform : StableOrdinaryRAM mapping footprint scope
-  wordPlatform : Quic.RISCV64.WordRAM.StableWordRAM footprint
+  platform : StableOrdinaryRAM p.entry mapping footprint scope
+  wordPlatform : Quic.RISCV64.WordRAM.StableWordRAM p.entry footprint
   separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat
   inputAligned : input.toNat % 8 = 0
   stack : Address

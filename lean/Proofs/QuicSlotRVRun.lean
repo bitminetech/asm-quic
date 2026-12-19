@@ -16,7 +16,7 @@ set_option maxHeartbeats 30000000
 set_option linter.unusedSimpArgs false
 
 private theorem readWord {m : LinuxMapping} {s t : RAMMachine} {scope footprint}
-    (platform : StableOrdinaryRAM m footprint scope) (lease : OrdinaryWordWrite s output physical)
+    (platform : StableOrdinaryRAM s m footprint scope) (lease : OrdinaryWordWrite s output physical)
     (frame : ProtectedFrame footprint s t) {ptr : Word} (grant : ReadGrant m s scope ptr 8)
     (rn : regidx) (read : (rX_bits rn).run t = .ok ptr t) :
     (vmem_read rn 0 8 (.Load .Data) false false false).run t = .ok (.Ok (mappedBytes m ptr 8)) t := by
@@ -33,7 +33,7 @@ private theorem readWord {m : LinuxMapping} {s t : RAMMachine} {scope footprint}
   simpa using access
 
 private theorem readHalfWord {m : LinuxMapping} {s t : RAMMachine} {scope footprint}
-    (platform : StableOrdinaryRAM m footprint scope) (lease : OrdinaryWordWrite s output physical)
+    (platform : StableOrdinaryRAM s m footprint scope) (lease : OrdinaryWordWrite s output physical)
     (frame : ProtectedFrame footprint s t) {ptr off : Word} (grant : ReadGrant m s scope (ptr + off) 4)
     (rn : regidx) (read : (rX_bits rn).run t = .ok ptr t) :
     (vmem_read rn off 4 (.Load .Data) false false false).run t = .ok (.Ok (mappedBytes m (ptr + off) 4)) t := by

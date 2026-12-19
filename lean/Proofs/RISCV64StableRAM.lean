@@ -109,8 +109,8 @@ theorem landing_disabled_of_frame {footprint : Nat → Prop} {s t : RAMMachine}
 theorem fetchGranules_of_frame
     {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : StableOrdinaryRAM mapping footprint scope)
-    {s t : RAMMachine} (frame : ProtectedFrame footprint s t)
+    {s t : RAMMachine} (platform : StableOrdinaryRAM s mapping footprint scope)
+    (frame : ProtectedFrame footprint s t)
     (pc : Address) (half high : BitVec 16)
     (wordScope : scope pc 4 (.InstructionFetch ()))
     (lowScope : scope pc 2 (.InstructionFetch ()))
@@ -132,8 +132,8 @@ entry-state code grant and unchanged target profile. -/
 theorem fetch_from_initial_frame
     {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : StableOrdinaryRAM mapping footprint scope)
-    {s t : RAMMachine} (frame : ProtectedFrame footprint s t)
+    {s t : RAMMachine} (platform : StableOrdinaryRAM s mapping footprint scope)
+    (frame : ProtectedFrame footprint s t)
     (pc : Address) (half high : BitVec 16)
     (wordScope : scope pc 4 (.InstructionFetch ()))
     (lowScope : scope pc 2 (.InstructionFetch ()))
@@ -150,8 +150,8 @@ theorem fetch_from_initial_frame
 theorem ordinaryRead_after_register
     {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : StableOrdinaryRAM mapping footprint scope)
-    (s : RAMMachine) (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
+    (s : RAMMachine) (platform : StableOrdinaryRAM s mapping footprint scope)
+    (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
     (address : Address) (width : Nat) (access : MemoryAccessType mem_payload)
     (inScope : scope address width access) (grant : OrdinaryRead mapping s address width access) :
     OrdinaryRead mapping (put s r v) address width access := by
@@ -161,8 +161,8 @@ theorem ordinaryRead_after_register
 theorem ordinaryWrite_after_register
     {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : StableOrdinaryRAM mapping footprint scope)
-    (s : RAMMachine) (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
+    (s : RAMMachine) (platform : StableOrdinaryRAM s mapping footprint scope)
+    (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
     (address physical : Address) (grant : OrdinaryByteWrite s address physical) :
     OrdinaryByteWrite (put s r v) address physical := by
   exact platform.transportWrite s _ address physical (controls_put_scratch s r v scratch)
@@ -173,8 +173,8 @@ physical output write that cannot alias the footprint RAM footprint. -/
 theorem ordinaryRead_after_store_and_register
     {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : StableOrdinaryRAM mapping footprint scope)
-    (s : RAMMachine) (physical : Address) (byte : BitVec 8)
+    (s : RAMMachine) (platform : StableOrdinaryRAM s mapping footprint scope)
+    (physical : Address) (byte : BitVec 8)
     (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
     (separate : ¬ footprint physical.toNat)
     (address : Address) (width : Nat) (access : MemoryAccessType mem_payload)
@@ -196,8 +196,8 @@ ordinary output write grant under the same named platform contract. -/
 theorem ordinaryWrite_after_store_and_register
     {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : StableOrdinaryRAM mapping footprint scope)
-    (s : RAMMachine) (physical : Address) (byte : BitVec 8)
+    (s : RAMMachine) (platform : StableOrdinaryRAM s mapping footprint scope)
+    (physical : Address) (byte : BitVec 8)
     (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
     (separate : ¬ footprint physical.toNat)
     (address nextPhysical : Address) (grant : OrdinaryByteWrite s address nextPhysical) :
@@ -216,8 +216,8 @@ theorem ordinaryWrite_after_store_and_register
 theorem fetchGranules_after_register
     {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : StableOrdinaryRAM mapping footprint scope)
-    (s : RAMMachine) (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
+    (s : RAMMachine) (platform : StableOrdinaryRAM s mapping footprint scope)
+    (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
     (pc : Address) (half high : BitVec 16)
     (wordScope : scope pc 4 (.InstructionFetch ()))
     (lowScope : scope pc 2 (.InstructionFetch ()))
@@ -227,20 +227,20 @@ theorem fetchGranules_after_register
   constructor
   · intro aligned
     obtain ⟨read, image⟩ := grant.word aligned
-    exact ⟨ordinaryRead_after_register platform s r v scratch pc 4 (.InstructionFetch ()) wordScope read, image⟩
+    exact ⟨ordinaryRead_after_register s platform r v scratch pc 4 (.InstructionFetch ()) wordScope read, image⟩
   · intro aligned
     obtain ⟨read, image⟩ := grant.low aligned
-    exact ⟨ordinaryRead_after_register platform s r v scratch pc 2 (.InstructionFetch ()) lowScope read, image⟩
+    exact ⟨ordinaryRead_after_register s platform r v scratch pc 2 (.InstructionFetch ()) lowScope read, image⟩
   · intro aligned full
     obtain ⟨read, image⟩ := grant.upper aligned full
-    exact ⟨ordinaryRead_after_register platform s r v scratch (pc + 2#64) 2 (.InstructionFetch ()) upperScope read, image⟩
+    exact ⟨ordinaryRead_after_register s platform r v scratch (pc + 2#64) 2 (.InstructionFetch ()) upperScope read, image⟩
 
 /-- Preserve every granule needed by the pinned Sail fetch operation. -/
 theorem fetchGranules_after_store_and_register
     {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : StableOrdinaryRAM mapping footprint scope)
-    (s : RAMMachine) (physical : Address) (byte : BitVec 8)
+    (s : RAMMachine) (platform : StableOrdinaryRAM s mapping footprint scope)
+    (physical : Address) (byte : BitVec 8)
     (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
     (separate : ¬ footprint physical.toNat)
     (pc : Address) (half high : BitVec 16)
@@ -252,15 +252,15 @@ theorem fetchGranules_after_store_and_register
   constructor
   · intro aligned
     obtain ⟨read, image⟩ := grant.word aligned
-    exact ⟨ordinaryRead_after_store_and_register platform s physical byte r v scratch separate
+    exact ⟨ordinaryRead_after_store_and_register s platform physical byte r v scratch separate
       pc 4 (.InstructionFetch ()) wordScope read, image⟩
   · intro aligned
     obtain ⟨read, image⟩ := grant.low aligned
-    exact ⟨ordinaryRead_after_store_and_register platform s physical byte r v scratch separate
+    exact ⟨ordinaryRead_after_store_and_register s platform physical byte r v scratch separate
       pc 2 (.InstructionFetch ()) lowScope read, image⟩
   · intro aligned full
     obtain ⟨read, image⟩ := grant.upper aligned full
-    exact ⟨ordinaryRead_after_store_and_register platform s physical byte r v scratch separate
+    exact ⟨ordinaryRead_after_store_and_register s platform physical byte r v scratch separate
       (pc + 2#64) 2 (.InstructionFetch ()) upperScope read, image⟩
 
 /-- Fetch succeeds in the changed state once its PC and compressed-profile
@@ -268,8 +268,8 @@ conditions are established; instruction bytes come from the original grant. -/
 theorem fetch_after_store_and_register
     {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : StableOrdinaryRAM mapping footprint scope)
-    (s : RAMMachine) (physical : Address) (byte : BitVec 8)
+    (s : RAMMachine) (platform : StableOrdinaryRAM s mapping footprint scope)
+    (physical : Address) (byte : BitVec 8)
     (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
     (separate : ¬ footprint physical.toNat)
     (pc : Address) (half high : BitVec 16)
@@ -285,7 +285,7 @@ theorem fetch_after_store_and_register
       .ok (if isRVC half then .F_RVC half else .F_Base (high ++ half))
         (put (patchRAM s physical byte) r v) := by
   exact fetch_from_mapping pc half high atPC aligned compressed
-    (fetchGranules_after_store_and_register platform s physical byte r v scratch separate pc half high
+    (fetchGranules_after_store_and_register s platform physical byte r v scratch separate pc half high
       wordScope lowScope upperScope grant)
 
 end Quic.RISCV64.LinuxRAM

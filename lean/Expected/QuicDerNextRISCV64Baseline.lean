@@ -67,8 +67,8 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   spanRead : ∀ j < s.count, ReadGrant s.mapping s.machine (address s.span j) 1
   store : ∀ j < 3, OrdinaryWordWrite s.machine (address s.output (8 * j))
     (s.physicalAt (address s.output (8 * j)))
-  stableRead : StableOrdinaryRAM s.mapping s.footprint (Scope l s)
-  stableWrite : StableWordRAM s.footprint
+  stableRead : StableOrdinaryRAM s.machine s.mapping s.footprint (Scope l s)
+  stableWrite : StableWordRAM s.machine s.footprint
   -- Each SD needs a linear word. Adjacent virtual words may cross a page boundary.
   physicalOutput : ∀ j < 3, ∀ i < 8,
     s.physicalAt (address (address s.output (8*j)) i) =

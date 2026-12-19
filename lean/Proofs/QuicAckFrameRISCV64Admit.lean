@@ -101,7 +101,10 @@ theorem Prepared.granted (h : Prepared a k v s) (e : Loaded l a) (z : Environmen
     ⟨by decide,cap.aligned,.inr (.inr (.inr cap.read))⟩
   refine ⟨status,mode,?_,(e.bound.child k).symm,rfl,z.aligned,z.valid,apart,?_,?_,h.target,
     subvalid g.code span,g.outCode span⟩
-  · refine ⟨z.stable _ pf,z.word,fun _ _ => trivial,⟨.inl rfl,rfl⟩,⟨.inr rfl,rfl⟩,
+  · refine ⟨z.stable _ pf,z.word _ pf,
+      fun i hi => ⟨.inl ⟨i,hi,.inl ⟨rfl,.inl rfl⟩⟩,.inl ⟨i,hi,.inl ⟨rfl,.inr rfl⟩⟩,
+        .inl ⟨i,hi,.inr ⟨rfl,rfl⟩⟩⟩,
+      ⟨.inl rfl,rfl⟩,⟨.inr rfl,rfl⟩,
       h.pc,h.arg,h.cap,h.out,?_,h.sp,?_,h.aligned e,g.child_aligned,
       value.aligned,cap.aligned,g.outCell.aligned,value.fit,cap.fit,g.outValid,
       subvalid z.valid out,z.physicalValid,g.valueApart,g.capApart,
@@ -130,6 +133,6 @@ theorem Prepared.granted (h : Prepared a k v s) (e : Loaded l a) (z : Environmen
   · change Vput.Registered.LinkedCall .linuxRV (a.calls k)
       (fun v => (mappedBytes (mapping a s) v 1).setWidth 8)
     simpa only [mappedBytes,BitVec.setWidth_eq,mapping] using linked
-  · exact trivial
+  · exact .inr ⟨rfl,span⟩
 
 end Quic.AckFrame.RISCV64

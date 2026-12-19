@@ -50,7 +50,7 @@ theorem admit : Lookup.RVBody.Platform (adjusted c.g (launch c)) := by
     fun v ok => stackFrozen c v (childScope c v ok).1 (childScope c v ok).2,
     fun s h v n ok => c.grants.loads s (childStable c h) v n (.inl ok),
     fun s h v ok => c.grants.stores s (childStable c h) v (childScope c v ok).1,
-    fun s h => c.grants.ordinary s (childStable c h),c.grants.protectedWrite⟩
+    fun s h => c.grants.ordinary s (childStable c h),fun s h => c.grants.protectedWrite s (childStable c h)⟩
   case refine_6 => exact (wordEq c c.g.d.d.tableWord.1).trans c.grants.table
   case refine_7 => exact (wordEq c c.g.d.d.countWord.1).trans c.grants.count
   case refine_8 =>

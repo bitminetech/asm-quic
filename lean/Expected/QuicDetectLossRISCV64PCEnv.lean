@@ -37,8 +37,8 @@ structure PCEnv {l : Load .linuxRV} (a : Invocation) (d : Children l) where
   installed : Installed .linuxRV (buffers a) (pcCode (d.load .persistent))
   footprint : Nat → Prop
   ordinary : ∀ s, CallFrame a s →
-    StableOrdinaryRAM (mapping a s) footprint (pcScope a (d.load .persistent))
-  words : StableWordRAM footprint
+    StableOrdinaryRAM s (mapping a s) footprint (pcScope a (d.load .persistent))
+  words : ∀ s, CallFrame a s → StableWordRAM s footprint
   reserve : ∀ off, PersistentCongestion.RISCV64.WriteField off → ∀ i < 8,
     ¬ footprint (a.physical (pcConn a + off + BitVec.ofNat 64 i)).toNat
   fetch : ∀ s, CallFrame a s → ∀ i ∈ PersistentCongestion.RISCV64.offsets,

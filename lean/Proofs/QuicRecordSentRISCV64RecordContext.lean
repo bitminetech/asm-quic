@@ -54,7 +54,7 @@ def recordContext (e : Loaded load a) (h : RecordReady a s) : Quic.RecordAt.RISC
   have access (off : Address) (h : off = 2208 ∨ off = 2200 ∨ off = 2192) :=
     headerRead e off (by rcases h with rfl|rfl|rfl <;> simp)
   refine ⟨ringState a s,mapping a s,lookupFootprint a,leafScope a,e.leafPlatform s f.platform,
-    e.leafStore,separateSlot e,h.pc,h.connection,h.index,h.output,h.link,frameBase a.b,h.held.sp,
+    e.leafStore s f.platform,separateSlot e,h.pc,h.connection,h.index,h.output,h.link,frameBase a.b,h.held.sp,
     g.fp_aligned,?_,l.1,l.2.1,l.2.2.1,l.2.2.2.1,?_,?_,idx.aligned,e.input.connAligned g,
     g.locator.2.2,head,index,g.resultValid,text,fun _ _ => trivial,fun _ _ => trivial,
     fun _ _ => trivial,fun _ _ hi hj => apartBytes g.resultValid head (g.resultState header) hi hj,

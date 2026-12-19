@@ -122,17 +122,20 @@ structure Loaded (load : Load .linuxRV) (a : Invocation) : Prop where
     InitialFetchGranules (mapping a s) s (ExtUnderstood.address a.b.policyEntry j)
       (Quic.ExtUnderstood.RISCV64.halfword j) (Quic.ExtUnderstood.RISCV64.halfword (j + 2))
   stablePrefix : ∀ s, PlatformFrame a s → ∀ j,
-    StableOrdinaryRAM (mapping a s) (protectedStage a)
+    StableOrdinaryRAM s (mapping a s) (protectedStage a)
       (Quic.DerNext.RISCV64.PrefixScope (a.callee.der j) (guest a s))
   stableStage : ∀ s, PlatformFrame a s → ∀ j (sub : Load .linuxRV),
     sub.actualEntry = a.b.derEntry + 8 →
     (Quic.DerNext.RISCV64.offsetWord (guest a s)).toNat + (guest a s).count ≤ a.b.extent →
-    StableOrdinaryRAM (mapping a s) (protectedStage a)
+    StableOrdinaryRAM (Quic.DerNext.RISCV64.afterPrefix (a.callee.der j) (guest a s)).machine (mapping a s) (protectedStage a)
       (Quic.DerNext.RISCV64.Scope sub (Quic.DerNext.RISCV64.afterPrefix (a.callee.der j) (guest a s)))
   stablePolicy : ∀ s, PlatformFrame a s → (policyGuest a s).count = 3 →
-    StableOrdinaryRAM (mapping a s) (protectedOID a)
+    StableOrdinaryRAM s (mapping a s) (protectedOID a)
       (Quic.ExtUnderstood.RISCV64.Scope a.callee.policy (policyGuest a s))
-  stableWrite : StableWordRAM (protectedStage a)
-  stablePolicyWrite : StableWordRAM (protectedOID a)
+  stableWrite : ∀ s, PlatformFrame a s → ∀ j (sub : Load .linuxRV),
+    sub.actualEntry = a.b.derEntry + 8 →
+    (Quic.DerNext.RISCV64.offsetWord (guest a s)).toNat + (guest a s).count ≤ a.b.extent →
+    StableWordRAM (Quic.DerNext.RISCV64.afterPrefix (a.callee.der j) (guest a s)).machine (protectedStage a)
+  stablePolicyWrite : ∀ s, PlatformFrame a s → (policyGuest a s).count = 3 → StableWordRAM s (protectedOID a)
 
 end Quic.CertExts.RISCV64

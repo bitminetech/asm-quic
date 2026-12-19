@@ -61,7 +61,7 @@ structure Entry (load : Load .linuxRV) (k : Public) (mapping : LinuxMapping)
   code : ∀ site : Site, InitialFetchGranules mapping s (address k.entry site.off) site.lo site.hi
   readN : Equal.RISCV64.ReadGrant mapping s k.n 8
   readM : Equal.RISCV64.ReadGrant mapping s k.m 8
-  stable : StableOrdinaryRAM mapping footprint (scope k)
+  stable : StableOrdinaryRAM s mapping footprint (scope k)
   misa : s.regs.get? .misa = some 0x800000000014112d#64
   supervisor : s.regs.get? .senvcfg = some 0#64
   machine : s.regs.get? .menvcfg = some 0#64
@@ -69,8 +69,12 @@ structure Entry (load : Load .linuxRV) (k : Public) (mapping : LinuxMapping)
   resumeEven : Sail.BitVec.access k.resume 0 = 0#1
   outputAligned : k.output.toNat % 8 = 0
   outputWrite : OrdinaryWordWrite s k.output (physicalAt k.output)
-  stableWord : StableWordRAM footprint
+  stableWord : StableWordRAM s footprint
   physicalSeparate : ∀ i, i < 8 → ¬ footprint (address (physicalAt k.output) i).toNat
+  tailRAM : compares k mapping →
+    ∀ t, ProtectedFrame footprint s t →
+      StableOrdinaryRAM t mapping footprint (Equal.RISCV64.scope (k.equalKey mapping)) ∧
+      StableWordRAM t footprint
   equalGrant : compares k mapping →
     Equal.RISCV64.Grant (k.equalKey mapping) mapping physicalAt footprint s
 

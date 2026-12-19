@@ -53,7 +53,7 @@ structure ReadGrant (mapping : LinuxMapping) (s : RAMMachine)
 structure Context (m : LinuxMapping) (initial : RAMMachine) (a : Arguments)
     (footprint : Nat → Prop) (scope : Word → Nat → MemoryAccessType mem_payload → Prop) : Prop where
   code : FetchContext m initial a.base footprint scope
-  write : StableWordRAM footprint
+  write : StableWordRAM initial footprint
   separate : ∀ i, i < 8 → ¬ footprint (a.physical + BitVec.ofNat 64 i).toNat
   linkReg : initial.regs.get? .x1 = some a.target
   targetAligned : Sail.BitVec.access a.target 0 = 0#1

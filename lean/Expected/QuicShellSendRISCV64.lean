@@ -24,7 +24,6 @@ structure Layout where
   stack : Address
   protectedRAM : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platformRAM : StableOrdinaryRAM mapping protectedRAM scope
 
 def Layout.cell (c : Layout) (p : Key) (off : Nat) : Region := ⟨c.physical (plus p.arg off),8⟩
 def Layout.frame (c : Layout) : Region := ⟨c.stack,160⟩
@@ -62,6 +61,7 @@ structure Loaded (c : Layout) (l : Load .linuxRV) (p : Key) (s : RAMMachine) : P
   machine : s.regs.get? .menvcfg = some 0#64
   privilege : s.regs.get? .cur_privilege = some .User
   alignedCode : ∀ off ∈ offsets, Sail.BitVec.access (plus p.entry off) 0 = 0#1
+  platformRAM : ∀ t, Stable c s t → StableOrdinaryRAM t c.mapping c.protectedRAM c.scope
   program : ∀ t, Stable c s t → ∀ off ∈ offsets,
     InitialFetchGranules c.mapping t (plus p.entry off) (halfword off) (highHalf c p off)
   stackValid : c.frame.Valid
@@ -124,7 +124,6 @@ def child (c : Layout) (p : Key) (s : RAMMachine) (off : Nat) : ShellSockaddr.RI
   mapping := c.mapping
   footprint := c.protectedRAM
   scope := c.scope
-  platform := c.platformRAM
   physicalOutput := plus c.stack 112
   physicalLength := plus c.stack 144
 

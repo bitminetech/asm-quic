@@ -41,7 +41,7 @@ private theorem fetchAt {c : Context} {family : Family} {t : RAMMachine} {off : 
       .ok (if isRVC (halfword off) then .F_RVC (halfword off)
         else .F_Base (highHalf c.mapping c.base off ++ halfword off)) t := by
   obtain ⟨wordScope, lowScope, upperScope⟩ := e.fetchScope off site
-  exact fetch_from_initial_frame c.platform f _ _ _ wordScope lowScope upperScope
+  exact fetch_from_initial_frame e.platform f _ _ _ wordScope lowScope upperScope
     (e.image off site) e.misa pc (e.alignedCode off site)
 
 private theorem Fetched.append {base : Address} {s t u : RAMMachine} {a b : List TraceEvent}
@@ -66,7 +66,7 @@ private theorem storeWordGrant {c : Context} {family : Family} {s : RAMMachine} 
     exact ⟨bits, (fr.1 .mstatus (by simp [ScratchRegister])).symm.trans status, mp⟩
   · exact (fr.1 .cur_privilege (by simp [ScratchRegister])).symm.trans e.privilege
   · obtain ⟨mode, selected⟩ := e.mode
-    exact ⟨mode, c.platform.userMode c.entry s mode fr.1 selected⟩
+    exact ⟨mode, e.platform.userMode c.entry s mode fr.1 selected⟩
 
 private abbrev r : BitVec 5 → regidx := .Regidx
 
@@ -325,13 +325,13 @@ private theorem inputGrant {c : Context} {family : Family} {s : RAMMachine}
       .ok (.Ok (mappedBytes c.mapping (c.buffers.input+BitVec.ofNat 64 off) n)) s := by
   let a := c.buffers.input + BitVec.ofNat 64 off
   obtain ⟨scope, grant, transform⟩ := e.load off n slot
-  have grant' := c.platform.transport c.entry s a n _ f.1 f.2 scope grant
-  have transform' := c.platform.transformLoad c.entry s a f.1 transform
+  have grant' := e.platform.transport c.entry s a n _ f.1 f.2 scope grant
+  have transform' := e.platform.transformLoad c.entry s a f.1 transform
   obtain ⟨bits, status, mp⟩ := e.mstatus
   have status' := (f.1 .mstatus (by simp [ScratchRegister])).symm.trans status
   have user := (f.1 .cur_privilege (by simp [ScratchRegister])).symm.trans e.privilege
   obtain ⟨mode, selected⟩ := e.mode
-  have mode' := c.platform.userMode c.entry s mode f.1 selected
+  have mode' := e.platform.userMode c.entry s mode f.1 selected
   have aligned := alignedOffset c.buffers.input off e.buffers.inputExtent.1 bound
   obtain rfl | rfl := width
   · have aligned4 : a.toNat % 4 = 0 := by
@@ -550,7 +550,7 @@ private theorem ordinaryStore {c : Context} {family : Family} {s : RAMMachine} {
   have status := (f.1 .mstatus (by simp [ScratchRegister])).symm.trans oldStatus
   have user := (f.1 .cur_privilege (by simp [ScratchRegister])).symm.trans e.privilege
   obtain ⟨mode, selected⟩ := e.mode
-  have mode' := c.platform.userMode c.entry s mode f.1 selected
+  have mode' := e.platform.userMode c.entry s mode f.1 selected
   rcases width with rfl | rfl | rfl
   · exact virtualWrite2 grant aligned m mode status mp user mode' _
   · exact virtualWrite4 grant aligned m mode status mp user mode' _

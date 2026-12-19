@@ -26,8 +26,8 @@ frame after the stack stores. It supplies neither the ring ABI nor a result. -/
 structure RingMapping (a : Args) where
   footprint : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM a.mapping footprint scope
-  wordPlatform : StableWordRAM footprint
+  platform : ∀ s, Frame a s → StableOrdinaryRAM (RVCall.afterCall s RVCall.pc RVCall.target) a.mapping footprint scope
+  wordPlatform : ∀ s, Frame a s → StableWordRAM (RVCall.afterCall s RVCall.pc RVCall.target) footprint
   separate : ∀ i, i < 8 → ¬ footprint (dest a 40 + BitVec.ofNat 64 i).toNat
   codeScope : ∀ i ∈ offsets,
     scope (RVCall.target + BitVec.ofNat 64 i) 4 (.InstructionFetch ()) ∧

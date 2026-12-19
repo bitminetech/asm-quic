@@ -132,7 +132,7 @@ theorem peerPhysical (e : Loaded c l p s) (room : off+2112 ≤ p.extent) {x : Ad
 
 theorem adapterEntry {cl : Load .linuxRV} (e : Loaded c l p s)
     (h : Entered c p s w past i off fd d t) (bind : Receive.Binding cl p)
-    (platform : StableOrdinaryRAM (c.snapshot t) c.childProtected c.scope) :
+    (platform : StableOrdinaryRAM t (c.snapshot t) c.childProtected c.scope) :
     ShellAddress.RISCV64.Admitted cl ⟨child c p t off platform,d.family⟩ := by
   have g := e.geometry
   obtain ⟨old,pending⟩ := h.pending

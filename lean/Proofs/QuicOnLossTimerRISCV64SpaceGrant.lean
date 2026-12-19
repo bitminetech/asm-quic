@@ -68,7 +68,7 @@ theorem SpaceStart.context (h : SpaceStart a k x s) (e : Loaded load a) (z : Spa
     ⟨by decide,g.pnInput.aligned,.inr (.inr g.pnInput.read)⟩
   obtain ⟨misa,supervisor,machine,_⟩ := e.live s f
   refine ⟨⟨o,mapping a s,z.footprint,spaceScope a.b,
-    z.ordinary s f,z.words,outputSeparate e z,h.pc,h.arg,h.out,h.link,
+    z.ordinary s f,z.words s f,outputSeparate e z,h.pc,h.arg,h.out,h.link,
     a.b.fp .linuxRV,h.sp,g.fp_aligned,?_,misa,supervisor,machine,w.user,w.mstatus,w.translationMode,
     g.pnInput.aligned,g.pnOutput.aligned,g.pnInput.fit,g.pnOutput.fit,z.valid,fun _ _ => trivial,fun _ _ => trivial,
     g.pn_distinct,g.pn_separate z.stack,?_,fun _ m => space_fetch_scope z m,z.fetch s f,

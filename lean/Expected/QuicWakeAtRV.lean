@@ -65,9 +65,9 @@ structure Context where
   mapping : LinuxMapping
   footprint : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM mapping footprint scope
-  wakePlatform : StableOrdinaryRAM mapping (fun _ => True) (wakeAccess p.output)
-  wordPlatform : StableWordRAM footprint
+  platform : StableOrdinaryRAM p.entry mapping footprint scope
+  wakePlatform : StableOrdinaryRAM p.entry mapping (fun _ => True) (wakeAccess p.output)
+  wordPlatform : StableWordRAM p.entry footprint
   separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat
   pc : p.entry.regs.get? .PC = some p.pc
   inputReg : p.entry.regs.get? .x10 = some p.input

@@ -60,7 +60,7 @@ private theorem readStage (s : RAMMachine) (pc : Address) (r : Register) (v : Re
   (read_put_other _ _ _ _ notNext).trans known
 
 private theorem readFramed {k mapping f s t p w}
-    (plat : StableOrdinaryRAM mapping f k) (frame : ProtectedFrame f s t)
+    (plat : StableOrdinaryRAM s mapping f k) (frame : ProtectedFrame f s t)
     (permit : k p w (.Load .Data)) (grant : Equal.RISCV64.ReadGrant mapping s p w) :
     Equal.RISCV64.ReadGrant mapping t p w := by
   obtain ⟨mstatus, atStatus, mprv⟩ := grant.mstatus
@@ -72,7 +72,7 @@ private theorem readFramed {k mapping f s t p w}
     plat.transport s t p w _ frame.1 frame.2 permit grant.granted⟩
 
 private theorem fetchFramed {c mapping f s t pc half high}
-    (plat : StableOrdinaryRAM mapping f c) (frame : ProtectedFrame f s t)
+    (plat : StableOrdinaryRAM s mapping f c) (frame : ProtectedFrame f s t)
     (word : c pc 4 (.InstructionFetch ()))
     (low : c pc 2 (.InstructionFetch ()))
     (upper : c (pc + 2#64) 2 (.InstructionFetch ()))
@@ -113,11 +113,15 @@ private theorem ownStep {mapping s t u pc i es e} (live : Live mapping s pc i)
 
 private theorem tailGrant {k : Equal.Registered.Public} {mapping phy f s t}
     (grant : Equal.RISCV64.Grant k mapping phy f s)
-    (frame : ProtectedFrame f s t) : Equal.RISCV64.Grant k mapping phy f t := by
+    (frame : ProtectedFrame f s t)
+    (ram : StableOrdinaryRAM t mapping f (Equal.RISCV64.scope k) ∧ StableWordRAM t f) :
+    Equal.RISCV64.Grant k mapping phy f t := by
   have readCount : k.countPointer ∈ (dataReads .linuxRV k).map (fun r => r.base) := by
     simp [dataReads, region]
   obtain ⟨loans, lease⟩ := grant.input
   refine { grant with
+    stableRead := ram.1
+    stableWord := ram.2
     misa := (frame.1 .misa (by simp [ScratchRegister])).symm.trans grant.misa
     supervisor := (frame.1 .senvcfg (by simp [ScratchRegister])).symm.trans grant.supervisor
     machine := (frame.1 .menvcfg (by simp [ScratchRegister])).symm.trans grant.machine
@@ -394,7 +398,7 @@ theorem checkedTransfer (load : Load .linuxRV) (k : Public) (mapping : LinuxMapp
       ([.saveN, .moveQ, .moveN, .tail].map fun i => ownEvent k.entry i)) mid :=
       boundPrefix same stepE (appendOwn stepF (appendOwn stepG (appendOwn stepH tailStep)))
     have ready : Equal.RISCV64.Entry (k.equalKey mapping) mapping physicalAt footprint mid := by
-      refine ⟨tailGrant tailLease frameMid, rfl, atSet _ _, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨tailGrant tailLease frameMid (entry.tailRAM compare _ frameMid), rfl, atSet _ _, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simpa (disch := decide) only [mid, h, g, f, e, d, c, b, a, readSet, readAdvance, Public.equalKey] using entry.first
       · simp (disch := decide) only [mid, h, g, readSet, readAdvance, written, Public.equalKey]
       · simp (disch := decide) only [mid, h, readSet, readAdvance, written, Public.equalKey]

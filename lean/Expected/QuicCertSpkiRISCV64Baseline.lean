@@ -74,8 +74,8 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   spanRead : ∀ j w, j + w ≤ s.count → (j, w) ∈ [(0, 8), (8, 8), (16, 8), (24, 1), (8, 2)] →
     ReadGrant s.mapping s.machine (address s.span j) w
   store : OrdinaryWordWrite s.machine s.output (s.physicalAt s.output)
-  stableRead : StableOrdinaryRAM s.mapping s.footprint (Scope l s)
-  stableWrite : StableWordRAM s.footprint
+  stableRead : StableOrdinaryRAM s.machine s.mapping s.footprint (Scope l s)
+  stableWrite : StableWordRAM s.machine s.footprint
   physicalOutput : ∀ j < 8,
     s.physicalAt (address s.output j) = address (s.physicalAt s.output) j
   outputUnprotected : ∀ j < 8, ¬ s.footprint (address (s.physicalAt s.output) j).toNat

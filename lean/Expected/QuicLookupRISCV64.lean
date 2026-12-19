@@ -96,8 +96,8 @@ structure Platform (g : Guest k) : Prop where
     (transform_effective_address (.Virtaddr v) (.Load .Data)).run s = .ok (.Virtaddr v) s ∧
     (split_on_page_boundary v n).run s = .ok (n, 0) s
   stores : ∀ s, stable g s → ∀ v, canWrite g.d.b v → OrdinaryWordWrite s v (g.physical v)
-  ordinary : ∀ s, stable g s → StableOrdinaryRAM (mapping g s) (childFootprint g) (scope g.d.b)
-  protectedWrite : StableWordRAM (childFootprint g)
+  ordinary : ∀ s, stable g s → StableOrdinaryRAM s (mapping g s) (childFootprint g) (scope g.d.b)
+  protectedWrite : ∀ s, stable g s → StableWordRAM s (childFootprint g)
 
 structure Call (k : TableKind) where
   g : Guest k

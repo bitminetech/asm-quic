@@ -15,9 +15,12 @@ def Separate (a b : Address) : Prop :=
 /-- External mapping, permissions, alignment and CPU configuration for the call. -/
 structure WidthGrant (s : RAMMachine) (base : Address) (v : SetupData)
     (c : Quic.Vlen.RISCV64.EntryContext) : Prop where
-  platform : StableOrdinaryRAM c.mapping c.footprint c.scope
-  wordRAM : StableWordRAM c.footprint
-  codeScope : ∀ address size, c.scope address size (.InstructionFetch ())
+  platform : StableOrdinaryRAM c.initial c.mapping c.footprint c.scope
+  wordRAM : StableWordRAM c.initial c.footprint
+  codeScope : ∀ i ∈ Quic.Vlen.RISCV64.sites,
+    c.scope (c.base + BitVec.ofNat 64 i) 4 (.InstructionFetch ()) ∧
+    c.scope (c.base + BitVec.ofNat 64 i) 2 (.InstructionFetch ()) ∧
+    c.scope (c.base + BitVec.ofNat 64 i + 2) 2 (.InstructionFetch ())
   inputScope : c.scope c.input 8 (.Load .Data)
   baseAligned : c.base.toNat % 2 = 0
   targetAligned : Sail.BitVec.access c.target 0 = 0#1
@@ -56,9 +59,12 @@ structure WidthGrant (s : RAMMachine) (base : Address) (v : SetupData)
 /-- External mapping, permissions, alignment and CPU configuration for the call. -/
 structure WriterGrant (s : RAMMachine) (base : Address) (k : Fin 3) (v : WriterSetupData)
     (c : Quic.Vput.RISCV64.EntryContext) : Prop where
-  platform : StableOrdinaryRAM c.mapping c.footprint c.scope
-  wordRAM : StableWordRAM c.footprint
-  codeScope : ∀ address size, c.scope address size (.InstructionFetch ())
+  platform : StableOrdinaryRAM c.initial c.mapping c.footprint c.scope
+  wordRAM : StableWordRAM c.initial c.footprint
+  codeScope : ∀ i ∈ Quic.Vput.RISCV64.sites,
+    c.scope (c.base + BitVec.ofNat 64 i) 4 (.InstructionFetch ()) ∧
+    c.scope (c.base + BitVec.ofNat 64 i) 2 (.InstructionFetch ()) ∧
+    c.scope (c.base + BitVec.ofNat 64 i + 2) 2 (.InstructionFetch ())
   inputScope : c.scope c.input 8 (.Load .Data)
   capacityScope : c.scope c.capacity 8 (.Load .Data)
   baseAligned : c.base.toNat % 2 = 0

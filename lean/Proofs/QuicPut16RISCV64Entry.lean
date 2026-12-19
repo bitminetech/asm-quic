@@ -41,7 +41,7 @@ theorem entry_load32 (s : RAMMachine) (pc input output firstPhysical secondPhysi
   obtain ⟨mode, originalMode⟩ := entry.outputWrite0.translationMode
   have trans := entry.platform.userMode s staged mode frame originalMode
   have ram : OrdinaryRead mapping staged input 4 (.Load .Data) :=
-    ordinaryRead_after_register entry.platform s .nextPC _ (by simp [ScratchRegister])
+    ordinaryRead_after_register s entry.platform .nextPC _ (by simp [ScratchRegister])
       input 4 (.Load .Data) entry.inputScope4 entry.inputRead4
   have aligned : input.toNat % 4 = 0 := by
     have h := entry.inputAlignment

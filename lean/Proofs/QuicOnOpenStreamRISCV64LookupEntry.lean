@@ -56,7 +56,8 @@ theorem lookup_platform (e : Loaded load a) (k : LookupReady a s) : Platform (gu
     exact k.held.sp
   refine ⟨k.pc,k.link,sp,k.state,k.handle,k.output,lookup_loaded e k,words.1,words.2.1,
     words.2.2,rfl,fun u hu => e.live u (stable_frame e k hu).platform,
-    fun u hu => e.translation u (stable_frame e k hu).platform.regs,?_,?_,?_,?_,?_,?_,?_,?_,?_,e.slotStore⟩
+    fun u hu => e.translation u (stable_frame e k hu).platform.regs,?_,?_,?_,?_,?_,?_,?_,?_,?_,
+    fun u hu => e.slotStore u (stable_frame e k hu).platform⟩
   · intro r hr v hv
     change r ∈ [(a.b.connBuffers .linuxRV).code .linuxRV .connection,
       (a.b.connBuffers .linuxRV).callee .linuxRV,a.b.arena,(a.b.connBuffers .linuxRV).input] at hr

@@ -34,8 +34,8 @@ structure NestedPlatform (p : CallState) where
   mapping : LinuxMapping
   footprint : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM mapping footprint scope
-  wordPlatform : StableWordRAM footprint
+  platform : StableOrdinaryRAM p.entry mapping footprint scope
+  wordPlatform : StableWordRAM p.entry footprint
   separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat
   targetAligned : Sail.BitVec.access p.target 0 = 0#1
   misa : p.entry.regs.get? .misa = some 0x800000000014112d#64

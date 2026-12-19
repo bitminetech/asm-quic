@@ -43,8 +43,8 @@ structure RecordPlatform (a : Invocation) (g : Guest) : Prop where
     OrdinaryRead (g.view m) m p w (.Load .Data) ∧
     (transform_effective_address (.Virtaddr p) (.Load .Data)).run m = .ok (.Virtaddr p) m
   word : ∀ m, CallFrame a m → ∀ p, writer g p → OrdinaryWordWrite m p (g.phys p)
-  leafRAM : ∀ m, CallFrame a m → StableOrdinaryRAM (g.view m) (protect g) (leafScope g)
-  leafWord : StableWordRAM (protect g)
+  leafRAM : ∀ m, CallFrame a m → StableOrdinaryRAM m (g.view m) (protect g) (leafScope g)
+  leafWord : ∀ m, CallFrame a m → StableWordRAM m (protect g)
   record : ∀ m, CallFrame a m → ∀ off ∈ Quic.RecordAt.RISCV64.offsets,
     InitialFetchGranules (g.view m) m (g.base-672+BitVec.ofNat 64 off)
       (Quic.RecordAt.RISCV64.imageHalf off) (Quic.RecordAt.RISCV64.highHalf (g.view m) (g.base-672) off)

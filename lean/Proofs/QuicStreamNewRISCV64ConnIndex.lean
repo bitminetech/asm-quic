@@ -57,7 +57,7 @@ theorem conn_entry (e : Loaded load a)
     fun v dst src => e.geometry.stackApart _ (Part.member .conn _ _) v (submem out.read dst) src
   let c : Quic.ConnIndex.RISCV64.Context :=
     ⟨connState a s,mapping a s,protectedExceptOutput a,lookupScope a,
-      e.lookupPlatform _ r.frame.1,e.wordPlatform,separate,r.pc,r.arg0,r.arg1,r.arg2,r.link,
+      e.lookupPlatform _ r.frame.1,e.wordPlatform _ r.frame.1,separate,r.pc,r.arg0,r.arg1,r.arg2,r.link,
       frameBase (buffers a),r.sp,lookup_stack e,align,
       (keep .misa (by simp [duringCall,volatileReg,ScratchRegister])).symm.trans e.misa,
       (keep .senvcfg (by simp [duringCall,volatileReg,ScratchRegister])).symm.trans e.supervisor,

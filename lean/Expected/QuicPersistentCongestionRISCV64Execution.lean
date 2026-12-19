@@ -21,8 +21,8 @@ structure Entry where
   map : LinuxMapping
   footprint : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM map footprint scope
-  wordPlatform : StableWordRAM footprint
+  platform : StableOrdinaryRAM initial map footprint scope
+  wordPlatform : StableWordRAM initial footprint
   physical : Word → Word
   pc : initial.regs.get? .PC = some base
   arg0 : initial.regs.get? .x10 = some conn

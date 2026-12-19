@@ -90,12 +90,12 @@ structure Platform (g : Guest) : Prop where
     (transform_effective_address (.Virtaddr v) (.Load .Data)).run s = .ok (.Virtaddr v) s ∧
     (split_on_page_boundary v n).run s = .ok (n, 0) s
   stores : ∀ s, stable g s → ∀ v, canWrite g v → OrdinaryWordWrite s v (g.physical v)
-  ordinary : ∀ s, stable g s → StableOrdinaryRAM (mapping g s) (Lookup.RVBody.childFootprint (resident g)) (Lookup.RVBody.scope g.d.d.b)
+  ordinary : ∀ s, stable g s → StableOrdinaryRAM s (mapping g s) (Lookup.RVBody.childFootprint (resident g)) (Lookup.RVBody.scope g.d.d.b)
   resetCode : ∀ r ∈ g.d.resetTexts, ∀ v, r.Contains v → g.footprint (g.physical v).toNat
   services : ∀ t, stable g t →
     (∀ i, frozen g i → g.s.mem[i]? = t.mem[i]?) →
     ∃ links, StreamResetLocal.RISCV64.Services g.d t g.physical (resetSeal g) links
-  protectedWrite : StableWordRAM (Lookup.RVBody.childFootprint (resident g))
+  protectedWrite : ∀ s, stable g s → StableWordRAM s (Lookup.RVBody.childFootprint (resident g))
 
 
 structure Call where

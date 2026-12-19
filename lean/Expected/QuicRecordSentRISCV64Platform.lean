@@ -120,8 +120,8 @@ structure Loaded (load : Load .linuxRV) (a : Invocation) : Prop where
     StoreGrant s v (a.physical v) n
   words : ∀ s, PlatformFrame a s → ∀ v, canWrite a.b v 8 → OrdinaryWordWrite s v (a.physical v)
   leafPlatform : ∀ s, PlatformFrame a s →
-    StableOrdinaryRAM (mapping a s) (lookupFootprint a) (leafScope a)
-  leafStore : StableWordRAM (lookupFootprint a)
+    StableOrdinaryRAM s (mapping a s) (lookupFootprint a) (leafScope a)
+  leafStore : ∀ s, PlatformFrame a s → StableWordRAM s (lookupFootprint a)
   byteStores : ∀ s, PlatformFrame a s → ∀ v, canWrite a.b v 1 →
     OrdinaryByteWrite s v (a.physical v)
   wrapperFetch : ∀ s, PlatformFrame a s → ∀ off ∈ rvSites,

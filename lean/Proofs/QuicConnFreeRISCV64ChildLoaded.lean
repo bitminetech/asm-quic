@@ -99,15 +99,15 @@ theorem ChildStart.attach (e : Loaded load a) (h : ChildStart a m s)
   · rw [protectedEq]
     intro u g
     have ram := e.nestedPlatform _ (lift u g)
-    refine ⟨?_,ram.transformLoad,ram.userMode,ram.transportWrite⟩
-    intro x y v n op agree keep scope
-    apply ram.transport x y v n op agree keep
+    refine ⟨?_,ram.transformLoad,ram.userMode,ram.writeFrom⟩
+    intro y v n op agree keep scope
+    apply ram.readFrom y v n op agree keep
     unfold Quic.StreamFree.RISCV64.lookupScope at scope
     rw [eq] at scope
     rcases scope with ⟨fetch,len,r,hr,inRegion⟩ | data
     · exact .inl ⟨fetch,len,r,List.mem_cons_of_mem _ hr,inRegion⟩
     · exact .inr data
-  · rw [protectedEq]; exact e.nestedWordPlatform
+  · rw [protectedEq]; exact fun u g => e.nestedWordPlatform _ (lift u g)
   · rw [out]; exact fun u g => e.nestedStore _ (lift u g)
   · exact (f.regs .misa (by simp [duringCall,volatileReg,ScratchRegister])).symm.trans e.misa
   · exact (f.regs .senvcfg (by simp [duringCall,volatileReg,ScratchRegister])).symm.trans e.supervisor

@@ -54,7 +54,7 @@ theorem PCStart.core (h : PCStart a s) (e : Loaded l a) (lookup : RecordEnv a d)
   have span := g.stackArgArea e.stackAligned _ (.inr rfl)
   obtain ⟨status,mode,st,priv,tr⟩ := e.translation s h.fixed
   refine ⟨⟨s,childEntry p .persistent,connection a,pcSpan a,frame p,linkPC p .persistent,
-    mapping a s,z.footprint,pcScope a (d.load .persistent),z.ordinary s h.fixed,z.words,
+    mapping a s,z.footprint,pcScope a (d.load .persistent),z.ordinary s h.fixed,z.words s h.fixed,
     fun off => a.physical (connection a+off),h.pc,h.conn,h.arg,h.sp,h.link,g.frame_align e.stackAligned,
     ?_,?_,?_,?_,(e.live s h.fixed).1,⟨status,st,priv⟩,⟨mode,tr⟩,a.input.fullExtent g,
     span.2,?_,?_,a.input.apartSlot g span.1,?_,fun _ m => pc_fetch_scope e z m,?_,

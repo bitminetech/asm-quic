@@ -25,8 +25,8 @@ theorem fetch_at (c : EntryContext) (entry : Entry c) (s : RAMMachine)
     simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
     rw [Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2 ^ 64), Nat.add_mod, entry.baseAligned,
       Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2 ^ 64), even]
-  exact fetch_from_initial_frame entry.platform frame _ _ _ (entry.codeScope _ _)
-    (entry.codeScope _ _) (entry.codeScope _ _) (entry.fetchAt offset site) entry.misa pc aligned
+  exact fetch_from_initial_frame entry.platform frame _ _ _ (entry.codeScope offset site).1
+    (entry.codeScope offset site).2.1 (entry.codeScope offset site).2.2 (entry.fetchAt offset site) entry.misa pc aligned
 
 theorem retiredPrefix (n : Nat) (s t : RAMMachine) (trace : List Observation)
     (h : ((do

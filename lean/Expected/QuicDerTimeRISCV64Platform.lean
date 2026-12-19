@@ -112,8 +112,8 @@ structure Loaded (load : Load .linuxRV) (a : Invocation) : Prop where
     InitialFetchGranules (mapping a s) s (DerDigits.address a.b.digitsEntry j)
       (Quic.DerDigits.RISCV64.halfword j) (Quic.DerDigits.RISCV64.halfword (j + 2))
   stableStage : ∀ s, PlatformFrame a s → ∀ i < 6, (guest a s i).count ≤ 4 →
-    StableOrdinaryRAM (mapping a s) (protectedStage a)
+    StableOrdinaryRAM s (mapping a s) (protectedStage a)
       (Quic.DerDigits.RISCV64.Scope a.callee (guest a s i))
-  stableWrite : StableWordRAM (protectedStage a)
+  stableWrite : ∀ s, PlatformFrame a s → ∀ i < 6, (guest a s i).count ≤ 4 → StableWordRAM s (protectedStage a)
 
 end Quic.DerTime.RISCV64

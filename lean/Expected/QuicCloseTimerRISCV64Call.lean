@@ -17,8 +17,8 @@ structure LeafRAM (p : Placement) (c : Call) where
   misa : c.initial.regs.get? .misa = some 0x800000000014112d#64
   senvcfg : c.initial.regs.get? .senvcfg = some 0#64
   menvcfg : c.initial.regs.get? .menvcfg = some 0#64
-  stableRead : ∀ s, Frame p c s → StableOrdinaryRAM (view p s) footprint scope
-  stableWrite : StableWordRAM footprint
+  stableRead : ∀ s, Frame p c s → StableOrdinaryRAM s (view p s) footprint scope
+  stableWrite : ∀ s, Frame p c s → StableWordRAM s footprint
   fetchScope : ∀ i ∈ Quic.PTOPeriodUncapped.RISCV64.allOffsets,
     let a := Quic.PTOPeriodUncapped.RISCV64.relativeAddress (ptoBase c) i
     scope a 4 (.InstructionFetch ()) ∧ scope a 2 (.InstructionFetch ()) ∧

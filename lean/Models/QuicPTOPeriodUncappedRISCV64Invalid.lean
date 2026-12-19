@@ -54,7 +54,7 @@ structure Context where
   map : LinuxMapping
   footprint : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM map footprint scope
+  platform : StableOrdinaryRAM p.entry map footprint scope
   pc : p.entry.regs.get? .PC = some p.base
   conn : p.entry.regs.get? .x10 = some p.conn
   space : p.entry.regs.get? .x11 = some p.spacePtr

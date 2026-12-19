@@ -48,7 +48,7 @@ theorem RecordStart.context (h : RecordStart a s i) (e : Loaded l a) (z : Record
       canRead p (o.input+v) 8 :=
     ⟨by decide,(record_load_area e v off).1,.inl (record_load_area e v off).2⟩
   refine ⟨⟨o,mapping a s,z.footprint,recordScope p (d.load .record),
-    z.ordinary s h.fixed,z.words,h.outputSeparate e z,h.pc,h.conn,h.input_ptr,h.output_ptr,h.link,
+    z.ordinary s h.fixed,z.words s h.fixed,h.outputSeparate e z,h.pc,h.conn,h.input_ptr,h.output_ptr,h.link,
     frame p,h.sp,g.frame_align e.stackAligned,?_,?_,?_,?_,w.user,w.mstatus,w.translationMode,
     g.work_align e.stackAligned,a.input.conn_align g,g.lookup_align e.stackAligned,
     a.input.conn_valid g,g.index_valid,g.lookup_valid,fit,fun _ _ => trivial,fun _ _ => trivial,

@@ -85,7 +85,7 @@ theorem admit (c : Call k) (h : Launched c s) : Admitted c s := by
     rw [← c.g.d.pc,c.g.d.l.entryIdentity,c.g.d.origin,c.g.d.l.elfFixed (Or.inr (Or.inr rfl))]
     cases k <;> decide +kernel
   refine ⟨⟨?_,c.g.d.target.symm,dest,h.sp,?_,?_⟩,rfl,viewAgrees c st h.word⟩
-  · refine ⟨childContext c st,c.grants.protectedWrite,separate c,h.link,ea,h.pc,h.table,h.count,h.stride,
+  · refine ⟨childContext c st,c.grants.protectedWrite _ st,separate c,h.link,ea,h.pc,h.table,h.count,h.stride,
       h.handle,h.state,h.output,?_,?_,?_,?_,?_,?_,(dst c).1,c.grants.stores _ st _ (dst c)⟩
     · exact grant c st ⟨.inr rfl,c.g.d.tableWord.2,.inl c.g.d.tableWord.1.2⟩
     · exact grant c st ⟨.inr rfl,c.g.d.countWord.2,.inl c.g.d.countWord.1.2⟩

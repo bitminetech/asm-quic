@@ -159,8 +159,8 @@ structure Entry (load : Load .linuxRV) (s : State) : Prop where
   extentReadable : ∀ i, i < 16 → s.context.mapping.readable (s.context.extentPtr + BitVec.ofNat 64 i)
   outputWritable : ∀ i, i < (key s.context).outputExtent →
     s.context.writable (s.context.outputPtr + BitVec.ofNat 64 i)
-  platform : StableOrdinaryRAM s.context.mapping s.context.footprint s.context.scope
-  wordPlatform : StableWordRAM s.context.footprint
+  platform : StableOrdinaryRAM s.context.entry s.context.mapping s.context.footprint s.context.scope
+  wordPlatform : StableWordRAM s.context.entry s.context.footprint
   separate : ∀ i, i < min resultSize (key s.context).outputExtent →
     ¬ s.context.footprint (s.context.physical + BitVec.ofNat 64 i).toNat
   misa : s.context.entry.regs.get? .misa = some 0x800000000014112d#64

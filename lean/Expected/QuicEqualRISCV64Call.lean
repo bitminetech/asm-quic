@@ -70,8 +70,8 @@ def scope (k : Public) (p : Address) (w : Nat) : MemoryAccessType mem_payload �
 structure Grant (k : Public) (mapping : LinuxMapping) (physicalAt : Address → Address)
     (footprint : Nat → Prop) (s : RAMMachine) : Prop where
   input : ∃ loans, Leases .linuxRV k loans
-  stableRead : StableOrdinaryRAM mapping footprint (scope k)
-  stableWord : StableWordRAM footprint
+  stableRead : StableOrdinaryRAM s mapping footprint (scope k)
+  stableWord : StableWordRAM s footprint
   misa : s.regs.get? .misa = some 0x800000000014112d#64
   supervisor : s.regs.get? .senvcfg = some 0#64
   machine : s.regs.get? .menvcfg = some 0#64

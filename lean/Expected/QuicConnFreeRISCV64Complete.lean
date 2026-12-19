@@ -140,13 +140,13 @@ structure Loaded (load : Load .linuxRV) (a : Invocation) : Prop where
     StoreGrant s v (a.physical v) n
 
   lookupPlatform : ∀ s, CallFrame a s →
-    StableOrdinaryRAM (mapping a s) (protectedExceptOutput a) (lookupScope a)
-  wordPlatform : StableWordRAM (protectedExceptOutput a)
+    StableOrdinaryRAM s (mapping a s) (protectedExceptOutput a) (lookupScope a)
+  wordPlatform : ∀ s, CallFrame a s → StableWordRAM s (protectedExceptOutput a)
   lookupStore : ∀ s, CallFrame a s →
     OrdinaryWordWrite s (lookupOutput a) (a.physical (lookupOutput a))
   nestedPlatform : ∀ s, CallFrame a s →
-    StableOrdinaryRAM (mapping a s) (protectedExceptNested a) (nestedScope a)
-  nestedWordPlatform : StableWordRAM (protectedExceptNested a)
+    StableOrdinaryRAM s (mapping a s) (protectedExceptNested a) (nestedScope a)
+  nestedWordPlatform : ∀ s, CallFrame a s → StableWordRAM s (protectedExceptNested a)
   nestedStore : ∀ s, CallFrame a s →
     OrdinaryWordWrite s (nestedOutput a) (a.physical (nestedOutput a))
   misa : a.initial.regs.get? .misa = some 0x800000000014112d#64

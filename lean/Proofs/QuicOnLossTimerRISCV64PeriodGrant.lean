@@ -130,7 +130,7 @@ theorem PeriodStart.grant (h : PeriodStart a x s) (e : Loaded load a) (z : Perio
   have f := h.framed.1.platform
   have whole := g.code_apart z.valid z.stack
   let o : OutputRAM c :=
-    ⟨a.physical (a.b.work .linuxRV + 8),fp.symm ▸ z.words,by
+    ⟨a.physical (a.b.work .linuxRV + 8),by rw [pc,fp];exact z.words s f,by
       rw [pc];exact e.words _ f _ (periodWrite g),by
       intro i hi
       rw [fp,← e.writeLinear _ _ (periodWrite g) _ hi]

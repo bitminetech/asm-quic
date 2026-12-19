@@ -56,7 +56,7 @@ theorem admitCall (h : Grants g) (f : Safe g m) (a : Args g m p c target) :
     · exact .inr (.inr (.inl ⟨rfl,15,by decide,eq⟩))
   have cap := h.read _ f.toFrame c 8 ok
   have input := fun i hi => h.read _ f.toFrame _ _ (a.inputOK i hi)
-  refine ⟨mode,h.leafRAM _ f.toFrame,h.leafWord,?_,fun i hi => scope _ 1 (a.inputOK i hi) (by intro e; contradiction),
+  refine ⟨mode,h.leafRAM _ f.toFrame,h.leafWord _ f.toFrame,?_,fun i hi => scope _ 1 (a.inputOK i hi) (by intro e; contradiction),
     scope _ 8 ok (fun _ => a.size),a.pc,a.input,a.cap,a.dest,a.link,f.sp,h.leafEven,?_,h.aligned,
     a.aligned,a.alignedC,h.align (i := 16) (by decide),a.region,a.count,?_,h.codeRegion,h.resultRegion,
     a.apart,a.separate,h.codeApart,?_,?_,?_,?_,?_,?_,h.mp,modeGrant,fun i hi => (input i hi).2,

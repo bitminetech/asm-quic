@@ -99,7 +99,7 @@ theorem encodeEntry {cl : Load .linuxRV} (e : Loaded c l p s)
     omega
   refine ⟨Bind.encodePlacement g e.encodeText bind _ (Bind.encodeTarget bind).symm rfl,?_,e.encodeAlign,ofit,lfit⟩
   have f := h.stable
-  refine ⟨ext,h.pc,h.a0,h.a1,h.a2,h.sp,h.ret,al,
+  refine ⟨e.platformRAM t f,ext,h.pc,h.a0,h.a1,h.a2,h.sp,h.ret,al,
     e.alignedCode 198 (by decide),e.encodeText.code,familyAt e pk,?_,
     (f.controls _ (by decide)).trans e.misa,(f.controls _ (by decide)).trans e.supervisor,
     (f.controls _ (by decide)).trans e.machine,(f.controls _ (by decide)).trans e.privilege,

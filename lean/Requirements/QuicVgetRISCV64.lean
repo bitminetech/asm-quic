@@ -30,8 +30,8 @@ def selectedWidth (c : Context) : Nat := width (available c) (readByte c) c.inpu
 /-- The output's aligned virtual extent has a contiguous ordinary-RAM backing.
     The stable grants exclude aliases with code, inputs or translation state. -/
 structure Entry (c : Context) : Prop where
-  platform : StableOrdinaryRAM c.mapping c.footprint c.scope
-  wordRAM : StableWordRAM c.footprint
+  platform : StableOrdinaryRAM c.initial c.mapping c.footprint c.scope
+  wordRAM : StableWordRAM c.initial c.footprint
   codeScope : ∀ i ∈ sites,
     c.scope (relativeAddress c.base i) 4 (.InstructionFetch ()) ∧
     c.scope (relativeAddress c.base i) 2 (.InstructionFetch ()) ∧

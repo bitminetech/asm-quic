@@ -15,7 +15,7 @@ about intermediate retirements. This is not yet a full equal baseline. -/
 structure ScopedEntry (s : RAMMachine) (pc input output firstPhysical secondPhysical target : Address)
     (mapping : LinuxMapping) (footprint : Nat → Prop)
     (scope : Address → Nat → MemoryAccessType mem_payload → Prop) : Prop where
-  platform : StableOrdinaryRAM mapping footprint scope
+  platform : StableOrdinaryRAM s mapping footprint scope
   atPC : s.regs.get? .PC = some pc
   argInput : s.regs.get? .x10 = some input
   argOutput : s.regs.get? .x11 = some output

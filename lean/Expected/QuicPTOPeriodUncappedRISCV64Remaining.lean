@@ -47,7 +47,7 @@ def successTrace (c : FullContext) : List Event :=
 
 structure OutputRAM (c : FullContext) where
   physical : Address
-  platform : StableWordRAM c.footprint
+  platform : StableWordRAM c.p.entry c.footprint
   writable : OrdinaryWordWrite c.p.entry c.p.outPtr physical
   separated : ∀ i, i < 8 → ¬ c.footprint (physical + BitVec.ofNat 64 i).toNat
   separateSpace : apart c.p.spacePtr 8 c.p.outPtr 8

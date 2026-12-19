@@ -132,8 +132,8 @@ structure Grants (g : Guest) : Prop where
   byte : ∀ m, Frame g m → ∀ j < 8, let p := slot g (112+j)
     OrdinaryByteWrite m p (g.phys p)
   word : ∀ m, Frame g m → ∀ p, writer g p → OrdinaryWordWrite m p (g.phys p)
-  leafRAM : ∀ m, Frame g m → StableOrdinaryRAM (g.view m) (protect g) (leafScope g)
-  leafWord : StableWordRAM (protect g)
+  leafRAM : ∀ m, Frame g m → StableOrdinaryRAM m (g.view m) (protect g) (leafScope g)
+  leafWord : ∀ m, Frame g m → StableWordRAM m (protect g)
   leafCode : ∀ m, Frame g m → ∀ off ∈ Quic.Vget.RISCV64.sites,
     InitialFetchGranules (g.view m) m (relativeAddress g.leaf off)
       (Quic.Vget.RISCV64.halfword off)

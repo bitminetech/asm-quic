@@ -52,15 +52,15 @@ structure Platform (g : Guest) : Prop where
     ∃ status mode, s.regs.get? .mstatus = some status ∧ _get_Mstatus_MPRV status = 0#1 ∧
       (translationMode .User).run s = .ok mode s
   code : ∀ r ∈ [g.d.a.bytes,g.d.a.header,g.d.a.code .linuxRV,g.d.a.callee .linuxRV,g.d.a.source .linuxRV g.d.e], ∀ v, r.Contains v → g.footprint (g.physical v).toNat
-  scope : ∀ (scope : Address → Nat → MemoryAccessType mem_payload → Prop),
+  scope : ∀ s, stable g s → ∀ (scope : Address → Nat → MemoryAccessType mem_payload → Prop),
     (∀ v n access, scope v n access →
       (∃ i ∈ CheckAddr.RISCV64.offsets,
         let pc := atByte (g.d.a.entry-48) i
         access = .InstructionFetch () ∧ ((v = pc ∧ (n = 4 ∨ n = 2)) ∨ (v = pc+2 ∧ n = 2))) ∨
       (n = 8 ∧ (∃ i, i % 8 = 0 ∧ i + 8 ≤ g.d.a.count ∧ v = atByte g.d.a.event i) ∧
         access = .Load .Data)) →
-    StableOrdinaryRAM (mapping g g.s) g.footprint scope
-  wordPlatform : StableWordRAM g.footprint
+    StableOrdinaryRAM s (mapping g g.s) g.footprint scope
+  wordPlatform : ∀ s, stable g s → StableWordRAM s g.footprint
   nestedAligned : (g.d.a.entry-48).toNat % 4 = 0
   nestedFetch : ∀ s, stable g s → ∀ off ∈ CheckAddr.RISCV64.offsets,
     InitialFetchGranules (mapping g g.s) s (atByte (g.d.a.entry-48) off)

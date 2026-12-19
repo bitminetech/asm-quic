@@ -29,9 +29,12 @@ def available (c : EntryContext) : Address := mappedBytes c.mapping c.capacity 8
 /-- The output's aligned virtual extent has a contiguous ordinary-RAM backing.
     The stable grants exclude aliases with code, inputs or translation state. -/
 structure Entry (c : EntryContext) : Prop where
-  platform : StableOrdinaryRAM c.mapping c.footprint c.scope
-  wordRAM : StableWordRAM c.footprint
-  codeScope : ∀ address size, c.scope address size (.InstructionFetch ())
+  platform : StableOrdinaryRAM c.initial c.mapping c.footprint c.scope
+  wordRAM : StableWordRAM c.initial c.footprint
+  codeScope : ∀ i ∈ sites,
+    c.scope (c.base + BitVec.ofNat 64 i) 4 (.InstructionFetch ()) ∧
+    c.scope (c.base + BitVec.ofNat 64 i) 2 (.InstructionFetch ()) ∧
+    c.scope (c.base + BitVec.ofNat 64 i + 2) 2 (.InstructionFetch ())
   inputScope : c.scope c.input 8 (.Load .Data)
   capacityScope : c.scope c.capacity 8 (.Load .Data)
   pc : c.initial.regs.get? .PC = some c.base

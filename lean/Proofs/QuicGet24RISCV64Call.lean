@@ -261,7 +261,7 @@ theorem frame_at_site (p : CallState) (footprint : Nat → Prop)
 theorem fetch_granules_at_site (p : CallState) (mapping : LinuxMapping)
     (footprint : Nat → Prop)
     (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
-    (platform : StableOrdinaryRAM mapping footprint scope)
+    (platform : StableOrdinaryRAM p.entry mapping footprint scope)
     (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
     (site : RAMMachine)
     (member : site ∈ [p.entry, call1 p, call2 p, call3 p, call4 p,
@@ -279,7 +279,7 @@ theorem fetch_granules_at_site (p : CallState) (mapping : LinuxMapping)
 theorem input_grant_at_site (p : CallState) (mapping : LinuxMapping)
     (footprint : Nat → Prop)
     (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
-    (platform : StableOrdinaryRAM mapping footprint scope)
+    (platform : StableOrdinaryRAM p.entry mapping footprint scope)
     (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
     (site : RAMMachine)
     (member : site ∈ [p.entry, call1 p, call2 p, call3 p, call4 p,
@@ -293,7 +293,7 @@ theorem input_grant_at_site (p : CallState) (mapping : LinuxMapping)
 
 /-- The staged eight-byte output store lease is derived from the entry lease. -/
 theorem word_grant_at_store (p : CallState) (footprint : Nat → Prop)
-    (platform : Quic.RISCV64.WordRAM.StableWordRAM footprint)
+    (platform : Quic.RISCV64.WordRAM.StableWordRAM p.entry footprint)
     (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
     (output : Address) (grant : Quic.RISCV64.WordRAM.OrdinaryWordWrite p.entry output p.physical) :
     Quic.RISCV64.WordRAM.OrdinaryWordWrite (put (call7 p) .nextPC (p.pc + 28)) output p.physical := by
@@ -343,7 +343,7 @@ theorem extensions_at_staged_site (p : CallState) (footprint : Nat → Prop)
 theorem fetched_at_site (p : CallState) (mapping : LinuxMapping)
     (footprint : Nat → Prop)
     (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
-    (platform : StableOrdinaryRAM mapping footprint scope)
+    (platform : StableOrdinaryRAM p.entry mapping footprint scope)
     (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
     (profile : UserProfile p.entry) (site : RAMMachine)
     (member : site ∈ [p.entry, call1 p, call2 p, call3 p, call4 p,
@@ -364,7 +364,7 @@ theorem fetched_at_site (p : CallState) (mapping : LinuxMapping)
 theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     (footprint : Nat → Prop)
     (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
-    (platform : StableOrdinaryRAM mapping footprint scope)
+    (platform : StableOrdinaryRAM p.entry mapping footprint scope)
     (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
     (profile : UserProfile p.entry) (atEntry : p.entry.regs.get? .PC = some p.pc)
     (image : ImageGrants p mapping scope) :
@@ -464,7 +464,7 @@ from the entry read lease and shared stable-addressing platform contract. -/
 theorem staged_input_read (p : CallState) (mapping : LinuxMapping)
     (footprint : Nat → Prop)
     (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
-    (platform : StableOrdinaryRAM mapping footprint scope)
+    (platform : StableOrdinaryRAM p.entry mapping footprint scope)
     (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
     (profile : UserProfile p.entry) (input output : Address)
     (argInput : p.entry.regs.get? .x10 = some input)
@@ -508,8 +508,8 @@ theorem staged_input_read (p : CallState) (mapping : LinuxMapping)
 /-- Discharge every development site grant from entry leases and platform transport. -/
 theorem site_grants_from_entry (p : CallState) (input output : Address) (mapping : LinuxMapping)
     (footprint : Nat → Prop) (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
-    (platform : StableOrdinaryRAM mapping footprint scope)
-    (wordPlatform : Quic.RISCV64.WordRAM.StableWordRAM footprint)
+    (platform : StableOrdinaryRAM p.entry mapping footprint scope)
+    (wordPlatform : Quic.RISCV64.WordRAM.StableWordRAM p.entry footprint)
     (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
     (e : EntryGrants p input output mapping footprint scope) : SiteGrants p output := by
   have fs := fetched_exact_image p mapping footprint scope platform separate e.profile e.entryPC e.image
@@ -566,8 +566,8 @@ theorem site_grants_from_entry (p : CallState) (input output : Address) (mapping
 /-- Entry-to-return execution under the explicit development entry contract. -/
 theorem retire_call_from_entry (p : CallState) (input output : Address) (mapping : LinuxMapping)
     (footprint : Nat → Prop) (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
-    (platform : StableOrdinaryRAM mapping footprint scope)
-    (wordPlatform : Quic.RISCV64.WordRAM.StableWordRAM footprint)
+    (platform : StableOrdinaryRAM p.entry mapping footprint scope)
+    (wordPlatform : Quic.RISCV64.WordRAM.StableWordRAM p.entry footprint)
     (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
     (entry : EntryGrants p input output mapping footprint scope) :
     (retireSteps 10).run p.entry = .ok true (call10 p) :=

@@ -101,7 +101,7 @@ structure Loaded (c : Layout) (l : Load .linuxRV) (p : Key) (s : RAMMachine) : P
   lenWrite : ∀ t, Stable c s t →
     ShellSockaddr.RISCV64.WriteGrant t (lenPtr .linuxRV p) (plus c.stack 144) 4
   childPlatform : ∀ t, Stable c s t →
-    StableOrdinaryRAM (c.snapshot t) c.childProtected c.scope
+    StableOrdinaryRAM t (c.snapshot t) c.childProtected c.scope
   child : Receive.Child .linuxRV p ShellAddress.RISCV64.bytes.length
   childAlign : ((image .receive .linuxRV).adapter + p.slide).toNat % 4 = 0
   childFetch : ∀ t, Stable c s t → ∀ off ∈ ShellAddress.RISCV64.offsets,
@@ -138,7 +138,7 @@ def args (s : RAMMachine) : Receive.Args :=
 
 
 def child (c : Layout) (p : Key) (s : RAMMachine) (off : Nat)
-    (platform : StableOrdinaryRAM (c.snapshot s) c.childProtected c.scope) : ShellAddress.RISCV64.Context where
+    (platform : StableOrdinaryRAM s (c.snapshot s) c.childProtected c.scope) : ShellAddress.RISCV64.Context where
   entry := s
   base := (image .receive .linuxRV).adapter + p.slide
   buffers := Receive.buffers .linuxRV p off

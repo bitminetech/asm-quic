@@ -85,7 +85,7 @@ theorem RecordsStart.grants (h : RecordsStart a s) (e : Loaded l a) (z : RecordE
 theorem RecordsStart.platform (h : RecordsStart a s) (e : Loaded l a) (z : RecordEnv a d)
     (live : repeated a = false) : Platform (recordGuest a d s) :=
   ⟨h.grants e z live,fun m f => z.platform.leafRAM m (child_frame e h.fixed f),
-    z.platform.leafWord,fun m f => z.platform.record m (child_frame e h.fixed f),
+    fun m f => z.platform.leafWord m (child_frame e h.fixed f),fun m f => z.platform.record m (child_frame e h.fixed f),
     fun m f => z.platform.space m (child_frame e h.fixed f),
     fun m t fm ft => z.platform.ring m t (child_frame e h.fixed fm) (child_frame e h.fixed ft)⟩
 

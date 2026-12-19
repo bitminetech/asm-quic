@@ -362,8 +362,8 @@ theorem stepRegister {l s} (h : Loaded l s) {t : RAMMachine} {i : Nat}
 
 theorem grantFromFrame {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
-    (stable : StableOrdinaryRAM mapping footprint scope)
-    {s t : RAMMachine} {a : Address} {w : Nat} (frame : ProtectedFrame footprint s t)
+    {s t : RAMMachine} (stable : StableOrdinaryRAM s mapping footprint scope)
+    {a : Address} {w : Nat} (frame : ProtectedFrame footprint s t)
     (inside : scope a w (.Load .Data)) (grant : ReadGrant mapping s a w) :
     ReadGrant mapping t a w :=
   ⟨stable.transformLoad s t a frame.1 grant.unmasked,

@@ -117,7 +117,7 @@ theorem stagedEntry (e : Loaded l a) (w : Within a.b i bs.length) (h : Staged a 
   refine ⟨sub,by rw [pc,←r.child j]; rfl,call,⟨entry,member⟩,?_,?_,?_,?_,?_,?_,?_,md,
     ⟨st',ms',mp'⟩,⟨tm',tr'⟩,mi,sv,cf,?_,g.facts.aligned,?_,trivial,?_,?_,?_,?_,
     fun k hk => e.words _ f _ (derWord (a := a) g hk),
-    e.stableStage s h.frame j sub pc bound,e.stableWrite,
+    e.stableStage s h.frame j sub pc bound,e.stableWrite s h.frame j sub pc bound,
     fun k hk => e.writeLinear _ _ (derWord (a := a) g hk),safeDerWord e,?_⟩
   · rw [lower]; exact g.derCall j bs w
   · rw [pc,r.child j]

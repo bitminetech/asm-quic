@@ -63,7 +63,7 @@ theorem admit (e : Entry c n) (h : AtLayout c n s) :
     change Quic.Layout.RISCV64.Entry c.child u
     refine ⟨rfl,rfl,e.layoutAligned,h.pc,h.config,h.extents,h.layout,h.ra,h.sp,?_,
       e.alignedCode 56 (by decide),?_,e.geometry.align.1,?_,?_,?_,?_,?_,?_,e.geometry.layoutValid,
-      ?_,?_,?_,e.layoutAccess,?_,?_,?_,e.platform s st,e.wordPlatform,?_,
+      ?_,?_,?_,e.layoutAccess,?_,?_,?_,e.platform s st,e.wordPlatform s st,?_,
       (st.1 .misa (by decide)).trans e.misa,(st.1 .senvcfg (by decide)).trans e.supervisor,
       (st.1 .menvcfg (by decide)).trans e.machine,(st.1 .cur_privilege (by decide)).trans e.privilege,
       ?_,e.mode s st,e.childAligned,e.childScope,e.layoutCode s st,?_,?_,?_,?_⟩

@@ -26,7 +26,6 @@ structure Layout where
   protectedRAM : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
   encodeScope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platformRAM : StableOrdinaryRAM mapping protectedRAM encodeScope
 
 def Layout.cell (c : Layout) (p : Key) (off : Nat) : Region := ⟨c.physical (plus p.arg off),8⟩
 def Layout.frame (c : Layout) : Region := ⟨c.stack,160⟩
@@ -82,6 +81,7 @@ structure Loaded (c : Layout) (l : Load .linuxRV) (p : Key) (s : RAMMachine) : P
   machine : s.regs.get? .menvcfg = some 0#64
   privilege : s.regs.get? .cur_privilege = some .User
   alignedCode : ∀ off ∈ offsets, Sail.BitVec.access (plus p.entry off) 0 = 0#1
+  platformRAM : ∀ t, Stable c s t → StableOrdinaryRAM t c.mapping c.protectedRAM c.encodeScope
   program : ∀ t, Stable c s t → ∀ off ∈ offsets,
     InitialFetchGranules c.mapping t (plus p.entry off) (halfword off) (highHalf c p off)
   stackValid : c.frame.Valid
@@ -110,7 +110,7 @@ structure Loaded (c : Layout) (l : Load .linuxRV) (p : Key) (s : RAMMachine) : P
   lenWrite : ∀ t, Stable c s t →
     ShellSockaddr.RISCV64.WriteGrant t (lenPtr .linuxRV p) (plus c.stack 144) 4
   childPlatform : ∀ t, Stable c s t →
-    StableOrdinaryRAM (c.snapshot t) c.childProtected c.scope
+    StableOrdinaryRAM t (c.snapshot t) c.childProtected c.scope
   encodeLoad : ∀ peer, ∃ l : Load .linuxRV, Binding l p (.encode peer) .encode
   decodeLoad : ∀ f i, ∃ l : Load .linuxRV, Binding l p (.decode f i) .decode
   encodeText : ChildText .linuxRV p .encode (ShellSockaddr.Registered.linkedEntry .linuxRV) ShellSockaddr.RISCV64.bytes.length
@@ -176,12 +176,11 @@ def encoder (c : Layout) (p : Key) (s : RAMMachine) (peer : ShellSend.Peer) :
   mapping := c.mapping
   footprint := c.protectedRAM
   scope := c.encodeScope
-  platform := c.platformRAM
   physicalOutput := plus c.stack 112
   physicalLength := plus c.stack 144
 
 def decoder (c : Layout) (p : Key) (s : RAMMachine) (f : ShellSockaddr.Family) (i : Option Nat)
-    (platform : StableOrdinaryRAM (c.snapshot s) c.childProtected c.scope) :
+    (platform : StableOrdinaryRAM s (c.snapshot s) c.childProtected c.scope) :
     ShellAddress.RISCV64.Context where
   entry := s
   base := ShellAddress.Registered.linkedEntry .linuxRV + p.slide

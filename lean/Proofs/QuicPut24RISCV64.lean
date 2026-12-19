@@ -790,21 +790,21 @@ theorem retire_first_store (s : Machine) (pc value pointer physical : BitVec 64)
 theorem first_store_preserves_fetch
     {mapping : Quic.RISCV64.LinuxRAM.LinuxMapping} {footprint : Nat → Prop}
     {scope : BitVec 64 → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM mapping footprint scope)
-    (s : Machine) (pc value physical fetchPC : BitVec 64) (half high : BitVec 16)
+    (s : Machine) (pc value physical fetchPC : BitVec 64)
+    (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM (afterShift16 s pc value) mapping footprint scope)
+    (half high : BitVec 16)
     (separate : ¬ footprint physical.toNat)
     (wordScope : scope fetchPC 4 (.InstructionFetch ()))
     (lowScope : scope fetchPC 2 (.InstructionFetch ()))
     (upperScope : scope (fetchPC + 2#64) 2 (.InstructionFetch ()))
     (grant : Quic.RISCV64.LinuxRAM.FetchGranules mapping (afterShift16 s pc value) fetchPC half high) :
     Quic.RISCV64.LinuxRAM.FetchGranules mapping (afterStore0 s pc value physical) fetchPC half high := by
-  have staged := Quic.RISCV64.LinuxRAM.fetchGranules_after_register platform
-    (afterShift16 s pc value) .nextPC (pc + 10) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+  exact Quic.RISCV64.LinuxRAM.fetchGranules_of_frame platform
+    (Quic.RISCV64.LinuxRAM.frame_register_store_register footprint (afterShift16 s pc value)
+      .nextPC (pc + 10) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      physical ((value >>> 16).truncate 8) separate .PC (pc + 10)
+      (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
     fetchPC half high wordScope lowScope upperScope grant
-  exact Quic.RISCV64.LinuxRAM.fetchGranules_after_store_and_register platform
-    (put (afterShift16 s pc value) .nextPC (pc + 10)) physical ((value >>> 16).truncate 8)
-    .PC (pc + 10) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]) separate
-    fetchPC half high wordScope lowScope upperScope staged
 
 theorem after_shift16_loaded (s : Machine) (pc value : BitVec 64) :
     (afterShift16 s pc value).regs.get? .x12 = some value := by
@@ -1101,8 +1101,8 @@ theorem protected_after_store2 (footprint : Nat → Prop) (s : Machine) (pc : Bi
 theorem write_grant_at_stage
     {mapping : Quic.RISCV64.LinuxRAM.LinuxMapping} {footprint : Nat → Prop}
     {scope : BitVec 64 → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM mapping footprint scope)
-    (initial stage : Machine) (address physical nextPC : BitVec 64)
+    (initial stage : Machine) (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM initial mapping footprint scope)
+    (address physical nextPC : BitVec 64)
     (frame : Quic.RISCV64.LinuxRAM.ProtectedFrame footprint initial stage)
     (grant : Quic.RISCV64.LinuxRAM.OrdinaryByteWrite initial address physical) :
     Quic.RISCV64.LinuxRAM.OrdinaryByteWrite (put stage .nextPC nextPC) address physical := by
@@ -1142,8 +1142,8 @@ theorem protected_after_zero (footprint : Nat → Prop) (s : Machine)
 theorem return_fetch_from_entry
     {mapping : Quic.RISCV64.LinuxRAM.LinuxMapping} {footprint : Nat → Prop}
     {scope : BitVec 64 → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM mapping footprint scope)
-    (s : Machine) (pc value physical0 physical1 physical2 : BitVec 64) (high : BitVec 16)
+    (s : Machine) (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM s mapping footprint scope)
+    (pc value physical0 physical1 physical2 : BitVec 64) (high : BitVec 16)
     (sep0 : ¬ footprint physical0.toNat) (sep1 : ¬ footprint physical1.toNat)
     (sep2 : ¬ footprint physical2.toNat)
     (misa : s.regs.get? .misa = some 0x800000000014112d#64)
@@ -1166,8 +1166,8 @@ theorem return_fetch_from_entry
 theorem return_from_entry_grants
     {mapping : Quic.RISCV64.LinuxRAM.LinuxMapping} {footprint : Nat → Prop}
     {scope : BitVec 64 → Nat → MemoryAccessType mem_payload → Prop}
-    (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM mapping footprint scope)
-    (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64) (high : BitVec 16)
+    (s : Machine) (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM s mapping footprint scope)
+    (pc value physical0 physical1 physical2 target : BitVec 64) (high : BitVec 16)
     (hprefix : (retireSteps 7).run s = .ok true (afterZero s pc value physical0 physical1 physical2))
     (link : s.regs.get? .x1 = some target) (targetAligned : Sail.BitVec.access target 0 = 0#1)
     (sep0 : ¬ footprint physical0.toNat) (sep1 : ¬ footprint physical1.toNat)
@@ -1187,7 +1187,7 @@ theorem return_from_entry_grants
       .nextPC (pc + 26) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
   exact eight_instruction_prefix s pc value physical0 physical1 physical2 target hprefix
     (after_zero_link s pc value physical0 physical1 physical2 target link)
-    (return_fetch_from_entry platform s pc value physical0 physical1 physical2 high sep0 sep1 sep2
+    (return_fetch_from_entry s platform pc value physical0 physical1 physical2 high sep0 sep1 sep2
       misa aligned wordScope lowScope upperScope grant)
     (Quic.RISCV64.LinuxRAM.zca_of_frame frame misa) targetAligned
     (Quic.RISCV64.LinuxRAM.zca_of_frame stagedFrame misa)

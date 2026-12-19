@@ -79,7 +79,7 @@ theorem stagedEntry (e : Loaded l a) (hi : i < 6) (len : bs.length ≤ 4) (h : S
     exact ⟨unmask,⟨⟨_,ta,rd⟩⟩⟩
   refine ⟨key,r.identity.1,r.identity.2,?_,?_,?_,h.stack,h.span,h.count,h.dest,mode,
     ⟨st,ms,mprv⟩,⟨tm,tr⟩,misa,supervisor,machineCfg,?_,g.facts.aligned,?_,trivial,?_,?_,?_,?_,
-    e.words s h.frame _ write,e.stableStage s h.frame i hi (h.extent ▸ len),e.stableWrite,
+    e.words s h.frame _ write,e.stableStage s h.frame i hi (h.extent ▸ len),e.stableWrite s h.frame i hi (h.extent ▸ len),
     e.writeLinear _ _ write,safeStage e hi,noSynonym e hi⟩
   · rw [key]; exact g.fieldCall hi bs len
   · rw [←r.child]; exact h.pc

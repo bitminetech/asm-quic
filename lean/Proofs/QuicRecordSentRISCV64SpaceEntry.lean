@@ -42,7 +42,7 @@ def spaceContext (e : Loaded load a) (h : SpaceReady a s) : Quic.Space.RISCV64.C
   have text := g.spaceWindow (w := 20) (by decide)
   have read := leafRead e f (reqRead e input)
   refine ⟨spaceState a s,mapping a s,lookupFootprint a,leafScope a,e.leafPlatform s f.platform,
-    e.leafStore,separateSlot e,h.pc,h.input,h.output,h.link,frameBase a.b,h.held.sp,
+    e.leafStore s f.platform,separateSlot e,h.pc,h.input,h.output,h.link,frameBase a.b,h.held.sp,
     g.fp_aligned,?_,l.1,l.2.1,l.2.2.1,l.2.2.2.1,?_,?_,input.aligned,
     g.locator.2.2,subvalid g.event input.hit,g.resultValid,text.1,fun _ _ => trivial,
     fun _ _ => trivial,g.locatorRequest,text.2,?_,?_,e.spaceFetch s f.platform,

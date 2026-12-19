@@ -31,16 +31,17 @@ structure InitialFetchGranules (mapping : LinuxMapping) (s : RAMMachine) (pc : A
       mappedBytes mapping (pc + 2#64) 2 = high
 
 /-- Named platform boundary, not a theorem about Linux page tables. The
-footprint physical footprint covers the translation structures and all bytes
+physical footprint covers the translation structures and all bytes
 backing the scoped code/input reads. The platform establishes it, absence of
 concurrent changes, and that virtual mapping synonyms have been accounted for.
-When those bytes and every non-scratch register agree, any scoped ordinary RAM
-read grant remains valid. In particular, this contract does not follow from
+A scoped grant at this particular entry state persists when its protected
+bytes and non-scratch registers agree. This does not impose a stability
+condition on unrelated machines with different page tables. In particular, this contract does not follow from
 virtual address inequality or from an arbitrary page-table configuration. -/
-structure StableOrdinaryRAM (mapping : LinuxMapping)
+structure StableOrdinaryRAM (s : RAMMachine) (mapping : LinuxMapping)
     (footprint : Nat → Prop)
     (scope : Address → Nat → MemoryAccessType mem_payload → Prop) : Prop where
-  transport : ∀ (s t : RAMMachine) (address : Address) (width : Nat)
+  readFrom : ∀ (t : RAMMachine) (address : Address) (width : Nat)
     (access : MemoryAccessType mem_payload),
     ControlsAgree s t →
     (∀ i, footprint i → s.mem[i]? = t.mem[i]?) →
@@ -59,9 +60,15 @@ structure StableOrdinaryRAM (mapping : LinuxMapping)
     (translationMode .User).run t = .ok mode t
   /-- Ordinary output writes retain their translation, permissions and RAM
   semantics while controls and the protected footprint remain unchanged. -/
-  transportWrite : ∀ (s t : RAMMachine) (address physical : Address),
+  writeFrom : ∀ (t : RAMMachine) (address physical : Address),
     ControlsAgree s t →
     (∀ i, footprint i → s.mem[i]? = t.mem[i]?) →
     OrdinaryByteWrite s address physical → OrdinaryByteWrite t address physical
+
+abbrev StableOrdinaryRAM.transport {mapping footprint scope} (s : RAMMachine)
+    (h : StableOrdinaryRAM s mapping footprint scope) := h.readFrom
+
+abbrev StableOrdinaryRAM.transportWrite {mapping footprint scope} (s : RAMMachine)
+    (h : StableOrdinaryRAM s mapping footprint scope) := h.writeFrom
 
 end Quic.RISCV64.LinuxRAM

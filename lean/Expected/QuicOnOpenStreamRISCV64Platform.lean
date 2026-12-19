@@ -105,11 +105,11 @@ structure Loaded (load : Load .linuxRV) (a : Invocation) : Prop where
   stores : ∀ s, PlatformFrame a s → ∀ v n, canWrite a.b v n →
     StoreGrant s v (a.physical v) n
   words : ∀ s, PlatformFrame a s → ∀ v, canWrite a.b v 8 → OrdinaryWordWrite s v (a.physical v)
-  slotPlatform : ∀ s, PlatformFrame a s → StableOrdinaryRAM (mapping a s) (slotFootprint a)
+  slotPlatform : ∀ s, PlatformFrame a s → StableOrdinaryRAM s (mapping a s) (slotFootprint a)
     (Lookup.RVBody.scope (a.b.connBuffers .linuxRV))
-  slotStore : StableWordRAM (slotFootprint a)
-  indexPlatform : ∀ s, PlatformFrame a s → StableOrdinaryRAM (mapping a s) (excluded a) (indexScope a)
-  indexStore : StableWordRAM (excluded a)
+  slotStore : ∀ s, PlatformFrame a s → StableWordRAM s (slotFootprint a)
+  indexPlatform : ∀ s, PlatformFrame a s → StableOrdinaryRAM s (mapping a s) (excluded a) (indexScope a)
+  indexStore : ∀ s, PlatformFrame a s → StableWordRAM s (excluded a)
   wrapperFetch : ∀ s, PlatformFrame a s → ∀ off ∈ rvSites,
     InitialFetchGranules (mapping a s) s (a.b.entry + BitVec.ofNat 64 off)
       (halfword off) (halfword (off + 2))

@@ -77,7 +77,7 @@ theorem ptrFree (e : Loaded c l p s) {x : Address} (hit : (regionAt c p idx).Con
 
 theorem decodeEntry {cl : Load .linuxRV} (e : Loaded c l p s)
     (h : DecoderEntry c p s w env idx t) (bind : Binding cl p (.decode w.address.family idx) .decode)
-    (platform : StableOrdinaryRAM (c.snapshot t) c.childProtected c.scope) :
+    (platform : StableOrdinaryRAM t (c.snapshot t) c.childProtected c.scope) :
     ShellAddress.RISCV64.Admitted cl ⟨decoder c p t w.address.family idx platform,w.address.family⟩ := by
   have g := e.geometry
   have ext := Bind.decodeRegions g e.decodeText (stackAlign g) h.fit w.address.family

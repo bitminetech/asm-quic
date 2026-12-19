@@ -28,8 +28,8 @@ structure LeafRAM (c : Invocation) where
   connOutput : apart c.conn connectionSize (slot c 6) 8
   outputCode : apart (ptoBase c) 100 (slot c 6) 8
   ptoLow : 736 ≤ c.base.toNat
-  stableRead : ∀ s, Frame c s → StableOrdinaryRAM (liveMap c s) (leafFootprint c) scope
-  stableWrite : StableWordRAM (leafFootprint c)
+  stableRead : ∀ s, Frame c s → StableOrdinaryRAM s (liveMap c s) (leafFootprint c) scope
+  stableWrite : ∀ s, Frame c s → StableWordRAM s (leafFootprint c)
   fetchScope : ∀ i ∈ Quic.PTOPeriodUncapped.RISCV64.allOffsets,
     let a := address (ptoBase c) i
     scope a 4 (.InstructionFetch ()) ∧ scope a 2 (.InstructionFetch ()) ∧

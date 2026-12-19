@@ -133,7 +133,7 @@ theorem create_loaded (grant : CreateLease a) (e : Loaded load a) (k : Creating 
     rw [eq]
     exact grant.indexPlatform u (lift u hu)
   · unfold StreamNew.RISCV64.protectedExceptOutput StreamNew.RISCV64.lookupOutput
-    rw [eq]; exact grant.indexStore
+    rw [eq]; exact fun u hu => grant.indexStore u (lift u hu)
   · intro u hu
     unfold StreamNew.RISCV64.lookupOutput
     rw [eq]

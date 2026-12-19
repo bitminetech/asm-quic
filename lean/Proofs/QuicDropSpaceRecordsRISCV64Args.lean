@@ -84,7 +84,7 @@ def RecordArgs.context (f : RecordArgs g i d m) (h : Platform g) : Quic.RecordAt
   let head := headerGrant h.toGrants f.toFrame
   let words := f.words h.toGrants
   let text := h.recordText
-  ⟨recordState g m i,g.view m,protect g,leafScope g,h.leafRAM _ f.toFrame,h.leafWord,
+  ⟨recordState g m i,g.view m,protect g,leafScope g,h.leafRAM _ f.toFrame,h.leafWord _ f.toFrame,
    fun j hj no => no j hj rfl,f.entry,f.input,f.indexPtr,f.output,f.link,g.fp,f.sp,h.aligned,
    h.even 33 (by decide),(f.regs _ (by decide)).trans h.misa,(f.regs _ (by decide)).trans h.supervisor,
    (f.regs _ (by decide)).trans h.machine,(f.regs _ (by decide)).trans h.privilege,

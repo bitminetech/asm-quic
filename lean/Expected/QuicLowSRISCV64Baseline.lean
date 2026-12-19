@@ -62,11 +62,11 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   byteRead : ∀ i < 32, ReadGrant s.mapping s.machine (address s.buffer i) 1
   store : ∀ i < 32, OrdinaryByteWrite s.machine (address s.buffer i)
     (address (s.physicalAt s.buffer) i)
-  stable : StableOrdinaryRAM s.mapping s.footprint (Scope l)
-  stableByte : ∀ i < 32, StableOrdinaryRAM s.mapping
+  stable : StableOrdinaryRAM s.machine s.mapping s.footprint (Scope l)
+  stableByte : ∀ i < 32, StableOrdinaryRAM s.machine s.mapping
     (fun p => s.footprint p ∨ p = (s.physicalAt (address s.buffer i)).toNat)
     (fun a w acc => a = address s.buffer i ∧ w = 1 ∧ acc = .Load .Data)
-  stableWord : StableOrdinaryRAM s.mapping
+  stableWord : StableOrdinaryRAM s.machine s.mapping
     (fun p => s.footprint p ∨ ∃ i < 32, p = (s.physicalAt (address s.buffer i)).toNat)
     (fun a w acc => (∃ i < 4, a = address s.buffer (8 * i)) ∧ w = 8 ∧ acc = .Load .Data)
   physicalBuffer : ∀ i < 32,

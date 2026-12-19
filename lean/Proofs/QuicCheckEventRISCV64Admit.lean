@@ -75,8 +75,8 @@ def context (w : Window c.g.d i j 8) (h : Passed c i j s)
     mapping := mapping c.g c.g.s
     footprint := c.g.footprint
     scope := scope c
-    platform := c.grants.scope _ (fun _ _ _ p => p)
-    wordPlatform := c.grants.wordPlatform
+    platform := c.grants.scope s h.kept.st _ (fun _ _ _ p => p)
+    wordPlatform := c.grants.wordPlatform s h.kept.st
     separate := ?_
     pc := h.pc
     inputReg := h.data

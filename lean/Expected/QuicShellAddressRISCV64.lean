@@ -62,7 +62,7 @@ structure Context where
   mapping : LinuxMapping
   footprint : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM mapping footprint scope
+  platform : StableOrdinaryRAM entry mapping footprint scope
   physicalOutput : Address
 
 structure Entry (c : Context) (family : Family) : Prop where
