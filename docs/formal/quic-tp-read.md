@@ -63,9 +63,15 @@ For each [x86-64](../../lean/Proofs/QuicTPReadX86Vget.lean),
 [ARM64](../../lean/Proofs/QuicTPReadARM64Vget.lean) and
 [RV64GC](../../lean/Proofs/QuicTPReadRISCV64Vget.lean) decoder call,
 two admitted entries with equal public arguments have matching fetched
-traces and bounded normal returns. The entry lemmas derive the required
-intervals from the reader's frame. The caller still has to establish
-the register, data and platform facts at the call instruction.
+traces and bounded normal returns. Given the reader's platform grants,
+frame, nonempty segment and input registers, the window proofs cover
+the range check, byte copy, argument setup, call and first decoder
+return. They establish the live decoder entry conditions and recover
+the status, width and value from the decoder contract. Each of the
+three sites takes at most 128 instructions through that return on
+[x86-64](../../lean/Proofs/QuicTPReadX86DecodeWindow.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64DecodeWindow.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64DecodeWindow.lean).
 
 ## Executable binding
 
@@ -109,7 +115,17 @@ source connection ID with status 8. It restores the caller's ABI state and
 preserves every byte outside its scratch space. Two such executions with
 the same buffer layout have the same instruction and memory trace.
 
-Whole-function machine equivalence remains open for nonempty inputs.
-The remaining work includes the decoder loops, live child calls, field
-dispatch, publication of accepted values and the corresponding two-run
-traces.
+For a nonempty input with a truncated first ID, the proofs for
+[x86-64](../../lean/Proofs/QuicTPReadX86Truncated.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64Truncated.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64Truncated.lean) cover the
+unique first return in at most 184 instructions, including the decoder.
+They establish status 8, ABI restoration and the same rollback guarantee.
+The two-run theorem permits different bytes with matching public framing.
+The [example](../../lean/Proofs/QuicTPReadTruncatedID.lean) uses two
+different two-byte prefixes of four-byte encodings.
+
+Whole-function machine equivalence remains open for inputs with a
+decodable first ID. The remaining work includes consuming the returned
+values, field dispatch, live CID and token calls, publication of accepted
+values and the corresponding two-run traces.
