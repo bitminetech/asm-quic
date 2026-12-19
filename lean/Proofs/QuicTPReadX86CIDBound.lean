@@ -50,7 +50,8 @@ theorem originalSizeCheck (e : Loaded l a) (c : Children Cpu)
     (len : wordAt (bytes s.mem) (cell os.profile a.b 16) = BitVec.ofNat 64 n.val) :
     ∃ t, Route engine os.profile a.b c ((originalSizeLog os.profile a.b).map Observation.step) s t ∧
       LoopAt a t (if 20 < n.val then 1441 else 907) cur wire q ∧
-      wordAt (bytes t.mem) (cell os.profile a.b 24) = last ∧ t.regs.r8 = (BitVec.ofNat 64 n.val) := by
+      wordAt (bytes t.mem) (cell os.profile a.b 24) = last ∧ t.regs.r8 = (BitVec.ofNat 64 n.val) ∧
+      wordAt (bytes t.mem) (cell os.profile a.b 16) = BitVec.ofNat 64 n.val := by
   have pc := h.pc
   have load := cidOpStep0 e h.frame h.live pc
   let v := cidOp0 s
@@ -86,13 +87,13 @@ theorem originalSizeCheck (e : Loaded l a) (c : Children Cpu)
       (e.executable _ (e.geometry.site (d := 1441) (by rw [size os];decide))).2
     rw [target,Cpu.setRipChecked,if_pos canon] at run
     exact ⟨_,run,⟨h.frame.sameMem rfl,h.live,rfl,h.sp,h.conn,h.cursor,h.stop,
-      h.stage,h.df,h.ambient,h.mem⟩,next,val⟩
+      h.stage,h.df,h.ambient,h.mem⟩,next,val,len⟩
   · simp only [decide_eq_true_eq,if_neg reject] at run ⊢
     have target : u1.rip + 6 = a.b.entry + 907 := by
       rw [p1];simp only [BitVec.add_assoc];rfl
     rw [target] at run
     exact ⟨_,run,⟨h.frame.sameMem rfl,h.live,rfl,h.sp,h.conn,h.cursor,h.stop,
-      h.stage,h.df,h.ambient,h.mem⟩,next,val⟩
+      h.stage,h.df,h.ambient,h.mem⟩,next,val,len⟩
 
 
 def initialSizeLog (p : Profile) (b : Buffers) : List Event :=
@@ -118,7 +119,8 @@ theorem initialSizeCheck (e : Loaded l a) (c : Children Cpu)
     (len : wordAt (bytes s.mem) (cell os.profile a.b 16) = BitVec.ofNat 64 n.val) :
     ∃ t, Route engine os.profile a.b c ((initialSizeLog os.profile a.b).map Observation.step) s t ∧
       LoopAt a t (if 20 < n.val then 1441 else 1112) cur wire q ∧
-      wordAt (bytes t.mem) (cell os.profile a.b 24) = last ∧ t.regs.r8 = (BitVec.ofNat 64 n.val) := by
+      wordAt (bytes t.mem) (cell os.profile a.b 24) = last ∧ t.regs.r8 = (BitVec.ofNat 64 n.val) ∧
+      wordAt (bytes t.mem) (cell os.profile a.b 16) = BitVec.ofNat 64 n.val := by
   have pc := h.pc
   have load := cidOpStep3 e h.frame h.live pc
   let v := cidOp3 s
@@ -154,13 +156,13 @@ theorem initialSizeCheck (e : Loaded l a) (c : Children Cpu)
       (e.executable _ (e.geometry.site (d := 1441) (by rw [size os];decide))).2
     rw [target,Cpu.setRipChecked,if_pos canon] at run
     exact ⟨_,run,⟨h.frame.sameMem rfl,h.live,rfl,h.sp,h.conn,h.cursor,h.stop,
-      h.stage,h.df,h.ambient,h.mem⟩,next,val⟩
+      h.stage,h.df,h.ambient,h.mem⟩,next,val,len⟩
   · simp only [decide_eq_true_eq,if_neg reject] at run ⊢
     have target : u1.rip + 6 = a.b.entry + 1112 := by
       rw [p1];simp only [BitVec.add_assoc];rfl
     rw [target] at run
     exact ⟨_,run,⟨h.frame.sameMem rfl,h.live,rfl,h.sp,h.conn,h.cursor,h.stop,
-      h.stage,h.df,h.ambient,h.mem⟩,next,val⟩
+      h.stage,h.df,h.ambient,h.mem⟩,next,val,len⟩
 
 
 def retrySizeLog (p : Profile) (b : Buffers) : List Event :=
@@ -186,7 +188,8 @@ theorem retrySizeCheck (e : Loaded l a) (c : Children Cpu)
     (len : wordAt (bytes s.mem) (cell os.profile a.b 16) = BitVec.ofNat 64 n.val) :
     ∃ t, Route engine os.profile a.b c ((retrySizeLog os.profile a.b).map Observation.step) s t ∧
       LoopAt a t (if 20 < n.val then 1441 else 1207) cur wire q ∧
-      wordAt (bytes t.mem) (cell os.profile a.b 24) = last ∧ t.regs.r8 = (BitVec.ofNat 64 n.val) := by
+      wordAt (bytes t.mem) (cell os.profile a.b 24) = last ∧ t.regs.r8 = (BitVec.ofNat 64 n.val) ∧
+      wordAt (bytes t.mem) (cell os.profile a.b 16) = BitVec.ofNat 64 n.val := by
   have pc := h.pc
   have load := cidOpStep6 e h.frame h.live pc
   let v := cidOp6 s
@@ -222,12 +225,12 @@ theorem retrySizeCheck (e : Loaded l a) (c : Children Cpu)
       (e.executable _ (e.geometry.site (d := 1441) (by rw [size os];decide))).2
     rw [target,Cpu.setRipChecked,if_pos canon] at run
     exact ⟨_,run,⟨h.frame.sameMem rfl,h.live,rfl,h.sp,h.conn,h.cursor,h.stop,
-      h.stage,h.df,h.ambient,h.mem⟩,next,val⟩
+      h.stage,h.df,h.ambient,h.mem⟩,next,val,len⟩
   · simp only [decide_eq_true_eq,if_neg reject] at run ⊢
     have target : u1.rip + 6 = a.b.entry + 1207 := by
       rw [p1];simp only [BitVec.add_assoc];rfl
     rw [target] at run
     exact ⟨_,run,⟨h.frame.sameMem rfl,h.live,rfl,h.sp,h.conn,h.cursor,h.stop,
-      h.stage,h.df,h.ambient,h.mem⟩,next,val⟩
+      h.stage,h.df,h.ambient,h.mem⟩,next,val,len⟩
 
 end Quic.TPRead.X86_64

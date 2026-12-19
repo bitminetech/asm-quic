@@ -92,7 +92,8 @@ theorem sizeGuard (e : Loaded l a) (c : Children Cpu)
     ∃ t, Route engine os.profile a.b c ((identitySizeLog os.profile a.b j).map Observation.step) s t ∧
       LoopAt a t (if 20 < n.val then 1441 else prepareSite j) cur wire q ∧
       wordAt (bytes t.mem) (cell os.profile a.b 24) = cur + BitVec.ofNat 64 n.val ∧
-      t.regs.r8 = (BitVec.ofNat 64 n.val) := by
+      t.regs.r8 = (BitVec.ofNat 64 n.val) ∧
+      wordAt (bytes t.mem) (cell os.profile a.b 16) = BitVec.ofNat 64 n.val := by
   cases j with
   | original => exact originalSizeCheck e c h args.finish args.len
   | initial => exact initialSizeCheck e c h args.finish args.len
