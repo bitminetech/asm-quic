@@ -913,6 +913,19 @@ LOCAL_FUNCTION quic_tp_int
 1:  LEAVE   0, 80
 END_FUNCTION quic_tp_int
 
+/* Each parameter contributes at most 20 bytes. */
+.macro TP_COPY
+    beqz    a2, 973f
+972:
+    lbu     a3, 0(a1)
+    sb      a3, 0(a0)
+    addi    a1, a1, 1
+    addi    a0, a0, 1
+    addi    a2, a2, -1
+    bnez    a2, 972b
+973:
+.endm
+
 /* Adapt the TLS builder's byte cursor to the aligned transport-parameter ABI.
  * The builder reserves 17 bytes for each integer parameter.
  */
@@ -931,37 +944,39 @@ END_FUNCTION quic_tp_int
     ld      a0, (FL + 24)(sp)
     addi    a1, sp, (FL + 40)
     ld      a2, (FL + 32)(sp)
-    MOVE_BYTES_FORWARD
+    TP_COPY
 .endm
 
 /*
- * quic_tp_write(dst) -> dst after our transport parameters (RFC 9000 section
- * 18): max_idle_timeout, max_udp_payload_size 1452, the flow control limits,
- * initial_max_streams_bidi, disable_active_migration and
- * initial_source_connection_id; a server adds original_destination_connection_id.
- * s1 the connection.
+ * quic_tp_write(config, connection, out) -> status.
+ * The fixed result holds the encoded length followed by 88 bytes of room.
+ * Each integer is staged in a separate aligned result on the stack.
  */
 LOCAL_FUNCTION quic_tp_write
-    ENTER   COPY_LOCALS, 64
+    ENTER   0, 64, 1
+    mv      s0, a0
+    mv      s1, a1
+    mv      s2, a2
+    addi    a0, a2, 8
     li      t0, 17
     sd      t0, (FL + 16)(sp)
     li      a1, 0x01
-    CFG     a2, QUIC_CFG_IDLE
+    ld      a2, QUIC_CFG_IDLE(s0)
     TP_INT_WIRE
     li      a1, 0x03
     li      a2, 1452
     TP_INT_WIRE
     li      a1, 0x04
-    CFG     a2, QUIC_CFG_MAX_DATA
+    ld      a2, QUIC_CFG_MAX_DATA(s0)
     TP_INT_WIRE
     li      a1, 0x05
-    CFG     a2, QUIC_CFG_STREAM_DATA
+    ld      a2, QUIC_CFG_STREAM_DATA(s0)
     TP_INT_WIRE
     li      a1, 0x06
-    CFG     a2, QUIC_CFG_STREAM_DATA
+    ld      a2, QUIC_CFG_STREAM_DATA(s0)
     TP_INT_WIRE
     li      a1, 0x08
-    CFG     a2, QUIC_CFG_MAX_STREAMS
+    ld      a2, QUIC_CFG_MAX_STREAMS(s0)
     TP_INT_WIRE
     li      t0, 0x0C                        # disable_active_migration, empty
     sb      t0, 0(a0)
@@ -973,7 +988,7 @@ LOCAL_FUNCTION quic_tp_write
     addi    a0, a0, 4
     addi    a1, s1, C_LCID
     li      a2, 8
-    COPY_BYTES 0, 64
+    TP_COPY
     ld      t0, C_ROLE(s1)
     beqz    t0, 9f
     sb      zero, 0(a0)                     # original_destination_connection_id
@@ -981,9 +996,14 @@ LOCAL_FUNCTION quic_tp_write
     sb      a2, 1(a0)
     addi    a0, a0, 2
     addi    a1, s1, (C_ODCID + QUIC_CID_ID)
-    COPY_BYTES 0, 64
-9:  LEAVE   COPY_LOCALS, 64
+    TP_COPY
+9:  sub     a0, a0, s2
+    addi    a0, a0, -8
+    sd      a0, 0(s2)
+    li      a0, 0
+    LEAVE   0, 64, 1
 END_FUNCTION quic_tp_write
+.space 272  /* retain downstream linked placements */
 
 /* quic_cid_is(p, n, cid, equal) -> status.
  * Pass valid equal lengths to quic_equal. Other lengths produce a mismatch. */
@@ -1217,7 +1237,7 @@ END_FUNCTION quic_tp_read
  * s3 the message, s4 the extensions.
  */
 LOCAL_FUNCTION quic_client_hello
-    ENTER   COPY_LOCALS, 32
+    ENTER   96, 32
     SCR     s3, SC_TLS
     li      t0, 1
     sb      t0, 0(s3)
@@ -1271,12 +1291,18 @@ LOCAL_FUNCTION quic_client_hello
     TLS_PUT16
     addi    a1, s2, T_COOKIE
     ld      a2, T_COOKIE_LEN(s2)
-    COPY_BYTES 0, 32
+    MOVE_BYTES_FORWARD
 2:  mv      s5, a0                          # quic_transport_parameters
     li      a1, 0x0039
     TLS_PUT16
-    addi    a0, a0, 2
+    addi    a0, s9, ST_CONFIG
+    mv      a1, s1
+    addi    a2, sp, (FL + 32)
     call    quic_tp_write
+    addi    a0, s5, 4
+    addi    a1, sp, (FL + 40)
+    ld      a2, (FL + 32)(sp)
+    TP_COPY
     sub     a1, a0, s5
     addi    a1, a1, -4
     mv      s6, a0
@@ -1293,7 +1319,7 @@ LOCAL_FUNCTION quic_client_hello
     mv      a1, s3
     sub     a2, s6, s3
     CRYPTO_OUT SPACE_INITIAL
-    LEAVE   COPY_LOCALS, 32
+    LEAVE   96, 32
 END_FUNCTION quic_client_hello
 
 /*
@@ -2314,7 +2340,7 @@ END_FUNCTION quic_server_hello
  * 1-RTT keys. s1 the connection, s2 the TLS block. s3 the message.
  */
 LOCAL_FUNCTION quic_server_flight
-    ENTER   (COPY_LOCALS + CM_LOCALS), 32
+    ENTER   (96 + CM_LOCALS), 32
     li      a0, 0                           # ServerHello draws our key share first
     call    quic_server_hello
     bnez    a0, 9f
@@ -2330,12 +2356,18 @@ LOCAL_FUNCTION quic_server_flight
     addi    a0, s3, 6
     lla     a1, 616f
     li      a2, 13
-    COPY_BYTES 0, 32
+    MOVE_BYTES_FORWARD
     mv      s4, a0
     li      a1, 0x0039
     TLS_PUT16
-    addi    a0, a0, 2
+    addi    a0, s9, ST_CONFIG
+    mv      a1, s1
+    addi    a2, sp, (FL + 32)
     call    quic_tp_write
+    addi    a0, s4, 4
+    addi    a1, sp, (FL + 40)
+    ld      a2, (FL + 32)(sp)
+    TP_COPY
     mv      s5, a0
     sub     a1, s5, s4
     addi    a1, a1, -4
@@ -2380,9 +2412,9 @@ LOCAL_FUNCTION quic_server_flight
     li      t0, TS_WAIT_CCERT
     sd      t0, T_STAGE(s2)
     li      a0, 0
-9:  LEAVE   (COPY_LOCALS + CM_LOCALS), 32
+9:  LEAVE   (96 + CM_LOCALS), 32
 END_FUNCTION quic_server_flight
-.space 32  /* retain downstream linked placements */
+.space 16  /* retain downstream linked placements */
 
 /* ---------------------------------------------------------------- Messages in */
 

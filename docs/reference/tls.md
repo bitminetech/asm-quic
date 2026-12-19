@@ -1097,48 +1097,62 @@ quic_tp_int(id, value, available, out) -> status
 
 ## Function `quic_tp_write`
 
-Writes our transport parameters (RFC 9000 section 18).
+Encodes the transport parameters for the TLS extension under RFC 9000 section 18.
 
 ### Signature
 
 ```
-quic_tp_write(dst) -> next
+quic_tp_write(config, connection, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | the parameters |
+| `config` | input | 192-byte Config |
+| `connection` | input | 264-byte connection prefix through the original destination ID |
+| `out` | output | 96-byte record containing a little-endian u64 length followed by 88 bytes of wire capacity |
+
+### Returns
+
+- Zero on every permitted call. The length excludes its own eight bytes.
 
 ### Caller must
 
-- Supply a wire region with 66 bytes for a client or 88 bytes for a server. The client and server TLS extension builders use the 4096-byte TLS scratch region.
-- Pass the validated node configuration and serialized connection state. Validation in `quic_node_init` bounds the idle field below 2^40 and the data and stream fields below 2^60.
-- Supply an original destination connection ID of at most 20 bytes for a server.
-- Treat the configured values as public transport parameters. The TLS builder may expose them in its transport parameter extension.
+- Supply 8-byte-aligned buffers of the stated extents without address wraparound. Keep the entire output disjoint from all inputs, code and the stack.
+- Supply the idle timeout, connection limit, bidirectional stream limit and stream count at Config offsets 80, 104, 112 and 120 as u64 values below 2^62.
+- Supply the u64 role at offset 16 (zero for client or one for server) and the eight-byte local ID at offset 96. For a server, supply the u64 original ID length at offset 232 and up to 20 ID bytes at offset 240.
+- Treat the buffer and code addresses, role, four selected configuration values and IDs sent on the wire as public. Control the preparation, invocation timing and disclosure of the extension.
 
 ### Function does
 
-- Writes max_idle_timeout, max_udp_payload_size 1452, the flow control limits and initial_max_streams_bidi.
-- Writes disable_active_migration and initial_source_connection_id.
-- A server adds original_destination_connection_id.
+- Writes max_idle_timeout, max_udp_payload_size of 1452, initial_max_data, both initial bidirectional stream data limits and initial_max_streams_bidi. Uses the shortest encoding of each integer.
+- Appends disable_active_migration and initial_source_connection_id. A server also appends original_destination_connection_id.
+- Stores the length and preserves every byte after the encoded prefix. Control flow and memory addresses are independent of unused inputs and initial output contents.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains a buffer pointer.
 
 ### Limits
 
-- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
+- Encodes at most 66 wire bytes for a client and 88 for a server.
+- Uses 144 stack bytes on x86-64 including its return address, 160 on ARM64 and 176 on RISC-V. Reserve the additional [integer writer](#function-quic_tp_int) stack for six consecutive calls.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_tp_write`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1.
-- Argument order: `dst`.
+- Argument order: `config`, `connection`, `out`.
+
+### Reference
+
+The [reference](../../lean/Reference/QuicTPWrite.lean) uses ETHLIB varints and
+the [integer parameter encoder](../../lean/Reference/QuicTPInt.lean).
+The [capacity proof](../../lean/Proofs/QuicTPWriteBounds.lean) covers
+both roles. The [vectors](../../tests/verification/quic_tp_write_vectors.c)
+check 396 cases, including every permitted original ID length.
 
 ## Function `quic_cid_is`
 
@@ -1270,7 +1284,7 @@ quic_client_hello() -> error
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Stack of its own: 224 bytes on x86-64 (return address included), 224 bytes on ARM64, 240 bytes on RISC-V.
 
 ### ABI
 
@@ -1895,7 +1909,7 @@ quic_server_flight() -> error
 
 ### Limits
 
-- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
+- Stack of its own: 272 bytes on x86-64 (return address included), 272 bytes on ARM64, 288 bytes on RISC-V.
 
 ### ABI
 

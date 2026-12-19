@@ -920,17 +920,19 @@ END_FUNCTION quic_tp_int
 .endm
 
 /*
- * quic_tp_write(dst) -> dst after our transport parameters (RFC 9000 section
- * 18): max_idle_timeout, max_udp_payload_size 1452, the flow control limits,
- * initial_max_streams_bidi, disable_active_migration and
- * initial_source_connection_id; a server adds original_destination_connection_id.
- * rbx the connection.
+ * quic_tp_write(config, connection, out) -> status.
+ * The fixed result holds the encoded length followed by 88 bytes of room.
+ * Each integer is staged in a separate aligned result on the stack.
  */
 LOCAL_FUNCTION quic_tp_write
-    ENTER   COPY_LOCALS, 64
+    ENTER   0, 64, 2
+    mov     %rdi, %r12
+    mov     %rsi, %rbx
+    mov     %rdx, %r13
+    lea     8(%rdx), %rdi
     movq    $17, 48(%rsp)
     mov     $0x01, %esi
-    CFG     %rdx, QUIC_CFG_IDLE
+    mov     QUIC_CFG_IDLE(%r12), %rdx
     TP_INT_WIRE
     mov     %rax, %rdi
     mov     $0x03, %esi
@@ -938,19 +940,19 @@ LOCAL_FUNCTION quic_tp_write
     TP_INT_WIRE
     mov     %rax, %rdi
     mov     $0x04, %esi
-    CFG     %rdx, QUIC_CFG_MAX_DATA
+    mov     QUIC_CFG_MAX_DATA(%r12), %rdx
     TP_INT_WIRE
     mov     %rax, %rdi
     mov     $0x05, %esi
-    CFG     %rdx, QUIC_CFG_STREAM_DATA
+    mov     QUIC_CFG_STREAM_DATA(%r12), %rdx
     TP_INT_WIRE
     mov     %rax, %rdi
     mov     $0x06, %esi
-    CFG     %rdx, QUIC_CFG_STREAM_DATA
+    mov     QUIC_CFG_STREAM_DATA(%r12), %rdx
     TP_INT_WIRE
     mov     %rax, %rdi
     mov     $0x08, %esi
-    CFG     %rdx, QUIC_CFG_MAX_STREAMS
+    mov     QUIC_CFG_MAX_STREAMS(%r12), %rdx
     TP_INT_WIRE
     movb    $0x0C, (%rax)                   /* disable_active_migration, empty */
     movb    $0, 1(%rax)
@@ -959,7 +961,7 @@ LOCAL_FUNCTION quic_tp_write
     lea     4(%rax), %rdi
     lea     C_LCID(%rbx), %rsi
     mov     $8, %edx
-    COPY_BYTES 0, 64
+    MOVE_BYTES_FORWARD
     cmpq    $0, C_ROLE(%rbx)
     je      9f
     movb    $0, (%rax)                      /* original_destination_connection_id */
@@ -967,9 +969,14 @@ LOCAL_FUNCTION quic_tp_write
     movb    %dl, 1(%rax)
     lea     2(%rax), %rdi
     lea     (C_ODCID + QUIC_CID_ID)(%rbx), %rsi
-    COPY_BYTES 0, 64
-9:  LEAVE   COPY_LOCALS, 64
+    MOVE_BYTES_FORWARD
+9:  sub     %r13, %rax
+    sub     $8, %rax
+    mov     %rax, (%r13)
+    xor     %eax, %eax
+    LEAVE   0, 64, 2
 END_FUNCTION quic_tp_write
+.space 80  /* retain downstream linked placements */
 
 /* quic_cid_is(p, n, cid, equal) -> status.
  * Pass valid equal lengths to quic_equal. Other lengths produce a mismatch. */
@@ -1200,7 +1207,7 @@ END_FUNCTION quic_tp_read
  * r12 the message, r13 the extensions, X23 a part start, X24 a position, X25 the key length.
  */
 LOCAL_FUNCTION quic_client_hello
-    ENTER   COPY_LOCALS, 32
+    ENTER   96, 32
     SCR     %r12, SC_TLS
     movb    $1, (%r12)
     movb    $3, 4(%r12)
@@ -1265,13 +1272,20 @@ LOCAL_FUNCTION quic_client_hello
     mov     %rax, %rdi
     lea     T_COOKIE(%rbp), %rsi
     mov     T_COOKIE_LEN(%rbp), %rdx
-    COPY_BYTES 0, 32
+    MOVE_BYTES_FORWARD
 2:  mov     %rax, X23(%rsp)                 /* quic_transport_parameters */
     mov     %rax, %rdi
     mov     $0x0039, %esi
     TLS_PUT16
-    lea     2(%rax), %rdi
+    lea     ST_CONFIG(%r15), %rdi
+    mov     %rbx, %rsi
+    lea     64(%rsp), %rdx
     call    quic_tp_write
+    mov     X23(%rsp), %rdi
+    add     $4, %rdi
+    lea     72(%rsp), %rsi
+    mov     64(%rsp), %rdx
+    MOVE_BYTES_FORWARD
     mov     %rax, X24(%rsp)
     mov     %rax, %rsi
     sub     X23(%rsp), %rsi
@@ -1293,7 +1307,7 @@ LOCAL_FUNCTION quic_client_hello
     mov     X24(%rsp), %rdx
     sub     %r12, %rdx
     CRYPTO_OUT SPACE_INITIAL
-    LEAVE   COPY_LOCALS, 32
+    LEAVE   96, 32
 END_FUNCTION quic_client_hello
 
 /*
@@ -2408,7 +2422,7 @@ END_FUNCTION quic_server_hello
  * r13 the extensions, X23 the end.
  */
 LOCAL_FUNCTION quic_server_flight
-    ENTER   (COPY_LOCALS + CM_LOCALS), 32
+    ENTER   (96 + CM_LOCALS), 32
     xor     %edi, %edi                      /* ServerHello draws our key share first */
     call    quic_server_hello
     test    %rax, %rax
@@ -2425,13 +2439,20 @@ LOCAL_FUNCTION quic_server_flight
     lea     6(%r12), %rdi
     lea     616f(%rip), %rsi
     mov     $13, %edx
-    COPY_BYTES 0, 32
+    MOVE_BYTES_FORWARD
     mov     %rax, %r13
     mov     %rax, %rdi
     mov     $0x0039, %esi
     TLS_PUT16
-    lea     2(%rax), %rdi
+    lea     ST_CONFIG(%r15), %rdi
+    mov     %rbx, %rsi
+    lea     64(%rsp), %rdx
     call    quic_tp_write
+    mov     %r13, %rdi
+    add     $4, %rdi
+    lea     72(%rsp), %rsi
+    mov     64(%rsp), %rdx
+    MOVE_BYTES_FORWARD
     mov     %rax, X23(%rsp)
     mov     %rax, %rsi
     sub     %r13, %rsi
@@ -2487,9 +2508,9 @@ LOCAL_FUNCTION quic_server_flight
     call    quic_app_keys
     movq    $TS_WAIT_CCERT, T_STAGE(%rbp)
     xor     %eax, %eax
-9:  LEAVE   (COPY_LOCALS + CM_LOCALS), 32
+9:  LEAVE   (96 + CM_LOCALS), 32
 END_FUNCTION quic_server_flight
-.space 64  /* retain downstream linked placements */
+.space 80  /* retain downstream linked placements */
 
 /* ---------------------------------------------------------------- Messages in */
 
