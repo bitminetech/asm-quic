@@ -81,7 +81,7 @@ theorem loopGuard {cur : Address} {wire : Wire} {q : Pending} (e : Loaded l a)
     change Cc.ae.eval (Flags.sub .q s.regs.r12 s.regs.r13 s.flags) = _
     rw [unsignedCarry,h.cursor,h.stop]
   have high := h.mem.unread.stop
-  refine ⟨branchCursor u,.block p scope,h.frame.sameMem rfl,h.live,?_,h.sp,h.conn,h.cursor,h.stop,h.stage,h.df,h.mem⟩
+  refine ⟨branchCursor u,.block p scope,h.frame.sameMem rfl,h.live,?_,h.sp,h.conn,h.cursor,h.stop,h.stage,h.df,h.ambient,h.mem⟩
   change (if Cc.ae.eval u.flags then u.rip+6+1201 else u.rip+6) = _
   rw [cond,pc]
   by_cases done : wire.length = 0

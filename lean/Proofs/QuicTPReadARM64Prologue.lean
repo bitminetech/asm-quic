@@ -118,7 +118,8 @@ theorem prologue (e : Loaded l a) (c : Children Arm64.State) :
     Framed a t ∧ Installed os.profile a.b (bytes a.initial.mem) (bytes t.mem) (initialSlots a.initial) ∧
     t.sp = a.b.fp os.profile ∧ t.pc = a.b.entry + 92 ∧
     reg t 19 = a.b.connection ∧ reg t 21 = a.b.start ∧ reg t 22 = a.b.stop ∧
-    reg t 23 = 0 ∧ t.status = .Running := by
+    reg t 23 = 0 ∧ t.status = .Running ∧
+    t.vregs = a.initial.vregs ∧ reg t 18 = reg a.initial 18 := by
   let u1 := opa9b07bfd a.initial
   have g := e.geometry
   have fs : frame os.profile = 256 := by cases os <;> rfl
@@ -484,6 +485,6 @@ theorem prologue (e : Loaded l a) (c : Children Arm64.State) :
     rw [p22,BitVec.add_assoc]; rfl
   have tail : Path engine os.profile a.b (initLog os.profile a.b) u1 u23 :=
     r1.append (r2.append (r3.append (r4.append (r5.append (r6.append (r7.append (r8.append (r9.append (r10.append (r11.append (r12.append (r13.append (r14.append (r15.append (r16.append (r17.append (r18.append (r19.append (r20.append (r21.append (r22)))))))))))))))))))))
-  refine ⟨u23,.append r0 (.block tail (initScope e)),f23,b21,sp1,p23,e.connection,e.start,e.stop,rfl,e.live⟩
+  refine ⟨u23,.append r0 (.block tail (initScope e)),f23,b21,sp1,p23,e.connection,e.start,e.stop,rfl,e.live,rfl,rfl⟩
 
 end Quic.TPRead.ARM64

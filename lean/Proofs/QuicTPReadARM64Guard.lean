@@ -84,11 +84,11 @@ theorem loopGuard {cur : Address} {wire : Wire} {q : Pending} (e : Loaded l a)
   rw [cond]
   by_cases done : wire.length = 0
   · simp only [done,if_true,show a.b.stop.toNat ≤ cur.toNat by omega,decide_true]
-    refine ⟨h.frame,h.live,?_,h.sp,h.conn,h.cursor,h.stop,h.seen,h.mem⟩
+    refine ⟨h.frame,h.live,?_,h.sp,h.conn,h.cursor,h.stop,h.seen,h.ambient,h.mem⟩
     change u.pc + 980 = _
     rw [pc,BitVec.add_assoc];rfl
   · simp only [done,if_false,show ¬ a.b.stop.toNat ≤ cur.toNat by omega,decide_false,Bool.false_eq_true]
-    refine ⟨h.frame,h.live,?_,h.sp,h.conn,h.cursor,h.stop,h.seen,h.mem⟩
+    refine ⟨h.frame,h.live,?_,h.sp,h.conn,h.cursor,h.stop,h.seen,h.ambient,h.mem⟩
     change u.pc + 4 = _
     rw [pc,BitVec.add_assoc];rfl
 

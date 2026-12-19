@@ -116,13 +116,74 @@ theorem Framed.sameMem {s t : Cpu} (f : Framed a s) (same : t.mem = s.mem) :
   rw [same]
   exact f
 
+private theorem ambient1 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (Quic.TPWrite.X86_64.op53 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient2 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init1 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient3 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init2 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient4 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init3 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient5 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init4 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient6 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init5 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient7 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init6 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient8 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init7 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient9 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init8 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient10 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init9 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient11 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init10 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient12 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init11 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient13 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init12 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient14 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init13 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient15 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init14 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient16 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init15 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient17 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init16 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient18 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init17 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient19 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init18 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
+private theorem ambient20 (s : Cpu) :
+    Quic.HeapFree.X86_64.ambient (init19 s) = Quic.HeapFree.X86_64.ambient s := rfl
+
 theorem prologue (e : Loaded l a) (c : Children Cpu) :
     ∃ t, Route engine os.profile a.b c
       (.step (firstEvent a.b) :: (initLog os.profile a.b).map Observation.step) a.initial t ∧
     Framed a t ∧ Installed os.profile a.b (bytes a.initial.mem) (bytes t.mem) (initialSlots a.initial) ∧
     t.regs.rsp = a.b.fp os.profile ∧ t.rip = a.b.entry + 108 ∧
     t.regs.rbx = a.b.connection ∧ t.regs.r12 = a.b.start ∧ t.regs.r13 = a.b.stop ∧
-    t.regs.rbp = a.b.stage os.profile ∧ t.ms = none ∧ t.flags.df = false := by
+    t.regs.rbp = a.b.stage os.profile ∧ t.ms = none ∧ t.flags.df = false ∧
+    Quic.HeapFree.X86_64.ambient t = Quic.HeapFree.X86_64.ambient a.initial := by
   let u1 := Quic.TPWrite.X86_64.op53 a.initial
   have g := e.geometry
   have fs : frame os.profile = 248 := by cases os <;> rfl
@@ -441,11 +502,13 @@ theorem prologue (e : Loaded l a) (c : Children Cpu) :
   have regs : u20.regs = u10.regs := rfl
   refine ⟨u20,.append r0 (.block tail (initScope e)),f20,b16,?_,p20,
     by rw [regs]; exact rbx_10,by rw [regs]; exact r12_10,by rw [regs]; exact r13_10,
-    ?_,live19,e.direction⟩
+    ?_,live19,e.direction,?_⟩
   · change a.initial.regs.rsp-8-8-8-8-8-8-200 = _
     rw [e.stack,Buffers.fp,fs];simp only [BitVec.sub_eq_add_neg,BitVec.add_assoc];rfl
   · change a.initial.regs.rsp-8-8-8-8-8-8-200+96 = _
     have st : stageOffset os.profile = 96 := by cases os <;> rfl
     rw [e.stack,Buffers.stage,Buffers.fp,fs,st];simp only [BitVec.sub_eq_add_neg,BitVec.add_assoc];rfl
+
+  · exact (ambient20 u19).trans ((ambient19 u18).trans ((ambient18 u17).trans ((ambient17 u16).trans ((ambient16 u15).trans ((ambient15 u14).trans ((ambient14 u13).trans ((ambient13 u12).trans ((ambient12 u11).trans ((ambient11 u10).trans ((ambient10 u9).trans ((ambient9 u8).trans ((ambient8 u7).trans ((ambient7 u6).trans ((ambient6 u5).trans ((ambient5 u4).trans ((ambient4 u3).trans ((ambient3 u2).trans ((ambient2 u1).trans (ambient1 a.initial)))))))))))))))))))
 
 end Quic.TPRead.X86_64

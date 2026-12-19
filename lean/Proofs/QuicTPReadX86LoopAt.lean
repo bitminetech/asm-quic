@@ -24,6 +24,7 @@ structure LoopAt (a : Invocation os) (s : Cpu) (off : Nat) (cur : Address)
   stop : s.regs.r13 = a.b.stop
   stage : s.regs.rbp = a.b.stage os.profile
   df : s.flags.df = false
+  ambient : Quic.HeapFree.X86_64.ambient s = Quic.HeapFree.X86_64.ambient a.initial
   mem : LoopMemory os.profile a.b (bytes a.initial.mem) (bytes s.mem) cur wire q
     ((0,mask q.seen) :: saved a.initial)
 
@@ -31,8 +32,8 @@ theorem loopStart (e : Loaded l a) (c : Children Cpu) :
     ∃ t, Route engine os.profile a.b c
       (.step (firstEvent a.b) :: (initLog os.profile a.b).map Observation.step) a.initial t ∧
     LoopAt a t 108 a.b.start (incomingWire a.b (bytes a.initial.mem)) {} := by
-  obtain ⟨t,r,f,words,sp,pc,conn,cur,stop,stage,live,df⟩ := prologue e c
-  refine ⟨t,r,f,live,pc,sp,conn,cur,stop,stage,df,LoopMemory.start e.geometry ?_⟩
+  obtain ⟨t,r,f,words,sp,pc,conn,cur,stop,stage,live,df,ambient⟩ := prologue e c
+  refine ⟨t,r,f,live,pc,sp,conn,cur,stop,stage,df,ambient,LoopMemory.start e.geometry ?_⟩
   rw [show stageOffset os.profile = 96 by cases os <;> rfl]
   exact words
 
