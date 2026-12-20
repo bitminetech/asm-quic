@@ -31,58 +31,58 @@ theorem visitExtension (e : Loaded l a) (room : a.b.lengthRoom)
     (read : extension wire = some (tag,payload,xs)) :
     ∃ t, Route engine os.profile a.b (matcherChildren a rest)
       (visitLog os.profile a.b cur off q tag payload rest.Log) s t ∧
-      ∃ ptr, Inner.Offered a t (endOf (cur+4) payload) xs ptr (offer q tag (off+4) payload) := by
+      Inner.Offered a t (endOf (cur+4) payload) xs (if tag = 57 then cur+4 else mark) (offer q tag (off+4) payload) := by
   let children := protocolChildren a (signatureChildren a rest)
   let octets := Octet.decodedChildren a children
   unfold visitLog
   by_cases tp : tag = 57
   · subst tag
-    rw [if_pos rfl]
+    simp only [if_true]
     cases prior : q.params with
     | none =>
       rw [firstOffer prior]
       obtain ⟨t,run,done⟩ := firstParameters e z octets h read prior
-      exact ⟨t,run,cur+4,done⟩
+      exact ⟨t,run,done⟩
     | some old =>
       have seen : q.params.isSome = true := by rw [prior];rfl
       rw [repeatOffer seen]
       obtain ⟨t,run,done⟩ := repeatParameters e z octets h read seen
-      exact ⟨t,run,mark,done⟩
-  rw [if_neg tp]
+      exact ⟨t,run,done⟩
+  simp only [if_neg tp]
   obtain ⟨u,pre,ready⟩ := arriveExtension e z octets h read
   by_cases t43 : tag = 43
   · rw [if_pos t43]
     subst tag
     obtain ⟨t,run,done⟩ := Inner.processOffers .versions e room z y children (off+4) ready
-    exact ⟨t,pre.append run,mark,done⟩
+    exact ⟨t,pre.append run,done⟩
   rw [if_neg t43]
   by_cases t10 : tag = 10
   · rw [if_pos t10]
     subst tag
     obtain ⟨t,run,done⟩ := Inner.processOffers .groups e room z y children (off+4) ready
-    exact ⟨t,pre.append run,mark,done⟩
+    exact ⟨t,pre.append run,done⟩
   rw [if_neg t10]
   by_cases t51 : tag = 51
   · rw [if_pos t51]
     subst tag
     obtain ⟨t,run,done⟩ := Inner.processShares e room z y children ready (plusHeader pos) (fit.extend (by omega))
-    exact ⟨t,pre.append run,mark,done⟩
+    exact ⟨t,pre.append run,done⟩
   rw [if_neg t51]
   by_cases t13 : tag = 13
   · rw [if_pos t13]
     subst tag
     obtain ⟨t,run,done⟩ := processMatcher .signature e ap sig rest (off+4) ready
-    exact ⟨t,pre.append run,mark,done⟩
+    exact ⟨t,pre.append run,done⟩
   rw [if_neg t13]
   by_cases t16 : tag = 16
   · rw [if_pos t16]
     subst tag
     obtain ⟨t,run,done⟩ := processMatcher .alpn e ap sig rest (off+4) ready
-    exact ⟨t,pre.append run,mark,done⟩
+    exact ⟨t,pre.append run,done⟩
   rw [if_neg t16]
   have skip : tag ∉ [43,10,51,13,16,57] := by simp [t43,t10,t51,t13,t16,tp]
   rw [List.append_nil,skipOffer skip]
   obtain ⟨t,run,done⟩ := ignoreExtension e z octets h read skip
-  exact ⟨t,run,mark,done⟩
+  exact ⟨t,run,done⟩
 
 end Quic.OnClientHello.ARM64
