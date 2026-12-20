@@ -93,7 +93,8 @@ def check(objdump, artifact, target, image, digest):
         require(continuation in instructions, f"no decoded continuation at {continuation:#x}")
         protected.extend([(pc, raw), (continuation, instructions[continuation])])
         calls.append({"caller": caller, "site": hex(pc), "bytes": raw.hex(),
-                      "displacement": entry - pc, "continuation": hex(continuation)})
+                      "displacement": entry - pc, "continuation": hex(continuation),
+                      "continuation_bytes": instructions[continuation].hex()})
     check_ranges(data, regions, relocations, protected, page)
     return {"entry": hex(entry), "format": label, "page_size": page,
             "image_sha256": digest, "calls": calls}
