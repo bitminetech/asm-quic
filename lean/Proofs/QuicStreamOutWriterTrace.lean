@@ -52,22 +52,24 @@ theorem sameWriter (h : Same q q') :
 
 def WriterTrace {α : Type} (model : StreamRead.Model p)
     (schedule : (w : StreamFrame.Registered.Buffers) → Decision w → α)
-    (header : Nat → Prop) (orig : Bytes) (w : StreamFrame.Registered.Buffers) (log : α) :=
+    (header : Nat → Prop) (orig : Bytes) (w : StreamFrame.Registered.Buffers) (log : α) (result : StreamFrame.Result) :=
   ∃ m es, HeaderAgreement w m orig header ∧ Informed model w m header es ∧
-    log = schedule w (choose w m es)
+    StreamFrame.Registered.answer w m = result ∧ log = schedule w (choose w m es)
 
 theorem WriterTrace.paired {α : Type} {model : StreamRead.Model p}
     {schedule : (w : StreamFrame.Registered.Buffers) → Decision w → α}
-    {left right : StreamFrame.Registered.Buffers} {x y : α}
+    {left right : StreamFrame.Registered.Buffers} {x y : α} {uResult vResult : StreamFrame.Result}
     (verified : Equal (StreamRead.requirements model))
-    (u : WriterTrace model schedule header orig left x)
-    (v : WriterTrace model schedule header t right y)
-    (layout : left = right) (agree : HeaderAgreement left orig t header) : x = y := by
+    (u : WriterTrace model schedule header orig left x uResult)
+    (v : WriterTrace model schedule header t right y vResult)
+    (layout : left = right) (agree : HeaderAgreement left orig t header) :
+    x = y ∧ StreamFrame.SameOutput left.q uResult vResult := by
   subst right
-  obtain ⟨a,es,ha,i,rfl⟩ := u
-  obtain ⟨d,fs,hd,j,rfl⟩ := v
+  obtain ⟨a,es,ha,i,rfl,rfl⟩ := u
+  obtain ⟨d,fs,hd,j,rfl,rfl⟩ := v
   have eq : HeaderAgreement left a d header :=
     fun k hit => (ha k hit).trans ((agree k hit).trans (hd k hit).symm)
-  rw [(Informed.paired verified i j eq).1]
+  obtain ⟨same,answers⟩ := Informed.paired verified i j eq
+  exact ⟨congrArg (schedule left) same,answers⟩
 
 end Quic.StreamOut.Registered

@@ -37,6 +37,7 @@ def WriterObserved (a : Invocation os) (layout : WriterMap os.profile) (ring : L
     (q : Quic.StreamOut.State) (job : Transfer) (log : WriterLog) :=
   WriterTrace (StreamFrame.ARM64.readerModel os) (writerSchedule os layout ring)
     a.publicHeader (bytes a.initial.mem) (writer a.b a.calls layout q job) log
+    (frameResult a.b (bytes a.initial.mem) q job)
 
 structure WriterReturn (a : Invocation os) (layout : WriterMap os.profile) (q : Quic.StreamOut.State)
     (job : Transfer) (s t : Arm64.State) : Prop where
@@ -61,7 +62,7 @@ theorem AtWriter.run (h : AtWriter a m q job slots s) (e : Loaded l a)
   have value : StreamFrame.Registered.answer (writer a.b a.calls layout q job) (bytes s.mem) =
       frameResult a.b (bytes a.initial.mem) q job := loans.answer e.geometry fixed
   refine ⟨u,_,.call .frame (Call.data.present _) (congrArg some h.pc) ⟨rfl,run⟩ ⟨rfl,checked⟩
-    (fun _ run' => unique _ run'.2),⟨bytes s.mem,es,loans.headersKept e.geometry fixed,info,rfl⟩,
+    (fun _ run' => unique _ run'.2),⟨bytes s.mem,es,loans.headersKept e.geometry fixed,info,value,rfl⟩,
     budget,done.abi,?_,?_⟩
   · rw [← value];exact done.value
   · rw [← value];exact done.effect
@@ -88,9 +89,12 @@ theorem WriterObserved.paired {d : Invocation os} {q' : Quic.StreamOut.State} {x
     (buffers : a.b = d.b) (calls : a.calls = d.calls) (pub : a.publicHeader = d.publicHeader)
     (states : Same q q')
     (agree : StreamFrame.Registered.HeaderAgreement (writer a.b a.calls layout q job)
-      (bytes a.initial.mem) (bytes d.initial.mem) a.publicHeader) : x = y := by
+      (bytes a.initial.mem) (bytes d.initial.mem) a.publicHeader) :
+    x = y ∧ StreamFrame.SameOutput (request a.b.q q job.offset job.count job.fin)
+      (frameResult a.b (bytes a.initial.mem) q job) (frameResult d.b (bytes d.initial.mem) q' job) := by
   unfold WriterObserved at right
   rw [← buffers,← calls,← pub] at right
+  rw [← buffers]
   exact WriterTrace.paired (StreamFrame.ARM64.readerVerified os) left right (sameWriter states) agree
 
 end Quic.StreamOut.ARM64

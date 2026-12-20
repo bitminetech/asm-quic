@@ -1,0 +1,127 @@
+import Proofs.QuicStreamOutFinish
+import Proofs.QuicStreamOutResponse
+import Proofs.QuicStreamOutStage
+import Proofs.QuicStreamOutX86Prefix
+import Proofs.QuicStreamOutX86ClearRetry
+
+namespace Quic.StreamOut.X86_64
+open X86
+open Quic.Baseline Quic.StreamOut.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+open Quic.HeapAlloc (Bytes)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 6000000
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os}
+
+variable {s : Cpu}
+open Quic.HeapFree.Registered (inside)
+open Quic.HeapAlloc.Registered (inside_offset offset_in)
+open Quic.StreamFree.Registered (subvalid subinside submem)
+variable {ring : Load os.profile}
+
+variable {q : Quic.StreamOut.State} {c : Control}
+
+
+open Quic.StreamFree.Registered (wordAt)
+variable {m : Bytes} {job : Transfer} {sel : Selector}
+
+
+variable {tag : Address} {ans : StreamFrame.Result}
+
+variable {layout : WriterMap os.profile}
+
+def AfterFin (a : Invocation os) (t : Cpu) : FinNext → Prop
+  | .more u => DataAt a t 1057 u
+  | .done u => DataAt a t 1339 u
+
+def testFinLog (b : Buffers) : List (Observation WriterLog) :=
+  (retryFlagLog b).map Observation.step ++ (checkEndLog b).map Observation.step
+
+def sentFinLog (p : Profile) (b : Buffers) (kind : Reply) (log : WriterLog) :=
+  let prefixLog := testFinLog b ++ (selectRetryLog b).map Observation.step ++
+    attemptLog p b .finish kind log
+  if kind = .sent then prefixLog ++ (clearRetryLog b).map Observation.step else prefixLog
+
+inductive FinObserved (a : Invocation os) (layout : WriterMap os.profile) (ring : Load os.profile)
+    (q : Quic.StreamOut.State) : List (Observation WriterLog) → Prop where
+  | absent (no : q.has 128 ≠ true) :
+      FinObserved a layout ring q ((retryFlagLog a.b).map Observation.step)
+  | early (lost : q.has 128 = true) (before : q.sent < a.b.q.queue.written) :
+      FinObserved a layout ring q (testFinLog a.b)
+  | attempt {log : WriterLog} (lost : q.has 128 = true) (endReached : a.b.q.queue.written ≤ q.sent)
+      (observed : WriterObserved a layout ring q (retryFin a.b) log) :
+      FinObserved a layout ring q (sentFinLog os.profile a.b
+        (reply (frameResult a.b (bytes a.initial.mem) q (retryFin a.b))) log)
+
+theorem sentFinCost {kind : Reply} {log : WriterLog}
+    (budget : cost (writerCost os.profile) (attemptLog os.profile a.b .finish kind log) ≤
+      24*a.b.q.arena + 8*(retryFin a.b).count + 636) :
+    cost (writerCost os.profile) (sentFinLog os.profile a.b kind log) ≤ 24*a.b.q.arena + 650 := by
+  have n : (retryFin a.b).count = 0 := rfl
+  have first : (retryFlagLog a.b).length ≤ 3 := Nat.le_of_ble_eq_true rfl
+  have second : (checkEndLog a.b).length = 3 := rfl
+  have third : (selectRetryLog a.b).length = 5 := rfl
+  have last : (clearRetryLog a.b).length ≤ 3 := Nat.le_of_ble_eq_true rfl
+  simp only [sentFinLog,testFinLog]
+  split <;> simp only [costAppend,costSteps] <;> omega
+
+theorem throughFin (e : Loaded l a) (img : WriterImage a layout ring)
+    (src : DataAt a s 1011 q) :
+    ∃ t log, Route engine os.profile a.b (writerChild a layout ring) log s t ∧
+      FinObserved a layout ring q log ∧ cost (writerCost os.profile) log ≤ 24*a.b.q.arena + 650 ∧
+      AfterFin a t (finNext a.b (bytes a.initial.mem) q) := by
+  obtain ⟨u,head,check⟩ := checkFinLost e (writerChild a layout ring) src
+  unfold finNext
+  by_cases lost : q.has 128 = true
+  case neg =>
+    rw [if_neg lost] at check
+    rw [if_neg (fun h => lost h.1)]
+    refine ⟨u,_,head,.absent lost,?_,check⟩
+    erw [costSteps]
+    have h : (retryFlagLog a.b).length ≤ 3 := Nat.le_of_ble_eq_true rfl
+    omega
+  rw [if_pos lost] at check
+  obtain ⟨v,test,next⟩ := checkEnd e check
+  have first : Route engine os.profile a.b (writerChild a layout ring) (testFinLog a.b) s v :=
+    .append head (.block test (checkEndScope e))
+  by_cases before : q.sent < a.b.q.queue.written
+  · rw [if_pos before] at next
+    rw [if_neg (fun h => Nat.not_le_of_gt before h.2)]
+    refine ⟨v,_,first,.early lost before,?_,next⟩
+    rw [testFinLog,costAppend,costSteps,costSteps]
+    have h : (retryFlagLog a.b).length ≤ 3 := Nat.le_of_ble_eq_true rfl
+    have j : (checkEndLog a.b).length = 3 := rfl
+    omega
+  have full := Nat.le_of_not_gt before
+  rw [if_neg before] at next
+  rw [if_pos ⟨lost,full⟩]
+  obtain ⟨w,m,path,selected,data⟩ := selectRetry e next
+  obtain ⟨t,log,run,obs,costBound,returned⟩ := throughAttempt e img selected data
+    (by change 0 < 2^64;decide)
+  have steps := (first.append (.block path (selectRetryScope e))).append run
+  let ans := frameResult a.b (bytes a.initial.mem) q (retryFin a.b)
+  have seen := FinObserved.attempt lost full obs
+  have bound := sentFinCost (a := a) costBound
+  by_cases sent : reply ans = .sent
+  · have again := returned.next
+    change DataAt a t (responsePC .finish (reply ans))
+      (afterFrame a.b q (retryFin a.b) ans) at again
+    rw [responsePC,if_pos sent,rejoinPC] at again
+    obtain ⟨out,clear,final⟩ := clearRetry e again
+    refine ⟨out,_,?_,seen,bound,?_⟩
+    · simp only [sentFinLog,show reply (frameResult a.b (bytes a.initial.mem) q (retryFin a.b)) = .sent from sent,if_true] at steps ⊢
+      exact steps.append (.block clear (clearRetryScope e))
+    · rw [postRetry,if_pos sent]
+      exact final
+  · refine ⟨t,_,?_,seen,bound,?_⟩
+    · unfold sentFinLog
+      dsimp only
+      rw [if_neg sent]
+      exact steps
+    · rw [postRetry,if_neg sent]
+      exact returned.stopped sent
+
+end Quic.StreamOut.X86_64

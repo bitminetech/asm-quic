@@ -42,6 +42,7 @@ def WriterObserved (a : Invocation) (layout : WriterMap .linuxRV) (ring : Load .
     (q : Quic.StreamOut.State) (job : Transfer) (log : WriterLog) :=
   WriterTrace (StreamFrame.RISCV64.readerModel) (writerSchedule layout ring)
     a.publicHeader (bytes a a.initial) (writer a.b a.calls layout q job) log
+    (frameResult a.b (bytes a a.initial) q job)
 
 structure WriterReturn (a : Invocation) (layout : WriterMap .linuxRV) (q : Quic.StreamOut.State)
     (job : Transfer) (s t : RAMMachine) : Prop where
@@ -66,7 +67,7 @@ theorem AtWriter.run (h : AtWriter a m q job slots s) (e : Loaded l a)
   have value : StreamFrame.Registered.answer (writer a.b a.calls layout q job) (bytes a s) =
       frameResult a.b (bytes a a.initial) q job := loans.answer e.geometry fixed
   refine ⟨u,_,.call .frame (Call.data.present _) h.pc ⟨rfl,run⟩ ⟨rfl,checked⟩
-    (fun _ run' => unique _ run'.2),⟨bytes a s,es,loans.headersKept e.geometry fixed,info,rfl⟩,
+    (fun _ run' => unique _ run'.2),⟨bytes a s,es,loans.headersKept e.geometry fixed,info,value,rfl⟩,
     budget,done.abi,?_,?_⟩
   · rw [← value];exact done.value
   · rw [← value];exact done.effect
@@ -89,9 +90,12 @@ theorem WriterObserved.paired {d : Invocation} {q' : Quic.StreamOut.State} {x y 
     (buffers : a.b = d.b) (calls : a.calls = d.calls) (pub : a.publicHeader = d.publicHeader)
     (states : Same q q')
     (agree : StreamFrame.Registered.HeaderAgreement (writer a.b a.calls layout q job)
-      (bytes a a.initial) (bytes d d.initial) a.publicHeader) : x = y := by
+      (bytes a a.initial) (bytes d d.initial) a.publicHeader) :
+    x = y ∧ StreamFrame.SameOutput (request a.b.q q job.offset job.count job.fin)
+      (frameResult a.b (bytes a a.initial) q job) (frameResult d.b (bytes d d.initial) q' job) := by
   unfold WriterObserved at right
   rw [← buffers,← calls,← pub] at right
+  rw [← buffers]
   exact WriterTrace.paired (StreamFrame.RISCV64.readerVerified) left right (sameWriter states) agree
 
 end Quic.StreamOut.RISCV64
