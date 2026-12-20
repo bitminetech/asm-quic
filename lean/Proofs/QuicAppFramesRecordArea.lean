@@ -14,6 +14,16 @@ open Quic.StreamRead (address)
 
 open Quic.StreamFrame.Registered (address_add)
 
+theorem addrDistinct {v u : Address} {n m : Nat} (a : (Region.mk v n).Valid)
+    (b : (Region.mk u m).Valid) (dis : (Region.mk v n).Disjoint ⟨u,m⟩)
+    (i j : Nat) (hi : i < n) (hj : j < m) :
+    v + BitVec.ofNat 64 i ≠ u + BitVec.ofNat 64 j := by
+  intro eq
+  have h := inside_offset a (d := i) (w := 1) hi (by decide)
+  have f := inside_offset b (d := j) (w := 1) hj (by decide)
+  rw [eq] at h
+  exact dis (u + BitVec.ofNat 64 j) (submem h (by simp [Region.Contains])) (submem f (by simp [Region.Contains]))
+
 variable {p : Profile} {b : Buffers} {count : UInt64} {v : Address}
 
 /-- PATH_RESPONSE consumes no recovery slot. -/
