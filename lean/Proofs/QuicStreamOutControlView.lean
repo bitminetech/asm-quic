@@ -19,6 +19,9 @@ def WireView (b : Buffers) (m : Bytes) (xs : List UInt8) :=
 def gateBaseValues (b : Buffers) (s : State) :=
   {s.gate with packetFlags := b.gate.packetFlags, referenceCount := b.gate.referenceCount}
 
+def Leading (b : Buffers) (orig m : Bytes) :=
+  ∀ i < b.q.skip, m (StreamRead.address b.output i).toNat = orig (StreamRead.address b.output i).toNat
+
 structure ControlView (b : Buffers) (orig m : Bytes) (s : State) : Prop where
   room : s.wire.length ≤ b.q.room
   keep : ControlKeep b orig m
@@ -30,8 +33,14 @@ structure ControlView (b : Buffers) (orig m : Bytes) (s : State) : Prop where
   used : wordAt m (b.packet+48) = s.gate.referenceCount.toBitVec
   packet : PacketView b m s.packet
   wire : WireView b m s.wire
+  leading : Leading b orig m
 
 variable {p : Profile} {b : Buffers} {orig m t : Bytes} {s : State} {c : Control}
+
+theorem Geometry.leading (g : Geometry p b) {i : Nat} (hi : i < b.q.skip) :
+    b.wire.Contains (StreamRead.address b.output i) :=
+  Quic.HeapAlloc.Registered.offset_in g.wire (includes (Nat.le_refl (b.q.skip+b.q.room)))
+    (by omega : i < b.q.skip+b.q.room)
 
 theorem Geometry.stateWire (g : Geometry p b) : b.state.Disjoint b.wire :=
   (List.pairwise_cons.mp g.apart).1 _ (by simp)
@@ -85,7 +94,7 @@ theorem ControlView.start (g : Geometry p b) {word : Word} (fields : Inputs b wo
     (original : Views word orig) : ControlView b orig orig (startState b orig) := by
   have gate := GateValues.start g fields original
   refine ⟨Nat.zero_le _,fun _ _ _ _ => rfl,ControlData.start g fields original,?_,gate,?_,
-    gate.flags,gate.used,fun _ _ => rfl,?_⟩
+    gate.flags,gate.used,fun _ _ => rfl,?_,fun _ _ => rfl⟩
   · rw [← original _ (subvalid g.slot (includes (by decide : 8 ≤ 352)))]
     exact fields.generation
   · rw [← original _ (subvalid g.state g.flagRange.1)]
