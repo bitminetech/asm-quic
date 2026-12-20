@@ -42,5 +42,6 @@ structure LiveGate (a : Invocation) (t : RAMMachine) (ctx : GateContext) : Prop 
   arg2 : HasWord t 12 (gateSpace .linuxRV a.b)
   arg3 : HasWord t 13 (localPtr .linuxRV a.b 48)
   arg4 : HasWord t 14 (localPtr .linuxRV a.b 56)
+  sequence : ctx.c = .retire → HasWord t 22 a.b.q.sequence.toBitVec
 
 end Quic.AppFrames.RISCV64
