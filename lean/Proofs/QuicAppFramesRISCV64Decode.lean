@@ -245,8 +245,8 @@ theorem decode_04028563 (s : RAMMachine) (enabled : (currentlyEnabled .Ext_Zicfi
     pauseEnabled, enabled, ↓reduceIte]
   exact ⟨_,rfl,rfl⟩
 
-theorem decode_0549f363 (s : RAMMachine) (enabled : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
-    ∃ op, (encdec_backwards 0x0549f363).run s = .ok op s ∧ supported op = true := by
+theorem decode_05498363 (s : RAMMachine) (enabled : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    ∃ op, (encdec_backwards 0x05498363).run s = .ok op s ∧ supported op = true := by
   unfold encdec_backwards
   simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, decodeReg,
     pauseEnabled, enabled, ↓reduceIte]

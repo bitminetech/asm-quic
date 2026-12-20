@@ -1007,11 +1007,11 @@ LOCAL_FUNCTION quic_app_frames
     mov     (%rsi), %rbx
     add     %r15, %rbx
     movq    $8, 8(%rsp)
-    /* HANDSHAKE_DONE */
+    /* HANDSHAKE_DONE. A one-past-end address of zero still permits the last byte. */
     testq   $CF_DONE_FRAME, C_FLAGS(%rbx)
     jz      1f
     cmp     %r13, %r12
-    jae     1f
+    je      1f
     OUT_GATE 1
     test    %rax, %rax
     jz      1f

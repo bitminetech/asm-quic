@@ -988,12 +988,12 @@ LOCAL_FUNCTION quic_app_frames
     mov     x25, x21
     mov     x9, #8
     str     x9, [sp, #8]
-    /* HANDSHAKE_DONE */
+    /* HANDSHAKE_DONE. A one-past-end address of zero still permits the last byte. */
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_DONE_FRAME
     b.eq    1f
     cmp     x21, x22
-    b.hs    1f
+    b.eq    1f
     MAY_ELICIT 1, 48
     cbz     x0, 1f
     mov     w9, #0x1E

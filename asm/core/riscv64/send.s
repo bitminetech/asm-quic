@@ -1032,11 +1032,11 @@ LOCAL_FUNCTION quic_app_frames
     mv      s11, s3
     li      t0, 8
     sd      t0, (FL + 8)(sp)
-    /* HANDSHAKE_DONE */
+    /* HANDSHAKE_DONE. A one-past-end address of zero still permits the last byte. */
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_DONE_FRAME
     beqz    t0, 1f
-    bgeu    s3, s4, 1f
+    beq     s3, s4, 1f
     MAY_ELICIT 1, 48
     beqz    a0, 1f
     li      t0, 0x1E
