@@ -8,7 +8,7 @@ open Quic.ShellSockaddr hiding Buffers EntryBuffers ByteResult
 
 def linkedEntry : Profile → Address
   | .linuxArm => 0x251da0
-  | .linuxRV => 0x517d0
+  | .linuxRV => 0x517c0
   | .linuxX86 => 0x2438a0
   | .macosArm => 0x100014040
   | .macosX86 => 0x1000144b0
@@ -17,7 +17,7 @@ def linkedEntry : Profile → Address
 
 def linkedCalls : Profile → List Address
   | .linuxArm => [0x251fb4, 0x251fd0, 0x252194]
-  | .linuxRV => [0x51982, 0x5199a, 0x51b38]
+  | .linuxRV => [0x51972, 0x5198a, 0x51b28]
   | .linuxX86 => [0x243a6b, 0x243a88, 0x243bef]
   | .macosArm => [0x100014284, 0x1000142a0, 0x10001445c]
   | .macosX86 => [0x1000146d0, 0x1000146ed, 0x100014849]
