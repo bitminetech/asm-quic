@@ -1173,11 +1173,9 @@ LOCAL_FUNCTION quic_stream_out
     mov     (S_LOST + 8)(%rbp), %rdx
     sub     %rdi, %rdx
     xor     %esi, %esi
-    call    quic_stream_frame
-    cmp     $-1, %rax
-    je      9f
-    mov     %rdx, %r12
-    test    %rax, %rax
+    xor     %eax, %eax
+    jmp     70f
+71: test    %rax, %rax
     jz      9f
     add     S_LOST(%rbp), %rax
     mov     %rax, S_LOST(%rbp)
@@ -1197,11 +1195,9 @@ LOCAL_FUNCTION quic_stream_out
     mov     S_WRITTEN(%rbp), %rdi
     mov     $1, %esi
     xor     %edx, %edx
-    call    quic_stream_frame
-    cmp     $-1, %rax
-    je      9f
-    mov     %rdx, %r12
-    andq    $~SF_FIN_LOST, S_FLAGS(%rbp)
+    mov     $1, %eax
+    jmp     70f
+72: andq    $~SF_FIN_LOST, S_FLAGS(%rbp)
 6:  mov     S_SENT(%rbp), %r8               /* new bytes */
     mov     S_WRITTEN(%rbp), %r9
     mov     %r9, %rdx
@@ -1234,17 +1230,49 @@ LOCAL_FUNCTION quic_stream_out
     test    %rdx, %rdx
     jz      9f
 62: mov     %r8, %rdi
-    mov     %rsi, (SC_FRAME + 64)(%r14)
-    mov     %rdx, (SC_FRAME + 72)(%r14)
+    mov     $2, %eax
+70: mov     %eax, 80(%rsp)
+    mov     %rdi, 0(%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     SC_SLOT(%r14), %rax
+    mov     %rax, 24(%rsp)
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     SC_SPREC(%r14), %rax
+    mov     SP_FLAGS(%rax), %rax
+    mov     %rax, 40(%rsp)
+    mov     %r13, %rax
+    sub     %r12, %rax
+    mov     %rax, 48(%rsp)
+    mov     %r12, %rax
+    and     $7, %eax
+    mov     %rax, 56(%rsp)
+    mov     %r15, %rdi
+    mov     %rbp, %rsi
+    mov     %rsp, %rdx
+    mov     SC_PACKET(%r14), %rcx
+    mov     %r12, %r8
+    and     $-8, %r8
+    lea     64(%rsp), %r9
     call    quic_stream_frame
-    cmp     $-1, %rax
-    je      9f
-    mov     %rdx, %r12
+    test    %rax, %rax
+    jnz     9f
+    mov     72(%rsp), %rdx
+    test    %rdx, %rdx
+    jz      9f
+    add     %rdx, %r12
+    mov     64(%rsp), %rax
+    cmpl    $0, 80(%rsp)
+    je      71b
+    cmpl    $1, 80(%rsp)
+    je      72b
     add     %rax, S_SENT(%rbp)
     add     %rax, C_TX_SENT(%rbx)
-    cmp     (SC_FRAME + 72)(%r14), %rax
+    cmp     16(%rsp), %rax
     jb      9f                              /* not all fit: no FIN yet */
-    cmpq    $0, (SC_FRAME + 64)(%r14)
+    cmpq    $0, 8(%rsp)
     je      9f
     orq     $SF_FIN_SENT, S_FLAGS(%rbp)
 9:  mov     %r12, %rax                      /* the position after */
@@ -1273,123 +1301,140 @@ LOCAL_FUNCTION quic_stream_ref
     ret
 END_FUNCTION quic_stream_ref
 
-/*
- * quic_stream_frame(offset, fin, n) -> rax the bytes of the stream from offset
- * put in one STREAM frame with the FIN when fin and all n fit, or -1 when no
- * frame fits (0 bytes with a FIN is a frame); rdx the position after.
- * rbp the stream, r12 the position, r13 end; SC_SLOT the slot.
- * X24 the frame overhead, X26 the bytes that fit.
- */
+/* quic_stream_frame(state, stream, request, packet, output, report).
+ * Request words are offset, FIN, count, slot, connection offset,
+ * space flags, room and initial skip in the aligned output.
+ * On status zero the report gives payload bytes and total bytes. */
 LOCAL_FUNCTION quic_stream_frame
-    ENTER   0, 128
-    mov     %rdi, (32 + 0)(%rsp)
-    mov     %rsi, (32 + 8)(%rsp)
-    mov     %rdx, (32 + 16)(%rsp)
-    MAY_ELICIT 1, 112
+    ENTER   0, 96
+    mov     %rdi, %r15                     /* state */
+    mov     %rsi, %rbp                     /* stream */
+    mov     %rdx, %r13                     /* request */
+    mov     %rcx, %rbx                     /* packet */
+    mov     %r8, %r12                      /* aligned output */
+    mov     %r9, %r14                      /* report */
+    movq    $1, 112(%rsp)
+    mov     32(%r13), %rdi
+    add     %r15, %rdi
+    lea     PK_FLAGS(%rbx), %rsi
+    lea     40(%r13), %rdx
+    lea     112(%rsp), %rcx
+    lea     120(%rsp), %r8
+    call    quic_may_elicit
+    mov     120(%rsp), %rax
     test    %rax, %rax
     jz      8f
-    mov     S_ID(%rbp), %rax
-    mov     %rax, (32 + 32)(%rsp)
-    lea     (32 + 32)(%rsp), %rdi
-    lea     (32 + 24)(%rsp), %rsi
-    call    quic_vlen
-    mov     (32 + 24)(%rsp), %rax
-    mov     %rax, X24(%rsp)
-    lea     (32 + 0)(%rsp), %rdi
-    lea     (32 + 24)(%rsp), %rsi
-    call    quic_vlen
-    mov     (32 + 24)(%rsp), %rax
-    add     X24(%rsp), %rax
-    add     $3, %rax                        /* type and a 2-byte length */
-    mov     %rax, X24(%rsp)
-    mov     %r13, %rcx
-    sub     %r12, %rcx
-    cmp     %rcx, %rax
-    jae     8f
-    sub     %rax, %rcx                      /* bytes that fit */
-    mov     (32 + 16)(%rsp), %rdx
-    mov     %rdx, X26(%rsp)
-    cmp     %rdx, %rcx
-    jae     11f
-    mov     %rcx, X26(%rsp)
-11: mov     (32 + 8)(%rsp), %rsi
-    cmp     %rdx, X26(%rsp)
-    je      12f                             /* the FIN only when all fit */
-    xor     %esi, %esi
-12: mov     %rsi, (32 + 8)(%rsp)
-    cmpq    $0, X26(%rsp)
-    jne     1f
-    test    %rsi, %rsi
+    mov     (%r13), %rax
+    shr     $48, %rax
+    jnz     7f
+    mov     8(%r13), %rax
+    or      16(%r13), %rax
     jz      8f
-1:  mov     %r12, 128(%rsp)                /* frame start, until payload succeeds */
-    mov     %esi, %eax                      /* OFF and LEN */
-    or      $0x0E, %eax
-    movb    %al, (%r12)
-    lea     1(%r12), %rdi
-    mov     S_ID(%rbp), %rsi
-    QUIC_VPUT_WIRE 96
-    mov     %rax, %rdi
-    mov     (32 + 0)(%rsp), %rsi
-    QUIC_VPUT_WIRE 96
-    mov     %rax, %rdi
-    mov     X26(%rsp), %rsi
-    mov     %rsi, 64(%rsp)
-    mov     %rdi, 80(%rsp)
-    lea     64(%rsp), %rdi
-    lea     72(%rsp), %rsi
-    call    quic_vput2
-    mov     80(%rsp), %rax
-    mov     72(%rsp), %cl
-    mov     %cl, 0(%rax)
-    mov     73(%rsp), %cl
-    mov     %cl, 1(%rax)
-    add     $2, %rax
-    mov     %rax, %r12
-    mov     (32 + 0)(%rsp), %rax
-    mov     %rax, 88(%rsp)
-    mov     X26(%rsp), %rax
-    mov     %rax, 96(%rsp)
-    mov     ST_SIZE(%r15), %rax
-    mov     %rax, 104(%rsp)
-    mov     %r12, %r8
-    and     $-8, %r8                        /* align the output buffer base */
-    mov     %r13, %rax
-    sub     %r8, %rax
+
+    /* The two encoded widths determine how much payload can follow. */
+    movq    $8, (%rsp)
+    lea     S_ID(%rbp), %rdi
+    mov     %rsp, %rsi
+    lea     8(%rsp), %rdx
+    call    quic_vput
+    test    %eax, %eax
+    jnz     7f
+    mov     %r13, %rdi
+    mov     %rsp, %rsi
+    lea     24(%rsp), %rdx
+    call    quic_vput
+    test    %eax, %eax
+    jnz     7f
+    mov     8(%rsp), %rax
+    add     24(%rsp), %rax
+    add     $3, %rax
+    mov     48(%r13), %rcx
+    sub     %rax, %rcx
+    jb      6f
+    mov     16(%r13), %rdx
+    mov     8(%r13), %rsi
+    cmp     %rdx, %rcx
+    jae     1f
+    test    %rcx, %rcx
+    jz      6f
+    mov     %rcx, %rdx
+    xor     %esi, %esi
+1:  mov     %rsi, 56(%rsp)
+    mov     %rdx, 40(%rsp)
+    lea     (%rax,%rdx), %rcx
+    mov     %rcx, 120(%rsp)
+    mov     56(%r13), %rcx
+    add     %rcx, %rax
     mov     %rax, 112(%rsp)
-    mov     %r12, %rax
-    sub     %r8, %rax
-    mov     %rax, 120(%rsp)
+    add     48(%r13), %rcx
+    mov     %rcx, 104(%rsp)
+    lea     40(%rsp), %rdi
+    lea     48(%rsp), %rsi
+    call    quic_vput2
+
+    mov     (%r13), %rax
+    mov     %rax, 80(%rsp)
+    mov     40(%rsp), %rax
+    mov     %rax, 88(%rsp)
+    mov     ST_SIZE(%r15), %rax
+    mov     %rax, 96(%rsp)
     mov     %rbp, %rdi
     mov     %r15, %rsi
-    lea     88(%rsp), %rdx
-    lea     104(%rsp), %rcx
+    lea     80(%rsp), %rdx
+    lea     96(%rsp), %rcx
+    mov     %r12, %r8
     call    quic_stream_read
     test    %rax, %rax
     jnz     7f
-    add     X26(%rsp), %r12
-    mov     X26(%rsp), %r8
-    shl     $48, %r8
-    or      (32 + 0)(%rsp), %r8
-    movb    $FR_STREAM, SC_FRAME(%r14)
-    mov     (32 + 8)(%rsp), %rsi
-    movb    %sil, (SC_FRAME + 1)(%r14)
+
+    /* Publish the header and reference only after queue validation. */
+    mov     56(%rsp), %eax
+    or      $0x0e, %eax
+    mov     56(%r13), %rdi
+    add     %r12, %rdi
+    mov     %al, (%rdi)
+    inc     %rdi
+    lea     16(%rsp), %rsi
+    mov     8(%rsp), %rcx
+    rep movsb
+    lea     32(%rsp), %rsi
+    mov     24(%rsp), %rcx
+    rep movsb
+    mov     48(%rsp), %al
+    mov     %al, (%rdi)
+    mov     49(%rsp), %al
+    mov     %al, 1(%rdi)
+    movb    $FR_STREAM, 64(%rsp)
+    mov     56(%rsp), %al
+    mov     %al, 65(%rsp)
     movl    S_GEN(%rbp), %edx
-    movw    %dx, (SC_FRAME + 2)(%r14)
-    mov     SC_SLOT(%r14), %rcx
-    movl    %ecx, (SC_FRAME + 4)(%r14)
-    mov     %r8, (SC_FRAME + 8)(%r14)
-    REF_ARGS
+    movw    %dx, 66(%rsp)
+    mov     24(%r13), %eax
+    mov     %eax, 68(%rsp)
+    mov     40(%rsp), %rax
+    shl     $48, %rax
+    or      (%r13), %rax
+    mov     %rax, 72(%rsp)
+    mov     %rbx, %rdi
+    lea     64(%rsp), %rsi
     call    quic_add_ref
-    mov     SC_PACKET(%r14), %rdi
-    add     $PK_FLAGS, %rdi
+    lea     PK_FLAGS(%rbx), %rdi
     call    quic_elicit
-    mov     X26(%rsp), %rax
+    mov     40(%rsp), %rax
+    mov     120(%rsp), %rdx
+    jmp     5f
+8:  xor     %eax, %eax
+    xor     %edx, %edx
+5:  mov     %rax, (%r14)
+    mov     %rdx, 8(%r14)
+    xor     %eax, %eax
     jmp     9f
-7:  mov     128(%rsp), %r12
-8:  mov     $-1, %rax
-9:  mov     %r12, %rdx                      /* the position after */
-    LEAVE   0, 128
+6:  mov     $1, %eax
+    jmp     9f
+7:  mov     $2, %eax
+9:  LEAVE   0, 96
 END_FUNCTION quic_stream_frame
+    .space  48, 0  /* Keep following linked helpers at their established addresses. */
 
 /*
  * Validate the linked send queue against the caller's arena extent. A positive

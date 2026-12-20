@@ -47,9 +47,9 @@ WRAPPER = "quic_append_in"
 LEAF = "quic_tls_append"
 WINDOWS = {
     "StreamRead": {
-        "arm64": "47b75ccd0a725ebc90314a93bfe56179e8c3017874826b81d59320d2895d3747",
-        "x86_64": "8e92b25420b9491f3ea6608b335c01025715cf81eb6b176bc6234b7924f15f12",
-        "riscv64": "7d3b422bb9f5316e4b5d1b03a7fcc0e1b7938acc3e1f7470786a2937f855f709"
+        "arm64": "0b33f391f283a81bf0bda4fdf0bc716735c151670d68d1f7e55c4e1d5b5585a1",
+        "x86_64": "591e6926b3e8ac08ce3bfb341668861e8c6860c920a103a3e15682a4405d72b9",
+        "riscv64": "27274b3ea4b244ec35ca64457d42726bdcfaf095e2e40b6475b8b7e9fa73d2f2"
     },
     "CertMessage": {
         "arm64": "e7b140029439f1c43e4620245341c8a82468aa95f9326514db14b76a4f9f7f3c",

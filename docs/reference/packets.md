@@ -1719,6 +1719,7 @@ quic_stream_out(stream) -> next
 - Writes RESET_STREAM, STOP_SENDING and MAX_STREAM_DATA.
 - Writes STREAM frames: lost ranges first, then new bytes within the flow control limits.
 - Adds the FIN with the last byte.
+- Uses one call site for lost ranges, a repeated FIN and new bytes. Advances the cursor by the reported wire length only after a successful write. Uses the separate payload count for range and flow-control accounting.
 
 ### Function never
 
@@ -1726,7 +1727,7 @@ quic_stream_out(stream) -> next
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
 
 ### ABI
 
@@ -1806,39 +1807,59 @@ Writes one STREAM frame.
 ### Signature
 
 ```
-quic_stream_frame(offset, fin, n) -> (bytes, next)
+quic_stream_frame(state, stream, request, packet, output, report) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `offset` | input | u64 |
-| `fin` | input | u64: 1 to send the FIN with the last byte |
-| `n` | input | u64 |
+| `state` | input | State arena with its byte extent at `ST_SIZE` |
+| `stream` | input | 352-byte stream record, which may be part of the arena |
+| `request` | input | Eight little-endian u64 words in the order below |
+| `packet` | state | 160-byte packet record under construction |
+| `output` | output | Aligned byte buffer of extent `skip + room` |
+| `report` | output | Two little-endian u64 words giving the payload count and total wire length |
+
+The request gives the stream offset, FIN bit, requested byte count, stream slot, connection byte offset from the state base, packet space flags, available room and leading skip. The skip is the distance from the aligned output base to the caller's packet cursor.
+
+### Returns
+
+- `QUIC_OK` reports both lengths. Two zeros indicate deferral. A FIN alone reports zero payload bytes and a positive wire length.
+- `QUIC_BUFFER_TOO_SMALL` means that the header cannot fit, or that a positive request has no room for a payload byte.
+- `QUIC_INVALID_ARGUMENT` means that an admitted offset cannot fit the recovery record, or that the queue reader rejected the requested range or its metadata.
+
+### Caller must
+
+- Supply stable inputs and accessible, nonwrapping extents with 8-byte-aligned bases. Each writable argument must be exclusive and disjoint from every other argument, the stack, code and constants, including physical aliases.
+- Supply the actual arena size, an aligned connection offset with its admission fields inside the arena, a stream ID below 2^62, a 32-bit slot, a FIN bit of zero or one, a skip below eight and at most 1,200 bytes of room.
+- Satisfy the send queue ownership and disclosure conditions of `quic_stream_read`. Keep the sent-record and packet metadata consistent with the stream and connection.
+- Treat the request, addresses, record and queue metadata, status and lengths as public. Keep payload bytes private and protect the completed packet before transmission.
+- Consume only the reported wire bytes beginning at the cursor. Discard failed outputs, which can contain a provisional payload prefix.
 
 ### Function does
 
-- Puts as many of the n bytes as fit, with the FIN when fin is 1 and all fit.
-- Returns the bytes put, or -1 when no frame fits; and the position after.
-- A frame of 0 bytes with the FIN counts.
+- Checks admission with one reference required. Defers on denial. After checking offset representability, also defers an empty request without FIN.
+- Encodes the stream ID and offset as shortest varints. Reserves a two-byte length and copies as many requested bytes as fit. Sets FIN exactly when requested and all bytes fit. A header alone suffices for an empty FIN.
+- On a write, appends one STREAM recovery reference with the low 16 generation bits, slot, FIN, 48-bit offset and payload count. Marks the packet ack-eliciting.
+- Preserves the packet on failure and deferral. Preserves bytes before the cursor and beyond the available room on every path.
 
 ### Function never
 
-- Makes an OS call.
+- Reads pre-call output bytes, retains borrowed pointers, allocates storage or calls the OS.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own: 192 bytes on x86-64 (return address included), 224 bytes on ARM64, 240 bytes on RISC-V.
+- A packet holds at most six references. A starting offset of 2^48 or more cannot be packed into the recovery record.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_stream_frame`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the stream in x20, rbp, s2; the position in x21, r12, s3; the end of the room in x22, r13, s4; the packet being built in x23, the SC_PACKET scratch word, s5; its space record in x26, the SC_SPREC scratch word, s8; the stream slot in x25, the SC_SLOT scratch word, s7.
-- It returns two values: x0, rax or a0, then x1, rdx or a1.
-- Argument order: `offset`, `fin`, `n`.
+- Argument order: `state`, `stream`, `request`, `packet`, `output`, `report`.
+- Returns the unsigned 64-bit status in RAX, x0 or a0.
 
 ## Function `quic_stream_read`
 

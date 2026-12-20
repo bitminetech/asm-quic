@@ -13,7 +13,7 @@ theorem header_length (q : Request) (h : representable q) (p : Plan) :
     Vput.loopBytes_length,Vput2.encode_bytes,overhead,← Vput.width_eq]
   omega
 
-theorem read_fits (q : Request) (h : representable q) :
+theorem read_fits (q : Request) (h : representable q) (room : overhead q h ≤ q.room) :
     StreamRead.destinationFits (readRequest q h (plan q h)) := by
   simp only [StreamRead.destinationFits,readRequest,plan]
   omega
@@ -96,7 +96,7 @@ theorem exact_fin (allow : admitted q = true) (fit : representable q) (fin : q.f
     (empty : q.count = 0) (room : q.room = overhead q fit) :
     reference q md data = .sent (plan q fit) (header q fit (plan q fit)) := by
   have zero : (plan q fit).count = 0 := by simp [plan,empty]
-  have read := StreamRead.zero_copy _ q.queue md data (read_fits q fit) zero
+  have read := StreamRead.zero_copy _ q.queue md data (read_fits q fit (Nat.le_of_eq room.symm)) zero
   simp [reference,allow,fit,fin,empty,room,read]
 
 end Quic.StreamFrame

@@ -1126,7 +1126,7 @@ END_FUNCTION quic_app_frames
  * s2 the stream, s7 the stream slot.
  */
 LOCAL_FUNCTION quic_stream_out
-    ENTER   0, 64
+    ENTER   0, 80
     mv      s2, a0
     sub     t0, s2, s9
     sd      t0, FL(sp)
@@ -1218,11 +1218,9 @@ LOCAL_FUNCTION quic_stream_out
     sub     a2, t2, t1
     mv      a0, t1
     li      a1, 0
-    call    quic_stream_frame
-    li      t0, -1
-    beq     a0, t0, 9f
-    mv      s3, a1
-    beqz    a0, 9f
+    li      s6, 0
+    j       70f
+71: beqz    a0, 9f
     ld      t1, S_LOST(s2)
     ld      t2, (S_LOST + 8)(s2)
     add     t1, t1, a0
@@ -1244,11 +1242,9 @@ LOCAL_FUNCTION quic_stream_out
     mv      a0, t2
     li      a1, 1
     li      a2, 0
-    call    quic_stream_frame
-    li      t0, -1
-    beq     a0, t0, 9f
-    mv      s3, a1
-    ld      t0, S_FLAGS(s2)
+    li      s6, 1
+    j       70f
+72: ld      t0, S_FLAGS(s2)
     andi    t0, t0, ~SF_FIN_LOST
     sd      t0, S_FLAGS(s2)
 6:  ld      t1, S_SENT(s2)                  # new bytes
@@ -1279,14 +1275,36 @@ LOCAL_FUNCTION quic_stream_out
 61: bnez    a1, 62f
     beqz    a2, 9f
 62: mv      a0, t1
-    sd      a1, (SC_FRAME + 64)(s10)
-    sd      a2, (SC_FRAME + 72)(s10)
+    li      s6, 2
+70: sd      a0, FL(sp)
+    sd      a1, (FL + 8)(sp)
+    sd      a2, (FL + 16)(sp)
+    sd      s7, (FL + 24)(sp)
+    sub     t0, s1, s9
+    sd      t0, (FL + 32)(sp)
+    ld      t0, SP_FLAGS(s8)
+    sd      t0, (FL + 40)(sp)
+    sub     t0, s4, s3
+    sd      t0, (FL + 48)(sp)
+    andi    t0, s3, 7
+    sd      t0, (FL + 56)(sp)
+    mv      a0, s9
+    mv      a1, s2
+    addi    a2, sp, FL
+    mv      a3, s5
+    andi    a4, s3, -8
+    addi    a5, sp, (FL + 64)
     call    quic_stream_frame
-    li      t0, -1
-    beq     a0, t0, 9f
-    mv      s3, a1
-    ld      a1, (SC_FRAME + 64)(s10)
-    ld      a2, (SC_FRAME + 72)(s10)
+    bnez    a0, 9f
+    ld      a1, (FL + 72)(sp)
+    beqz    a1, 9f
+    add     s3, s3, a1
+    ld      a0, (FL + 64)(sp)
+    beqz    s6, 71b
+    li      t0, 1
+    beq     s6, t0, 72b
+    ld      a1, (FL + 8)(sp)
+    ld      a2, (FL + 16)(sp)
     ld      t1, S_SENT(s2)
     add     t1, t1, a0
     sd      t1, S_SENT(s2)
@@ -1299,7 +1317,7 @@ LOCAL_FUNCTION quic_stream_out
     ori     t0, t0, SF_FIN_SENT
     sd      t0, S_FLAGS(s2)
 9:  mv      a0, s3                          # the position after
-    LEAVE   0, 64
+    LEAVE   0, 80
 END_FUNCTION quic_stream_out
 
 /* Append the stream control reference to the exclusively borrowed packet. */
@@ -1324,105 +1342,139 @@ LOCAL_FUNCTION quic_stream_ref
     ret
 END_FUNCTION quic_stream_ref
 
-/*
- * quic_stream_frame(offset, fin, n) -> a0 the bytes of the stream from offset
- * put in one STREAM frame with the FIN when fin and all n fit, or -1 when no
- * frame fits (0 bytes with a FIN is a frame); a1 the position after.
- * s2 the stream, s3 the position, s4 end, s5 the packet, s7 the slot.
- */
+/* quic_stream_frame(state, stream, request, packet, output, report).
+ * Request words are offset, FIN, count, slot, connection offset,
+ * space flags, room and initial skip in the aligned output.
+ * On status zero the report gives payload bytes and total bytes. */
 LOCAL_FUNCTION quic_stream_frame
     ENTER   0, 128
-    sd      a0, (FL + 0)(sp)
-    sd      a1, (FL + 8)(sp)
-    sd      a2, (FL + 16)(sp)
+    mv      s9, a0
+    mv      s2, a1
+    mv      s4, a2
+    mv      s5, a3
+    mv      s3, a4
+    mv      s7, a5
+    ld      s1, 32(s4)
+    add     s1, s1, s9
+    addi    s8, s4, 40
     MAY_ELICIT 1, 112
     beqz    a0, 8f
-    ld      t0, S_ID(s2)
-    sd      t0, (FL + 32)(sp)
-    addi    a0, sp, (FL + 32)
-    addi    a1, sp, (FL + 24)
-    call    quic_vlen
-    ld      s6, (FL + 24)(sp)
-    addi    a0, sp, (FL + 0)
-    addi    a1, sp, (FL + 24)
-    call    quic_vlen
+    ld      t0, 0(s4)
+    srli    t0, t0, 48
+    bnez    t0, 7f
+    ld      t0, 8(s4)
+    ld      t1, 16(s4)
+    or      t0, t0, t1
+    beqz    t0, 8f
+
+    # The two encoded widths determine how much payload can follow.
+    li      t0, 8
+    sd      t0, FL(sp)
+    addi    a0, s2, S_ID
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
+    call    quic_vput
+    beqz    a0, 97f
+    j       7f
+97: mv      a0, s4
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 24)
+    call    quic_vput
+    beqz    a0, 97f
+    j       7f
+97: ld      s6, (FL + 8)(sp)
     ld      t0, (FL + 24)(sp)
     add     s6, s6, t0
-    addi    s6, s6, 3                       # type and a 2-byte length
-    sub     t0, s4, s3
-    bgeu    s6, t0, 8f
-    sub     t0, t0, s6                      # bytes that fit
-    ld      t1, (FL + 16)(sp)
-    mv      s8, t1
-    bgeu    t0, t1, 11f
-    mv      s8, t0
-11: ld      a1, (FL + 8)(sp)
-    beq     s8, t1, 12f                     # the FIN only when all fit
-    li      a1, 0
-12: sd      a1, (FL + 8)(sp)
-    bnez    s8, 1f
-    beqz    a1, 8f
-1:  sd      s3, (FL + 56)(sp)                # frame start, until payload succeeds
-    li      t0, 0x0E                        # OFF and LEN
-    or      t0, t0, a1
-    sb      t0, 0(s3)
-    addi    a0, s3, 1
-    ld      a1, S_ID(s2)
-    QUIC_VPUT_WIRE (FL + 64)
-    ld      a1, (FL + 0)(sp)
-    QUIC_VPUT_WIRE (FL + 64)
-    mv      a1, s8
-    sd      a1, (FL + 32)(sp)
-    sd      a0, (FL + 48)(sp)
-    addi    a0, sp, (FL + 32)
-    addi    a1, sp, (FL + 40)
+    addi    s6, s6, 3
+    ld      t0, 48(s4)
+    ld      t1, 56(s4)
+    bltu    t0, s6, 6f
+    sub     t2, t0, s6
+    ld      t3, 8(s4)
+    ld      s8, 16(s4)
+    bgeu    t2, s8, 1f
+    beqz    t2, 6f
+    mv      s8, t2
+    li      t3, 0
+1:  sd      t3, (FL + 56)(sp)
+    sd      s8, (FL + 40)(sp)
+    add     t0, t0, t1
+    add     t2, s6, t1
+    add     s6, s6, s8
+    sd      t0, (FL + 104)(sp)
+    sd      t2, (FL + 112)(sp)
+    addi    a0, sp, (FL + 40)
+    addi    a1, sp, (FL + 48)
     call    quic_vput2
-    ld      a0, (FL + 48)(sp)
-    lbu     a2, (FL + 40)(sp)
-    sb      a2, 0(a0)
-    lbu     a2, (FL + 41)(sp)
-    sb      a2, 1(a0)
-    addi    a0, a0, 2
-    mv      s3, a0
-    ld      t0, (FL + 0)(sp)
+    ld      t0, 0(s4)
     sd      t0, (FL + 80)(sp)
     sd      s8, (FL + 88)(sp)
     ld      t0, ST_SIZE(s9)
-    andi    a4, s3, -8                     # align the output buffer base
-    sub     t1, s4, a4
-    sub     t2, s3, a4
     sd      t0, (FL + 96)(sp)
-    sd      t1, (FL + 104)(sp)
-    sd      t2, (FL + 112)(sp)
     mv      a0, s2
     mv      a1, s9
     addi    a2, sp, (FL + 80)
     addi    a3, sp, (FL + 96)
+    mv      a4, s3
     call    quic_stream_read
     bnez    a0, 7f
-    add     s3, s3, s8
-    ld      t0, (FL + 0)(sp)
-    slli    a4, s8, 48
-    or      a4, a4, t0
-    li      a0, FR_STREAM
-    sb      a0, SC_FRAME(s10)
-    ld      a1, (FL + 8)(sp)
-    sb      a1, (SC_FRAME + 1)(s10)
-    lwu     a2, S_GEN(s2)
-    sh      a2, (SC_FRAME + 2)(s10)
-    sw      s7, (SC_FRAME + 4)(s10)
-    sd      a4, (SC_FRAME + 8)(s10)
-    REF_ARGS
+
+    # Publish the header and reference only after queue validation.
+    ld      t1, 56(s4)
+    add     s3, s3, t1
+    ld      t1, (FL + 56)(sp)
+    ori     t0, t1, 0x0e
+    sb      t0, 0(s3)
+    addi    s3, s3, 1
+    addi    a1, sp, (FL + 16)
+    ld      a2, (FL + 8)(sp)
+2:  lbu     a0, 0(a1)
+    sb      a0, 0(s3)
+    addi    a1, a1, 1
+    addi    s3, s3, 1
+    addi    a2, a2, -1
+    bnez    a2, 2b
+    addi    a1, sp, (FL + 32)
+    ld      a2, (FL + 24)(sp)
+3:  lbu     a0, 0(a1)
+    sb      a0, 0(s3)
+    addi    a1, a1, 1
+    addi    s3, s3, 1
+    addi    a2, a2, -1
+    bnez    a2, 3b
+    lbu     a0, (FL + 48)(sp)
+    sb      a0, 0(s3)
+    lbu     a0, (FL + 49)(sp)
+    sb      a0, 1(s3)
+    li      t0, FR_STREAM
+    sb      t0, (FL + 64)(sp)
+    sb      t1, (FL + 65)(sp)
+    lwu     t0, S_GEN(s2)
+    sh      t0, (FL + 66)(sp)
+    lwu     t0, 24(s4)
+    sw      t0, (FL + 68)(sp)
+    ld      t0, 0(s4)
+    slli    t1, s8, 48
+    or      t0, t0, t1
+    sd      t0, (FL + 72)(sp)
+    mv      a0, s5
+    addi    a1, sp, (FL + 64)
     call    quic_add_ref
     addi    a0, s5, PK_FLAGS
     call    quic_elicit
-    mv      a0, s8
+    sd      s8, 0(s7)
+    sd      s6, 8(s7)
     j       9f
-7:  ld      s3, (FL + 56)(sp)
-8:  li      a0, -1
-9:  mv      a1, s3                          # the position after
-    LEAVE   0, 128
+8:  sd      zero, 0(s7)
+    sd      zero, 8(s7)
+    li      a0, 0
+    j       9f
+6:  li      a0, 1
+    j       9f
+7:  li      a0, 2
+9:  LEAVE   0, 128
 END_FUNCTION quic_stream_frame
+    .space  16, 0  # Keep following linked helpers at their established addresses.
 
 /*
  * Validate the linked send queue against the caller's arena extent. A positive

@@ -32,7 +32,7 @@ def disassemble(objdump, artifact, isa, image):
     require(entry % alignment == 0, "misaligned Vput2 entry")
     # RV64 includes two bytes from the following NOP in its final aligned fetch.
     size = len(image) - (2 if isa == "riscv64" else 0)
-    edges, reached = [], bytearray()
+    edges, reached, instructions = [], bytearray(), {}
     caller = ""
     for line in text.splitlines():
         label = LABEL.fullmatch(line)
@@ -43,6 +43,9 @@ def disassemble(objdump, artifact, isa, image):
         if not record:
             continue
         site, raw, assembly = int(record[1], 16), record[2].strip(), record[3].strip()
+        if edges and site == edges[-1][1] + len(edges[-1][2]):
+            instructions[site] = (bytes.fromhex(raw) if isa == "x86_64" or " " in raw else
+                                  int(raw, 16).to_bytes(len(raw) // 2, "little"))
         mnemonic, _, operands = assembly.partition("\t")
         target = TARGET_ADDRESS.search(operands) if BRANCHES[isa].fullmatch(mnemonic) else None
         if target and entry <= int(target[1], 16) < entry + len(image):
@@ -58,12 +61,12 @@ def disassemble(objdump, artifact, isa, image):
             reached.extend(encoding)
     require(reached == image[:size], "decoded instruction bytes differ from Lean image")
     require(Counter(caller for caller, _, _ in edges) == CALLERS, "unexpected Vput2 caller roster")
-    return entry, size, edges
+    return entry, size, edges, instructions
 
 
 def check(objdump, artifact, target, image, digest):
     os_name, isa = target.split("-")
-    entry, size, edges = disassemble(objdump, artifact, isa, image)
+    entry, size, edges, instructions = disassemble(objdump, artifact, isa, image)
     root = Path(__file__).resolve().parents[1] / "runner"
     data = artifact.read_bytes()
     if os_name == "macos":
@@ -87,7 +90,16 @@ def check(objdump, artifact, target, image, digest):
                 pe.check_image(artifact, symbol, symbol_digest, SYMBOL, {"x86_64": 0x8664, "arm64": 0xaa64}[isa])
                 regions, relocations = pe_ranges(data)
                 label, page = "PE", 4096
-    check_ranges(data, regions, relocations, [(entry, image), *((pc, raw) for _, pc, raw in edges)], page)
-    return {"entry": hex(entry), "format": label, "image_sha256": digest,
-            "calls": [{"caller": caller, "site": hex(pc), "bytes": raw.hex(),
-                       "continuation": hex(pc + len(raw))} for caller, pc, raw in edges]}
+    protected = [(entry, image)]
+    calls = []
+    for caller, pc, raw in edges:
+        resume = pc + len(raw)
+        require(resume in instructions, f"missing Vput2 continuation at {resume:#x}")
+        after = instructions[resume]
+        require(resume + len(after) <= entry or pc >= entry + len(image),
+                f"call or continuation overlaps Vput2 at {pc:#x}")
+        protected.extend([(pc, raw), (resume, after)])
+        calls.append({"caller": caller, "site": hex(pc), "bytes": raw.hex(),
+                      "continuation": hex(resume), "continuation_bytes": after.hex()})
+    check_ranges(data, regions, relocations, protected, page)
+    return {"entry": hex(entry), "format": label, "image_sha256": digest, "calls": calls}

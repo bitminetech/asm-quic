@@ -49,7 +49,7 @@ def main():
         assert len(bytes.fromhex(edge["bytes"])) == width, target
         architecture = target.split("-", 1)[1]
         assert direct_target(architecture, call, bytes.fromhex(edge["bytes"])) == entry, target
-        status_check = {"x86_64": "4885c0", "arm64": "600200b5", "riscv64": "21e1"}
+        status_check = {"x86_64": "4885c0", "arm64": "a00500b5", "riscv64": "51ed"}
         assert edge["continuation"] == status_check[architecture], target
         actual = pathlib.Path(f"stream-read-{architecture}.bin").read_bytes()
         assert hashlib.sha256(actual).hexdigest() == record["image_sha256"], target

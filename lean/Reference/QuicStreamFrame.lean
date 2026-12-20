@@ -7,8 +7,8 @@ import Reference.QuicVput2
 
 namespace Quic.StreamFrame
 
-/-- The output range begins at the packet cursor. The stream reader
-    borrows an aligned view of the payload, including its leading skip. -/
+/-- The packet cursor is start bytes past the aligned output base.
+    The reader skips the prefix and the complete STREAM header. -/
 structure Request where
   id : UInt64
   offset : UInt64
@@ -51,8 +51,7 @@ def header (q : Request) (fit : representable q) (p : Plan) : List UInt8 :=
     Vput2.encode (UInt64.ofNat p.count) (by have := p.short;change p.count % 2^64 < 16384;omega)
 
 def readRequest (q : Request) (fit : representable q) (p : Plan) : StreamRead.Request :=
-  let skip := (q.start + overhead q fit) % 8
-  ⟨q.offset.toNat,p.count,skip,skip + (q.room - overhead q fit),q.arena⟩
+  ⟨q.offset.toNat,p.count,q.start + overhead q fit,q.start + q.room,q.arena⟩
 
 def recovery (q : Request) (p : Plan) : AddRef.FrameRef :=
   ⟨2,if p.fin then 1 else 0,q.generation.toBitVec.setWidth 16,q.slot.toBitVec,

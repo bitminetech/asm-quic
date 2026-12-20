@@ -1084,7 +1084,7 @@ END_FUNCTION quic_app_frames
  * x20 the stream, x25 the stream generation and slot.
  */
 LOCAL_FUNCTION quic_stream_out
-    ENTER   0, 64
+    ENTER   0, 80
     mov     x20, x0
     sub     x9, x20, x27
     str     x9, [sp]
@@ -1174,11 +1174,9 @@ LOCAL_FUNCTION quic_stream_out
     sub     x2, x11, x10
     mov     x0, x10
     mov     x1, #0
-    bl      quic_stream_frame
-    cmn     x0, #1
-    b.eq    9f
-    mov     x21, x1
-    cbz     x0, 9f
+    mov     x24, #0
+    b       70f
+71: cbz     x0, 9f
     ldp     x10, x11, [x20, #S_LOST]
     add     x10, x10, x0
     str     x10, [x20, #S_LOST]
@@ -1193,18 +1191,15 @@ LOCAL_FUNCTION quic_stream_out
 5:  ldr     x9, [x20, #S_FLAGS]             /* a FIN to send again */
     tst     x9, #SF_FIN_LOST
     b.eq    6f
-    ldr     x10, [x20, #S_SENT]
-    ldr     x11, [x20, #S_WRITTEN]
+    ldp     x11, x10, [x20, #S_WRITTEN]
     cmp     x10, x11
     b.lo    6f
     mov     x0, x11
     mov     x1, #1
     mov     x2, #0
-    bl      quic_stream_frame
-    cmn     x0, #1
-    b.eq    9f
-    mov     x21, x1
-    ldr     x9, [x20, #S_FLAGS]
+    mov     x24, #1
+    b       70f
+72: ldr     x9, [x20, #S_FLAGS]
     bic     x9, x9, #SF_FIN_LOST
     str     x9, [x20, #S_FLAGS]
 6:  ldr     x10, [x20, #S_SENT]             /* new bytes */
@@ -1233,12 +1228,30 @@ LOCAL_FUNCTION quic_stream_out
 61: cbnz    x1, 62f
     cbz     x2, 9f
 62: mov     x0, x10
-    stp     x1, x2, [x28, #(SC_FRAME + 64)]
+    mov     x24, #2
+70: stp     x0, x1, [sp]
+    stp     x2, x25, [sp, #16]
+    sub     x9, x19, x27
+    ldr     x10, [x26, #SP_FLAGS]
+    stp     x9, x10, [sp, #32]
+    sub     x9, x22, x21
+    and     x10, x21, #7
+    stp     x9, x10, [sp, #48]
+    mov     x0, x27
+    mov     x1, x20
+    mov     x2, sp
+    mov     x3, x23
+    and     x4, x21, #-8
+    add     x5, sp, #64
     bl      quic_stream_frame
-    cmn     x0, #1
-    b.eq    9f
-    mov     x21, x1
-    ldp     x1, x2, [x28, #(SC_FRAME + 64)]
+    cbnz    x0, 9f
+    ldp     x0, x1, [sp, #64]
+    cbz     x1, 9f
+    add     x21, x21, x1
+    cbz     x24, 71b
+    cmp     x24, #1
+    b.eq    72b
+    ldp     x1, x2, [sp, #8]
     ldr     x10, [x20, #S_SENT]
     add     x10, x10, x0
     str     x10, [x20, #S_SENT]
@@ -1252,7 +1265,7 @@ LOCAL_FUNCTION quic_stream_out
     orr     x9, x9, #SF_FIN_SENT
     str     x9, [x20, #S_FLAGS]
 9:  mov     x0, x21                         /* the position after */
-    LEAVE   0, 64
+    LEAVE   0, 80
 END_FUNCTION quic_stream_out
 
 /* Append the stream control reference to the exclusively borrowed packet. */
@@ -1274,100 +1287,124 @@ LOCAL_FUNCTION quic_stream_ref
     ret
 END_FUNCTION quic_stream_ref
 
-/*
- * quic_stream_frame(offset, fin, n) -> x0 the bytes of the stream from offset
- * put in one STREAM frame with the FIN when fin and all n fit, or -1 when no
- * frame fits (0 bytes with a FIN is a frame); x1 the position after.
- * x20 the stream, x21 the position, x22 end, x23 the packet, x25 the slot.
- */
+/* quic_stream_frame(state, stream, request, packet, output, report).
+ * Request words are offset, FIN, count, slot, connection offset,
+ * space flags, room and initial skip in the aligned output.
+ * On status zero the report gives payload bytes and total bytes. */
 LOCAL_FUNCTION quic_stream_frame
     ENTER   0, 128
-    stp     x0, x1, [sp]
-    str     x2, [sp, #16]
+    mov     x27, x0
+    mov     x20, x1
+    mov     x22, x2
+    mov     x23, x3
+    mov     x21, x4
+    mov     x25, x5
+    ldr     x19, [x22, #32]
+    add     x19, x27, x19
+    add     x26, x22, #40
     MAY_ELICIT 1, 112
     cbz     x0, 8f
-    ldr     x9, [x20, #S_ID]
-    str     x9, [sp, #32]
-    add     x0, sp, #32
-    add     x1, sp, #24
-    bl      quic_vlen
-    ldr     x24, [sp, #24]
-    mov     x0, sp
-    add     x1, sp, #24
-    bl      quic_vlen
-    ldr     x9, [sp, #24]
-    add     x24, x24, x9
-    add     x24, x24, #3                    /* type and a 2-byte length */
-    sub     x9, x22, x21
-    cmp     x9, x24
-    b.ls    8f
-    sub     x9, x9, x24                     /* bytes that fit */
-    ldr     x10, [sp, #16]
-    cmp     x10, x9
-    csel    x26, x10, x9, ls
-    ldp     x0, x1, [sp]
-    cmp     x26, x10
-    csel    x1, x1, xzr, eq                 /* the FIN only when all fit */
-    str     x1, [sp, #8]
-    cbnz    x26, 1f
-    cbz     x1, 8f
-1:  str     x21, [sp, #56]                  /* frame start, until payload succeeds */
-    mov     w9, #0x0E                       /* OFF and LEN */
-    orr     w9, w9, w1
-    strb    w9, [x21], #1
-    mov     x0, x21
-    ldr     x1, [x20, #S_ID]
-    QUIC_VPUT_WIRE 64
-    ldr     x1, [sp]
-    QUIC_VPUT_WIRE 64
-    mov     x1, x26
-    str     x1, [sp, #32]
-    str     x0, [sp, #48]
-    add     x0, sp, #32
-    add     x1, sp, #40
+    ldr     x9, [x22]
+    lsr     x9, x9, #48
+    cbnz    x9, 7f
+    ldp     x9, x10, [x22, #8]
+    orr     x9, x9, x10
+    cbz     x9, 8f
+
+    /* The two encoded widths determine how much payload can follow. */
+    mov     x9, #8
+    str     x9, [sp]
+    add     x0, x20, #S_ID
+    mov     x1, sp
+    add     x2, sp, #8
+    bl      quic_vput
+    cbnz    x0, 7f
+    mov     x0, x22
+    mov     x1, sp
+    add     x2, sp, #24
+    bl      quic_vput
+    cbnz    x0, 7f
+    ldr     x9, [sp, #8]
+    ldr     x10, [sp, #24]
+    add     x24, x9, x10
+    add     x24, x24, #3
+    ldp     x9, x10, [x22, #48]
+    subs    x11, x9, x24
+    b.lo    6f
+    ldp     x12, x26, [x22, #8]
+    cmp     x11, x26
+    b.hs    1f
+    cbz     x11, 6f
+    mov     x26, x11
+    mov     x12, #0
+1:  str     x12, [sp, #56]
+    str     x26, [sp, #40]
+    add     x9, x9, x10
+    add     x11, x24, x10
+    add     x24, x24, x26
+    stp     x9, x11, [sp, #104]
+    add     x0, sp, #40
+    add     x1, sp, #48
     bl      quic_vput2
-    ldr     x0, [sp, #48]
-    ldrb    w2, [sp, #40]
-    strb    w2, [x0]
-    ldrb    w2, [sp, #41]
-    strb    w2, [x0, #1]
-    add     x0, x0, #2
-    mov     x21, x0
-    ldr     x9, [sp]
+    ldr     x9, [x22]
     stp     x9, x26, [sp, #80]
     ldr     x9, [x27, #ST_SIZE]
-    and     x4, x21, #-8                    /* align the output buffer base */
-    sub     x10, x22, x4
-    sub     x11, x21, x4
-    stp     x9, x10, [sp, #96]
-    str     x11, [sp, #112]
+    str     x9, [sp, #96]
     mov     x0, x20
     mov     x1, x27
     add     x2, sp, #80
     add     x3, sp, #96
+    mov     x4, x21
     bl      quic_stream_read
     cbnz    x0, 7f
-    add     x21, x21, x26
-    ldr     x9, [sp]
-    orr     x4, x9, x26, lsl #48
-    mov     w0, #FR_STREAM
-    strb    w0, [x28, #SC_FRAME]
-    ldr     x1, [sp, #8]
-    strb    w1, [x28, #(SC_FRAME + 1)]
-    ldr     w2, [x20, #S_GEN]
-    strh    w2, [x28, #(SC_FRAME + 2)]
-    str     w25, [x28, #(SC_FRAME + 4)]
-    str     x4, [x28, #(SC_FRAME + 8)]
-    REF_ARGS
+
+    /* Publish the header and reference only after queue validation. */
+    ldr     x10, [x22, #56]
+    add     x21, x21, x10
+    ldr     x10, [sp, #56]
+    mov     x9, #0x0e
+    orr     x9, x9, x10
+    strb    w9, [x21], #1
+    add     x11, sp, #16
+    ldr     x12, [sp, #8]
+2:  ldrb    w9, [x11], #1
+    strb    w9, [x21], #1
+    subs    x12, x12, #1
+    b.ne    2b
+    add     x11, sp, #32
+    ldr     x12, [sp, #24]
+3:  ldrb    w9, [x11], #1
+    strb    w9, [x21], #1
+    subs    x12, x12, #1
+    b.ne    3b
+    ldrb    w9, [sp, #48]
+    strb    w9, [x21]
+    ldrb    w9, [sp, #49]
+    strb    w9, [x21, #1]
+    mov     w9, #FR_STREAM
+    strb    w9, [sp, #64]
+    strb    w10, [sp, #65]
+    ldr     w9, [x20, #S_GEN]
+    strh    w9, [sp, #66]
+    ldr     w9, [x22, #24]
+    str     w9, [sp, #68]
+    ldr     x9, [x22]
+    orr     x9, x9, x26, lsl #48
+    str     x9, [sp, #72]
+    mov     x0, x23
+    add     x1, sp, #64
     bl      quic_add_ref
     add     x0, x23, #PK_FLAGS
     bl      quic_elicit
-    mov     x0, x26
+    stp     x26, x24, [x25]
     b       9f
-7:  ldr     x21, [sp, #56]
-8:  mov     x0, #-1
-9:  mov     x1, x21                         /* the position after */
-    LEAVE   0, 128
+8:  stp     xzr, xzr, [x25]
+    mov     x0, #0
+    b       9f
+6:  mov     x0, #1
+    b       9f
+7:  mov     x0, #2
+9:  LEAVE   0, 128
 END_FUNCTION quic_stream_frame
 
 /*

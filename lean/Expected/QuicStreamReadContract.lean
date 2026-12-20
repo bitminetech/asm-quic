@@ -45,13 +45,13 @@ def linkedEntry : Profile → Address
   | .linuxRV => 0x5a820
 
 def linkedCall : Profile → Address
-  | .linuxArm => 0x259134
-  | .macosArm => 0x10001a054
-  | .windowsArm => 0x140023634
-  | .linuxX86 => 0x24af3c
-  | .macosX86 => 0x10001adbc
-  | .windowsX86 => 0x14002560c
-  | .linuxRV => 0x5a7b0
+  | .linuxArm => 0x2590d0
+  | .macosArm => 0x100019ff0
+  | .windowsArm => 0x1400235d0
+  | .linuxX86 => 0x24aec8
+  | .macosX86 => 0x10001ad48
+  | .windowsX86 => 0x140025598
+  | .linuxRV => 0x5a746
 
 def streamRegion (k : Public) : Region := ⟨k.stream, 352⟩
 def requestRegion (k : Public) : Region := ⟨k.request, 16⟩

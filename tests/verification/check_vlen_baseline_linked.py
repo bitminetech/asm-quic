@@ -17,8 +17,8 @@ from check_rd24_linked import direct_target, encoded_bytes  # noqa: E402
 
 SYMBOL = "quic_vlen"
 SIZES = {"x86_64": 53, "arm64": 76, "riscv64": 48}
-CALLERS = {"quic_tp_int": 1, "quic_stream_frame": 2}
-CALL_AND_RESUME = {"x86_64": (5, 5), "arm64": (4, 4), "riscv64": (4, 2)}
+CALLERS = {"quic_tp_int": 1}
+CALL_AND_RESUME = {"x86_64": (5, 3), "arm64": (4, 4), "riscv64": (4, 2)}
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
 
 
@@ -95,7 +95,7 @@ def check(objdump, artifact, target, image, digest):
         continuation = pc + len(raw)
         require(continuation in instructions, f"no decoded continuation at {continuation:#x}")
         resumed = instructions[continuation]
-        call_width, resume_width = (5, 3) if isa == "x86_64" and caller == "quic_tp_int" else CALL_AND_RESUME[isa]
+        call_width, resume_width = CALL_AND_RESUME[isa]
         require((len(raw), len(resumed)) == (call_width, resume_width),
                 f"unexpected call or continuation size at {pc:#x}")
         require(continuation + len(resumed) <= entry or pc >= entry + len(image),

@@ -35,7 +35,7 @@ deterministic retirement proves progress to the original continuation.
 
 | Premise | Who establishes it |
 |---|---|
-| The input is an aligned readable eight-byte little-endian word below 2^62. The output is independently writable, aligned and eight bytes. Both extents are nonwrapping. The output is disjoint from the input, executable bytes and return storage, including physical aliases. | Core callers own their aligned stack slots and supply the valid varint value. The send caller supplies stream ID and stream offset in its two calls. The TLS caller supplies the integer transport parameter value. The OS and runtime supply memory mappings and permissions. |
+| The input is an aligned readable eight-byte little-endian word below 2^62. The output is independently writable, aligned and eight bytes. Both extents are nonwrapping. The output is disjoint from the input, executable bytes and return storage, including physical aliases. | Core callers own their aligned stack slots and supply the valid varint value. The sole current caller, `quic_tp_int`, supplies the integer transport parameter value. The OS and runtime supply memory mappings and permissions. |
 | Input, code and continuation bytes stay stable. Each output is exclusively writable for the call. Any concurrent invocations, callbacks, remapping or DMA respect those leases in the backing address space. | The caller, allocator, scheduler and platform. Publication and ordering outside the leaf belong to the enclosing caller. |
 | x86-64 has RDI and RSI arguments, RSP at 8 modulo 16, a readable saved return pointer, and canonical reached code and return addresses. The model return restores RSP and preserves the other general registers apart from RAX and RDX, together with FS/GS bases, SIMD/MMX state, MXCSR and DF. | The core caller and platform establish the x86-64 core ABI and target address conditions. |
 | ARM64 has x0 and x1 arguments, 16-byte-aligned SP and aligned executable words and return address. The return preserves SP and the general registers other than x0, x2 and x3. NZCV may change. | The core caller and the loader establish the ARM64 core ABI and executable mapping. |
@@ -85,7 +85,10 @@ checks the full leaf image, the direct incoming calls, their signed
 displacements and the first continuation instructions. It requires unique
 file-backed executable locations and rejects overlapping writable mappings
 and relocations. Calls are shown in linked virtual coordinates, including
-the PE preferred image base.
+the PE preferred image base. The table records the historical runner above.
+The current STREAM writer obtains both widths from `quic_vput` while staging
+its header. The linked checker therefore requires exactly one incoming
+edge from `quic_tp_int` and no STREAM edges.
 
 | Target | Entry | Transport parameter call → continuation | Stream ID call → continuation | Stream offset call → continuation |
 |---|---|---|---|---|
@@ -136,6 +139,6 @@ this evidence run.
 
 Section 8 checked marks remain open pending official CI statement, axiom,
 kernel and release-artifact validation. Runtime loading, the caller proofs
-that establish every entry premise at all three sites, enclosing-path and
+that establish every entry premise at the current call site, enclosing-path and
 concurrency claims, and correspondence to physical timing remain outside
 the demonstrated leaf boundary.
