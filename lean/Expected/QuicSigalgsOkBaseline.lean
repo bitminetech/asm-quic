@@ -20,21 +20,21 @@ def linkedEntry : Profile → Address
   | .linuxRV => 0x52240
 
 def linkedCall : Profile → Caller → Address
-  | .linuxX86, .clientHello => 0x241f2e
-  | .windowsX86, .clientHello => 0x14001c5fe
-  | .macosX86, .clientHello => 0x100011dae
-  | .linuxArm, .clientHello => 0x2503e0
-  | .windowsArm, .clientHello => 0x14001a8e0
-  | .macosArm, .clientHello => 0x100011300
-  | .linuxRV, .clientHello => 0x52eb6
+  | .linuxX86, .clientHello => 0x241f0d
+  | .windowsX86, .clientHello => 0x14001c5dd
+  | .macosX86, .clientHello => 0x100011d8d
+  | .linuxArm, .clientHello => 0x2503dc
+  | .windowsArm, .clientHello => 0x14001a8dc
+  | .macosArm, .clientHello => 0x1000112fc
+  | .linuxRV, .clientHello => 0x52eaa
 
 def incoming : Profile → Caller → List UInt8 × List UInt8
   | .linuxX86, .clientHello | .macosX86, .clientHello | .windowsX86, .clientHello =>
-    ([0xe8, 0x7d, 0xec, 0xff, 0xff], [0x48, 0x8b, 0x44, 0x24, 0x28])
+    ([0xe8, 0x9e, 0xec, 0xff, 0xff], [0x48, 0x8b, 0x44, 0x24, 0x28])
   | .linuxArm, .clientHello | .macosArm, .clientHello | .windowsArm, .clientHello =>
-    ([0xc0, 0xfb, 0xff, 0x97], [0xe0, 0x07, 0x40, 0xf9])
+    ([0xc1, 0xfb, 0xff, 0x97], [0xe0, 0x07, 0x40, 0xf9])
   | .linuxRV, .clientHello =>
-    ([0xef, 0xf0, 0xaf, 0xb8], [0x66, 0x75])
+    ([0xef, 0xf0, 0x6f, 0xb9], [0x66, 0x75])
 
 def LoadedCaller {p : Profile} (l : Load p) (read : Address → BitVec 8) : Prop :=
   ∃ c, l.linkedCall = linkedCall p c ∧

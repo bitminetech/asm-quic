@@ -2104,18 +2104,19 @@ END_FUNCTION quic_client_finish
 /* ---------------------------------------------------------------- Server */
 
 /*
- * quic_on_client_hello(p, end) -> 0, 2 when a HelloRetryRequest is to be sent,
+ * quic_on_client_hello(p, end) -> 0 (zero share length requests a retry),
  * or an error. rbx the connection, rbp the TLS block.
  * r12 position, r13 end, X23 flags: 1 TLS 1.3, 2 cipher, 4 signature, 8 ALPN,
  * 16 parameters, 32 x25519 group, 64 secp256r1 group, 128 key share;
  * X24 the key share key, X25 the end of a list, X26 the key share group.
  */
 LOCAL_FUNCTION quic_on_client_hello
-    ENTER   0, 48
+    ENTER   0, 64
     mov     %rsi, %r13
-    movq    $0, X23(%rsp)
-    movq    $0, X24(%rsp)
-    movq    $0, X26(%rsp)
+    xor     %eax, %eax
+    mov     %rax, X23(%rsp)
+    mov     %rax, X24(%rsp)
+    mov     %rax, X26(%rsp)
     TLS_RD16 80f
     cmp     $0x0303, %rdx
     jne     81f
@@ -2167,7 +2168,7 @@ LOCAL_FUNCTION quic_on_client_hello
     mov     %r12, %rdi
     mov     %r13, %rsi
     TLS_RD16 80f
-    mov     %rdx, (T_HASH + 8)(%rbp)
+    mov     %rdx, 72(%rsp)
     mov     %rax, %rdi
     mov     %r13, %rsi
     TLS_RD16 80f
@@ -2177,8 +2178,7 @@ LOCAL_FUNCTION quic_on_client_hello
     ja      80f
     lea     (%rax,%rdx), %rcx
     mov     %rcx, %r12                      /* the next extension */
-    mov     %rcx, (T_HASH + 16)(%rbp)
-    mov     (T_HASH + 8)(%rbp), %r8
+    mov     72(%rsp), %r8
     cmp     $0x002B, %r8
     je      31f
     cmp     $0x000A, %r8
@@ -2239,21 +2239,21 @@ LOCAL_FUNCTION quic_on_client_hello
     mov     %rax, %rdi
     mov     X25(%rsp), %rsi
     TLS_RD16 80f
-    mov     %rdx, (T_HASH + 24)(%rbp)
+    mov     %rdx, 72(%rsp)
     mov     %rax, %rdi
     mov     X25(%rsp), %rsi
     TLS_RD16 80f
     lea     (%rax,%rdx), %rcx
     cmp     X25(%rsp), %rcx
     ja      80f
-    mov     (T_HASH + 24)(%rbp), %r8
+    mov     72(%rsp), %r8
     cmp     $GROUP_X25519, %r8
     jne     71f
     cmp     $32, %rdx
     jne     72f
     mov     %rax, X24(%rsp)                 /* x25519 wins */
     mov     %r8, X26(%rsp)
-    orq     $128, X23(%rsp)
+    orb     $128, X23(%rsp)
     jmp     72f
 71: cmp     $GROUP_P256, %r8
     jne     72f
@@ -2263,7 +2263,7 @@ LOCAL_FUNCTION quic_on_client_hello
     jne     72f
     mov     %rax, X24(%rsp)
     mov     %r8, X26(%rsp)
-    orq     $128, X23(%rsp)
+    orb     $128, X23(%rsp)
 72: mov     %rcx, %rax
     jmp     7b
 34: mov     %r12, %rcx                      /* signature_algorithms */
@@ -2289,12 +2289,11 @@ LOCAL_FUNCTION quic_on_client_hello
     jz      3b
     orq     $8, X23(%rsp)
     jmp     3b
-36: mov     %rax, %rdi                      /* quic_transport_parameters */
-    mov     %r12, %rsi
-    call    quic_tp_read
-    test    %rax, %rax
-    jnz     9f
-    orq     $16, X23(%rsp)
+36: testb   $16, X23(%rsp)                 /* Defer transport validation until all offers pass. */
+    jnz     80f
+    mov     %rax, 80(%rsp)
+    mov     %r12, 88(%rsp)
+    orb     $16, X23(%rsp)
     jmp     3b
 6:  mov     X23(%rsp), %rax
     test    $1, %al
@@ -2308,28 +2307,32 @@ LOCAL_FUNCTION quic_on_client_hello
     test    $16, %al
     jz      86f
     test    $128, %al
-    jz      61f                             /* no usable key share */
-    mov     X26(%rsp), %rcx
-    mov     %rcx, T_GROUP(%rbp)
-    mov     $65, %edx
-    cmp     $GROUP_X25519, %rcx
+    jz      61f
+    mov     X26(%rsp), %r12
+    mov     $65, %r13d
+    cmp     $GROUP_X25519, %r12
     jne     64f
-    mov     $32, %edx
-64: mov     X24(%rsp), %rcx
-    mov     %rcx, (T_HASH + 16)(%rbp)
-    mov     %rdx, (T_HASH + 24)(%rbp)
-    xor     %eax, %eax
-    jmp     9f
-61: cmpq    $0, T_HRR(%rbp)                 /* after a HelloRetryRequest the share must be there */
+    mov     $32, %r13d
+64: sub     %r15, X24(%rsp)                 /* state-relative key offset */
+    jmp     62f
+61: cmpq    $0, T_HRR(%rbp)
     jne     81f
-    mov     $GROUP_X25519, %ecx
+    xor     %r13d, %r13d
+    mov     $GROUP_X25519, %r12d
     test    $32, %al
     jnz     62f
-    mov     $GROUP_P256, %ecx
+    mov     $GROUP_P256, %r12d
     test    $64, %al
     jz      83f
-62: mov     %rcx, T_GROUP(%rbp)
-    mov     $2, %eax
+62: mov     80(%rsp), %rdi
+    mov     88(%rsp), %rsi
+    call    quic_tp_read
+    test    %rax, %rax
+    jnz     9f
+    mov     %r12, T_GROUP(%rbp)
+    mov     X24(%rsp), %rcx
+    mov     %rcx, (T_HASH + 16)(%rbp)
+    mov     %r13, (T_HASH + 24)(%rbp)
     jmp     9f
 80: mov     $(TLS_ERR + ALERT_DECODE), %eax
     jmp     9f
@@ -2344,7 +2347,7 @@ LOCAL_FUNCTION quic_on_client_hello
 85: mov     $ERR_PROTOCOL, %eax
     jmp     9f
 86: mov     $(TLS_ERR + ALERT_MISSING_EXT), %eax
-9:  LEAVE   0, 48
+9:  LEAVE   0, 64
 END_FUNCTION quic_on_client_hello
 
 /*
@@ -2447,6 +2450,7 @@ LOCAL_FUNCTION quic_server_flight
     test    %rax, %rax
     jnz     9f
     mov     (T_HASH + 16)(%rbp), %rdi       /* the client key share */
+    add     %r15, %rdi
     mov     (T_HASH + 24)(%rbp), %rsi
     call    quic_shared
     test    %rax, %rax
@@ -2460,7 +2464,6 @@ LOCAL_FUNCTION quic_server_flight
     mov     $13, %edx
     MOVE_BYTES_FORWARD
     mov     %rax, %r13
-    mov     %rax, %rdi
     mov     $0x0039, %esi
     TLS_PUT16
     lea     ST_CONFIG(%r15), %rdi
@@ -2681,7 +2684,7 @@ LOCAL_FUNCTION quic_tls_message
     jmp     99f
 61: CONNECTION_REQUEST
     call    quic_handshake_complete         /* server: the client is verified */
-    jmp     99f
+69: jmp     99f
 7:  cmp     $SPACE_INITIAL, %r12            /* server: ClientHello */
     jne     90f
     cmp     $1, %r13
@@ -2689,10 +2692,10 @@ LOCAL_FUNCTION quic_tls_message
     mov     X23(%rsp), %rdi
     mov     X24(%rsp), %rsi
     call    quic_on_client_hello
-    cmp     $2, %rax
-    je      71f
     test    %rax, %rax
-    jnz     99f
+    jnz     69b
+    cmpq    $0, (T_HASH + 24)(%rbp)
+    je      71f
     APPEND_IN
     call    quic_server_flight
     jmp     99f

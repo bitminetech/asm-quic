@@ -24,11 +24,11 @@ IMAGES = {
 CALLERS = ("quic_on_ee", "quic_on_client_hello")
 ADAPTERS = {
     "arm64": ("e4c6b1c500f6378f5569d60905b4b1873e3051d19fb3570b3d4d752d30faa41b",
-              "364edef547eca8252a069bd882a1b621f97b3b637f8f94ad0ce176d340f18984"),
+              "a2ff1838dfdfb554983b38f78d0d881bc5adac78f1ea28213c2dcfc8aa06cfe6"),
     "x86_64": ("b50e674b888e4d72c2d40087e621fe9f925fcee0bd2c1fc82e23d8bffce53fad",
-               "2ec42dd235fba6d5f0c5a2e81d52a4c9fae99969534229c33b1bc7acac36cdd0"),
+               "6ea546b47c315ede94ba488b7c43837e705b1938c0d03b8d8ab9f9e298df968b"),
     "riscv64": ("b394660d47a6197f2a44dc07e82450d64a3f971c21f8c46286cbb476b218edba",
-                "ef12e42e82029307adf2abcb27e281e4f0e5068ce473d8ae89adc39b1c3ead00"),
+                "a8a926aa4b1461bc13103699f23d04d987e59d71fbd31395a6e12b4e8137ec13"),
 }
 
 

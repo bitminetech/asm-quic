@@ -1864,16 +1864,17 @@ quic_on_client_hello(p, end) -> result
 
 ### Caller must
 
-- Supply a nonwrapping message span within the CRYPTO receive block.
-- Loan the aligned 4096-byte TLS work area in step scratch, disjoint from the receive block.
+- Supply a nonwrapping message body of at most 4080 bytes within the state's CRYPTO receive block. Keep that block live until the server consumes the selected key share.
+- Supply the server connection and expected connection IDs required by [`quic_tp_read`](#function-quic_tp_read), the aligned TLS block and the state base. Set `T_HRR` to indicate whether the server has already requested a retry.
+- Lend the aligned 4096-byte TLS work area at step scratch offset 8024. Keep this area, the stack, connection, TLS block, message and code mutually disjoint. Give the call exclusive access to mutable storage.
 
 ### Function does
 
-- Stages a signature_algorithms extension in the TLS work area after checking its extent against the CRYPTO block limit of 4080 bytes.
-
-- Requires TLS 1.3, TLS_AES_128_GCM_SHA256, ecdsa_secp256r1_sha256, the ALPN "libp2p" and transport parameters.
-- Takes a key share of x25519 or secp256r1.
-- Returns 0, 2 when a HelloRetryRequest is due, or the error code.
+- Checks the legacy version, empty session ID, cipher list, null compression and exact extension framing. Stages signature algorithms and ALPN in the TLS work area for their respective readers.
+- Requires TLS 1.3, TLS_AES_128_GCM_SHA256, ecdsa_secp256r1_sha256, the ALPN "libp2p" and exactly one transport parameter extension. Checks the transport parameters after validating the other offers.
+- Prefers the last 32-byte X25519 share to the last 65-byte secp256r1 share. With no usable share, requests a retry for an offered group, preferring X25519. A second retry fails.
+- Returns zero on either successful outcome. Publishes transport limits and the selected group at TLS offset 8. The words at TLS offsets 632 and 640 hold the share's byte offset from the state base and its length. Both words are zero for a retry.
+- On error, returns the protocol, TLS or transport error code and preserves every state byte. The private stack and TLS work area may change.
 
 ### Function never
 
@@ -1881,14 +1882,14 @@ quic_on_client_hello(p, end) -> result
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Uses 160 stack bytes on x86-64 including the return address, 160 on ARM64 and 176 on RISC-V, plus the stack of the active callee.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_on_client_hello`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1; the TLS block in x20, rbp, s2, and the step scratch base in x28, r14, s10.
+- On ARM64, x86-64 and RISC-V respectively, the connection is in x19, rbx, s1, the TLS block in x20, rbp, s2, the state base in x27, r15, s9 and the step scratch base in x28, r14, s10.
 - Argument order: `p`, `end`.
 
 ## Function `quic_server_hello`
@@ -1937,6 +1938,10 @@ Sends the server flight.
 quic_server_flight() -> error
 ```
 
+### Caller must
+
+- Supply a successful ClientHello selection with a nonzero share length. Keep the share readable at its state-relative offset through key agreement.
+
 ### Function does
 
 - Sends ServerHello and derives the Handshake keys.
@@ -1956,7 +1961,7 @@ quic_server_flight() -> error
 - Role: L0.
 - Symbol: `quic_server_flight`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1; the TLS block in x20, rbp, s2.
+- On ARM64, x86-64 and RISC-V respectively, the connection is in x19, rbx, s1, the TLS block in x20, rbp, s2, the state base in x27, r15, s9 and the step scratch base in x28, r14, s10.
 
 ## Function `quic_tls_message`
 
@@ -1984,6 +1989,7 @@ quic_tls_message(space, type, p, end) -> error
 ### Function does
 
 - Takes the message in the order of the stage, in the space the stage expects.
+- After a successful ClientHello, sends a HelloRetryRequest if the selected share length is zero and starts the server flight otherwise.
 - Returns CRYPTO_ERROR 0x10A (the unexpected_message alert) for any other.
 
 ### Function never

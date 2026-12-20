@@ -21,19 +21,19 @@ def linkedEntry : Profile → Address
 
 def linkedCall : Profile → Caller → Address
   | .linuxArm, .encryptedExtensions => 0x24f188
-  | .linuxArm, .clientHello => 0x25043c
+  | .linuxArm, .clientHello => 0x250438
   | .linuxRV, .encryptedExtensions => 0x52126
-  | .linuxRV, .clientHello => 0x52ef8
+  | .linuxRV, .clientHello => 0x52eec
   | .linuxX86, .encryptedExtensions => 0x240a94
-  | .linuxX86, .clientHello => 0x241f80
+  | .linuxX86, .clientHello => 0x241f5f
   | .macosArm, .encryptedExtensions => 0x1000100a8
-  | .macosArm, .clientHello => 0x10001135c
+  | .macosArm, .clientHello => 0x100011358
   | .macosX86, .encryptedExtensions => 0x100010914
-  | .macosX86, .clientHello => 0x100011e00
+  | .macosX86, .clientHello => 0x100011ddf
   | .windowsArm, .encryptedExtensions => 0x140019688
-  | .windowsArm, .clientHello => 0x14001a93c
+  | .windowsArm, .clientHello => 0x14001a938
   | .windowsX86, .encryptedExtensions => 0x14001b164
-  | .windowsX86, .clientHello => 0x14001c650
+  | .windowsX86, .clientHello => 0x14001c62f
 
 def imageExtent : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 144

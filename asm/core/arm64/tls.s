@@ -2095,14 +2095,14 @@ END_FUNCTION quic_client_finish
 /* ---------------------------------------------------------------- Server */
 
 /*
- * quic_on_client_hello(p, end) -> 0, 2 when a HelloRetryRequest is to be sent,
+ * quic_on_client_hello(p, end) -> 0 (zero share length requests a retry),
  * or an error. x19 the connection, x20 the TLS block.
  * x21 position, x22 end, x23 flags: 1 TLS 1.3, 2 cipher, 4 signature, 8 ALPN,
  * 16 parameters, 32 x25519 group, 64 secp256r1 group, 128 key share;
  * x24 the key share key, x25 its length, x26 its group.
  */
 LOCAL_FUNCTION quic_on_client_hello
-    ENTER   0, 32
+    ENTER   0, 64
     mov     x22, x1
     mov     x23, #0
     mov     x24, #0
@@ -2151,7 +2151,7 @@ LOCAL_FUNCTION quic_on_client_hello
     mov     x0, x21
     mov     x1, x22
     TLS_RD16 80f
-    str     x1, [x20, #(T_HASH + 8)]
+    str     x1, [sp, #32]
     mov     x1, x22
     TLS_RD16 80f
     sub     x9, x22, x0
@@ -2159,8 +2159,7 @@ LOCAL_FUNCTION quic_on_client_hello
     b.hi    80f
     add     x9, x0, x1
     mov     x21, x9                         /* the next extension */
-    str     x9, [x20, #(T_HASH + 16)]
-    ldr     x10, [x20, #(T_HASH + 8)]
+    ldr     x10, [sp, #32]
     cmp     x10, #0x002B
     b.eq    31f
     cmp     x10, #0x000A
@@ -2214,12 +2213,12 @@ LOCAL_FUNCTION quic_on_client_hello
     TLS_RD16 80f
     mov     x9, x1
     mov     x1, x25
-    str     x9, [x20, #(T_HASH + 24)]
+    str     x9, [sp, #32]
     TLS_RD16 80f
     add     x10, x0, x1
     cmp     x10, x25
     b.hi    80f
-    ldr     x9, [x20, #(T_HASH + 24)]
+    ldr     x9, [sp, #32]
     cmp     x9, #GROUP_X25519
     b.ne    71f
     cmp     x1, #32
@@ -2263,43 +2262,35 @@ LOCAL_FUNCTION quic_on_client_hello
     cbz     x0, 3b
     orr     x23, x23, #8
     b       3b
-36: mov     x1, x21                         /* quic_transport_parameters */
-    bl      quic_tp_read
-    cbnz    x0, 9f
+36: tbnz    x23, #4, 80f                   /* Defer transport validation until all offers pass. */
+    stp     x0, x21, [sp, #40]
     orr     x23, x23, #16
     b       3b
-6:  tst     x23, #1
-    b.eq    82f
-    tst     x23, #2
-    b.eq    83f
-    tst     x23, #4
-    b.eq    83f
-    tst     x23, #8
-    b.eq    84f
-    tst     x23, #16
-    b.eq    86f
-    tbz     x23, #7, 61f                    /* no usable key share */
-    str     x26, [x20, #T_GROUP]
-    mov     x0, x26
-    cmp     x0, #GROUP_X25519
-    mov     x1, #32
-    mov     x2, #65
-    csel    x1, x1, x2, eq
-    mov     x0, x24
-    str     x0, [x20, #(T_HASH + 16)]
-    str     x1, [x20, #(T_HASH + 24)]
-    mov     x0, #0
-    b       9f
-61: ldr     x9, [x20, #T_HRR]               /* after a HelloRetryRequest the share must be there */
+6:  tbz     x23, #0, 82f
+    tbz     x23, #1, 83f
+    tbz     x23, #2, 83f
+    tbz     x23, #3, 84f
+    tbz     x23, #4, 86f
+    tbz     x23, #7, 61f
+    cmp     x26, #GROUP_X25519
+    mov     x25, #32
+    mov     x9, #65
+    csel    x25, x25, x9, eq
+    sub     x24, x24, x27                   /* state-relative key offset */
+    b       62f
+61: ldr     x9, [x20, #T_HRR]
     cbnz    x9, 81f
-    mov     x9, #GROUP_X25519
-    tst     x23, #32
-    b.ne    62f
-    mov     x9, #GROUP_P256
-    tst     x23, #64
-    b.eq    83f
-62: str     x9, [x20, #T_GROUP]
-    mov     x0, #2
+    mov     x25, #0
+    mov     x26, #GROUP_X25519
+    tbnz    x23, #5, 62f
+    mov     x26, #GROUP_P256
+    tbz     x23, #6, 83f
+62: ldp     x0, x1, [sp, #40]
+    bl      quic_tp_read
+    cbnz    x0, 9f
+    str     x26, [x20, #T_GROUP]
+    str     x24, [x20, #(T_HASH + 16)]
+    str     x25, [x20, #(T_HASH + 24)]
     b       9f
 80: mov     x0, #(TLS_ERR + ALERT_DECODE)
     b       9f
@@ -2314,8 +2305,9 @@ LOCAL_FUNCTION quic_on_client_hello
 85: mov     x0, #ERR_PROTOCOL
     b       9f
 86: mov     x0, #(TLS_ERR + ALERT_MISSING_EXT)
-9:  LEAVE   0, 32
+9:  LEAVE   0, 64
 END_FUNCTION quic_on_client_hello
+.space 32  /* retain downstream linked placements */
 
 /*
  * quic_server_hello(hrr) -> 0 or an error: a ServerHello with our key share,
@@ -2404,6 +2396,7 @@ LOCAL_FUNCTION quic_server_flight
     bl      quic_server_hello
     cbnz    x0, 9f
     ldr     x0, [x20, #(T_HASH + 16)]       /* the client key share */
+    add     x0, x0, x27
     ldr     x1, [x20, #(T_HASH + 24)]
     bl      quic_shared
     cbnz    x0, 9f
@@ -2415,7 +2408,17 @@ LOCAL_FUNCTION quic_server_flight
     add     x0, x21, #6
     adr     x1, 616f
     mov     x2, #13
-    MOVE_BYTES_FORWARD
+    /* Copy the fixed ALPN extension, one word and five trailing bytes. */
+9371: cmp    x2, #8
+    b.lo    9372f
+    ldr     x3, [x1], #8
+    str     x3, [x0], #8
+    sub     x2, x2, #8
+    b       9371b
+9372: ldrb   w3, [x1], #1
+    strb    w3, [x0], #1
+    subs    x2, x2, #1
+    b.ne    9372b
     mov     x22, x0
     mov     x1, #0x0039
     TLS_PUT16
@@ -2622,9 +2625,9 @@ LOCAL_FUNCTION quic_tls_message
     mov     x0, x23
     mov     x1, x24
     bl      quic_on_client_hello
-    cmp     x0, #2
-    b.eq    71f
     cbnz    x0, 99f
+    ldr     x9, [x20, #(T_HASH + 24)]
+    cbz     x9, 71f
     APPEND_IN
     bl      quic_server_flight
     b       99f
