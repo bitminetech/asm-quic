@@ -1689,7 +1689,7 @@ quic_app_frames() -> next
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 192 bytes on RISC-V.
+- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 208 bytes on RISC-V.
 
 ### ABI
 
@@ -1700,43 +1700,67 @@ quic_app_frames() -> next
 
 ## Function `quic_stream_out`
 
-Writes the frames of one stream.
+Writes control frames, retransmissions and new data for one stream.
 
 ### Signature
 
 ```
-quic_stream_out(stream) -> next
+quic_stream_out(state, request, packet, output, advance) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | a stream slot |
+| `state` | in/out | State arena containing the stream, connection and queue |
+| `request` | input | Five little-endian u64 words |
+| `packet` | in/out | 160-byte packet record |
+| `output` | output | Byte buffer of extent `skip + room` |
+| `advance` | output | Little-endian u64 count of committed wire bytes |
+
+The request holds the stream and connection byte offsets from the state base,
+the packet space flags, available room and leading skip, in that order.
+The cursor starts at `output + skip`.
+
+### Returns
+
+- `QUIC_OK` reports the committed length, including zero when nothing was written. A rejected or deferred STREAM attempt stops the pass and preserves earlier progress.
+
+### Caller must
+
+- Supply stable, nonwrapping extents with 8-byte-aligned bases. Hold the writable arguments exclusively and disjoint from all other arguments, code, constants and the return stack, including physical aliases.
+- Provide the actual arena size and a valid stream table, assigned stream slot and owning connection. Use a skip below eight and at most 1,200 bytes of room.
+- Provide stream ID, application error code, receive limit and send offsets below 2^62. The first-send position must be at most the number of bytes written. Supply at most four nonempty ordered lost ranges within the retained, previously sent interval.
+- Satisfy the queue ownership and disclosure conditions of `quic_stream_read` and the packet and admission conditions of `quic_stream_frame`. Keep the packet reference count at most six.
+- Treat the request, addresses, control fields, range and queue metadata, status and lengths as public. Keep stream payloads private and protect the completed packet before transmission.
+- Consume only the reported bytes from the cursor. A rejected queue may leave provisional payload bytes in the unused part of the output.
 
 ### Function does
 
-- Writes RESET_STREAM, STOP_SENDING and MAX_STREAM_DATA.
-- Writes STREAM frames: lost ranges first, then new bytes within the flow control limits.
-- Adds the FIN with the last byte.
-- Uses one call site for lost ranges, a repeated FIN and new bytes. Advances the cursor by the reported wire length only after a successful write. Uses the separate payload count for range and flow-control accounting.
+- Tries RESET_STREAM, STOP_SENDING and MAX_STREAM_DATA in order. Reserves 25 bytes for RESET_STREAM and 17 for either other control. Clears a pending receive credit without sending it once reception is done.
+- Stops before data on a reset stream. Otherwise retransmits lost ranges in order, retries a lost FIN when all bytes have gone out, then sends new bytes within both flow-control limits.
+- Charges only first transmissions to the stream and connection. Sets FIN on a requested final write only when all remaining bytes fit.
+- Uses the reported wire length for the cursor and the separate payload count for range and flow-control accounting. Each committed frame adds one recovery reference and marks the packet ack-eliciting.
 
 ### Function never
 
-- Makes an OS call.
+- Reads pre-call output bytes, retains borrowed pointers, allocates storage or calls the OS.
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
+- Stack of its own: 176 bytes on x86-64 (return address included), 192 bytes on ARM64, 192 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_stream_out`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1; the position in x21, r12, s3; the end of the room in x22, r13, s4; the packet being built in x23, the SC_PACKET scratch word, s5; its space record in x26, the SC_SPREC scratch word, s8.
-- x86-64 keeps the stream slot in the SC_SLOT scratch word for the functions it calls.
-- Argument order: `stream`.
+- Argument order: `state`, `request`, `packet`, `output`, `advance`.
+- Returns the unsigned 64-bit status in RAX, x0 or a0.
+
+### Reference
+
+- [Stream output and recovery accounting](../../lean/Reference/QuicStreamOut.lean).
 
 ## Function `quic_stream_ref`
 

@@ -17,13 +17,13 @@ POSITIONS = {
         "windows-x86_64": (0x140024130, [0x140024598, 0x140024a77, 0x140024bdc, 0x140024cbd, 0x140024d9e, 0x140025615]),
     },
     "StreamRef": {
-        "linux-arm64": (0x258f60, [0x258b68, 0x258c80, 0x258d94]),
-        "linux-riscv64": (0x5a620, [0x5a274, 0x5a374, 0x5a474]),
-        "linux-x86_64": (0x24ad40, [0x24a8ed, 0x24aa16, 0x24ab48]),
-        "macos-arm64": (0x100019e80, [0x100019a88, 0x100019ba0, 0x100019cb4]),
-        "macos-x86_64": (0x10001abc0, [0x10001a76d, 0x10001a896, 0x10001a9c8]),
-        "windows-arm64": (0x140023460, [0x140023068, 0x140023180, 0x140023294]),
-        "windows-x86_64": (0x140025410, [0x140024fbd, 0x1400250e6, 0x140025218]),
+        "linux-arm64": (0x258f60, [0x258b6c, 0x258c44, 0x258d18]),
+        "linux-riscv64": (0x5a620, [0x5a246, 0x5a2ec, 0x5a392]),
+        "linux-x86_64": (0x24ad40, [0x24a926, 0x24aa12, 0x24ab07]),
+        "macos-arm64": (0x100019e80, [0x100019a8c, 0x100019b64, 0x100019c38]),
+        "macos-x86_64": (0x10001abc0, [0x10001a7a6, 0x10001a892, 0x10001a987]),
+        "windows-arm64": (0x140023460, [0x14002306c, 0x140023144, 0x140023218]),
+        "windows-x86_64": (0x140025410, [0x140024ff6, 0x1400250e2, 0x1400251d7]),
     },
 }
 WINDOWS = {
@@ -33,9 +33,9 @@ WINDOWS = {
         "riscv64": "cbd8b0a6a01a1ad88fc548997084531ea46e80c2abe94da92d8fc58fca6a94b1"
     },
     "StreamRef": {
-        "arm64": "076e9d1569c92517efd8b8ce0c30722e7c2a5bce7fcb3a909ad08dff947ea806",
-        "x86_64": "4658c6f1214f355c59f7fe715a92823643b9819e787d850a826580db241aeb54",
-        "riscv64": "9532aa51b3efbb98ee30429dd773d8eb8252eadf4b0f0129c6140ad18d74cab8"
+        "arm64": "d366a9fbeea4ab368705eca26db4b46f9422a71b93be23a8a0cd21f5b17320b9",
+        "x86_64": "f4b481e38ddf86786e298cd657a0923cf9e831dd03f77af89cb2f9e60b189708",
+        "riscv64": "c79f16ca0771c7e54d2f799228af7d5c80db32392a65018cce8e34dbdc4232b0"
     },
     "AppPending": {
         "arm64": "4522e8cd69dad18be90c9453bad9067f337f9f03c64e911a14506fd22101b7af",

@@ -1059,33 +1059,73 @@ LOCAL_FUNCTION quic_app_frames
     ldr     x9, [x0, #S_ID]
     cmn     x9, #1
     b.eq    6b
+    sub     x9, x0, x27
+    sub     x10, x19, x27
+    stp     x9, x10, [sp]
+    ldr     x9, [x26, #SP_FLAGS]
+    sub     x10, x22, x21
+    stp     x9, x10, [sp, #16]
+    and     x9, x21, #7
+    str     x9, [sp, #32]
+    mov     x0, x27
+    mov     x1, sp
+    mov     x2, x23
+    and     x3, x21, #-8
+    add     x4, sp, #40
     bl      quic_stream_out
-    mov     x21, x0
+    ldr     x9, [sp, #40]
+    add     x21, x21, x9
     b       6b
 9:  mov     x0, x21
     LEAVE   STREAM_PTR_LOCALS, 64
 END_FUNCTION quic_app_frames
 
+/* The gate, varint and control-reference arguments occupy private stack
+ * slots. Every varint fits the shared eight-byte staging capacity. */
 .macro STREAM_REF kind
     mov     x9, #\kind
-    stp     x9, x25, [x28, #SC_FRAME]
-    add     x0, x28, #SC_FRAME
+    stp     x9, x25, [sp, #32]
+    add     x0, sp, #32
     add     x1, x20, #S_GEN
     add     x2, x0, #8
     mov     x3, x23
     bl      quic_stream_ref
 .endm
 
+.macro OUT_FIELD field
+    ldr     x9, [x20, #\field]
+    str     x9, [sp]
+    mov     x0, sp
+    add     x1, sp, #8
+    add     x2, sp, #16
+    bl      quic_vput
+    ldr     x10, [sp, #16]
+    add     x9, sp, #24
+97: ldrb    w11, [x9], #1
+    strb    w11, [x21], #1
+    subs    x10, x10, #1
+    b.ne    97b
+.endm
+
 /*
- * quic_stream_out(stream) -> the position after the frames of one stream that
- * fit: RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA, then STREAM frames: lost
- * ranges first, then new bytes within the flow control limits, with the FIN
- * when the last byte goes. x21 position, x22 end, x23 the packet.
- * x20 the stream, x25 the stream generation and slot.
+ * quic_stream_out(state, request, packet, output, advance) -> QUIC_OK
+ * Request words: stream offset, connection offset, space flags, room, skip.
+ * Emit control frames, retransmissions and fresh data in order. Publish
+ * only the length written at output + skip. x21 cursor, x22 end, x23 packet.
  */
 LOCAL_FUNCTION quic_stream_out
-    ENTER   0, 80
-    mov     x20, x0
+    ENTER   0, 96
+    mov     x27, x0
+    mov     x23, x2
+    mov     x28, x4
+    add     x26, x1, #16
+    ldp     x9, x19, [x1]
+    add     x20, x27, x9
+    add     x19, x27, x19
+    ldp     x22, x21, [x1, #24]
+    add     x21, x3, x21
+    add     x22, x21, x22
+    str     x21, [sp, #80]
     sub     x9, x20, x27
     str     x9, [sp]
     add     x0, x27, #ST_STREAM_OFF
@@ -1093,6 +1133,8 @@ LOCAL_FUNCTION quic_stream_out
     add     x2, sp, #8
     bl      quic_stream_index
     ldr     x25, [sp, #8]
+    mov     x9, #8
+    str     x9, [sp, #8]
     /* RESET_STREAM: id, our code, the final size (the bytes written) */
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_RESET_SEND
@@ -1104,14 +1146,9 @@ LOCAL_FUNCTION quic_stream_out
     cbz     x0, 1f
     mov     w9, #0x04
     strb    w9, [x21], #1
-    mov     x0, x21
-    ldr     x1, [x20, #S_ID]
-    QUIC_VPUT_WIRE 0
-    ldr     x1, [x20, #S_APP_CODE]
-    QUIC_VPUT_WIRE 0
-    ldr     x1, [x20, #S_SENT]              /* the final size: the bytes sent */
-    QUIC_VPUT_WIRE 0
-    mov     x21, x0
+    OUT_FIELD S_ID
+    OUT_FIELD S_APP_CODE
+    OUT_FIELD S_SENT
     ldr     x9, [x20, #S_FLAGS]
     bic     x9, x9, #SF_RESET_SEND
     str     x9, [x20, #S_FLAGS]
@@ -1128,12 +1165,8 @@ LOCAL_FUNCTION quic_stream_out
     cbz     x0, 2f
     mov     w9, #0x05
     strb    w9, [x21], #1
-    mov     x0, x21
-    ldr     x1, [x20, #S_ID]
-    QUIC_VPUT_WIRE 0
-    ldr     x1, [x20, #S_APP_CODE]
-    QUIC_VPUT_WIRE 0
-    mov     x21, x0
+    OUT_FIELD S_ID
+    OUT_FIELD S_APP_CODE
     ldr     x9, [x20, #S_FLAGS]
     bic     x9, x9, #SF_STOP_SEND
     str     x9, [x20, #S_FLAGS]
@@ -1152,12 +1185,8 @@ LOCAL_FUNCTION quic_stream_out
     cbz     x0, 3f
     mov     w9, #0x11
     strb    w9, [x21], #1
-    mov     x0, x21
-    ldr     x1, [x20, #S_ID]
-    QUIC_VPUT_WIRE 0
-    ldr     x1, [x20, #S_RX_MAX]
-    QUIC_VPUT_WIRE 0
-    mov     x21, x0
+    OUT_FIELD S_ID
+    OUT_FIELD S_RX_MAX
     STREAM_REF FR_MAX_STREAM_DATA
     add     x0, x23, #PK_FLAGS
     bl      quic_elicit
@@ -1264,9 +1293,13 @@ LOCAL_FUNCTION quic_stream_out
     ldr     x9, [x20, #S_FLAGS]
     orr     x9, x9, #SF_FIN_SENT
     str     x9, [x20, #S_FLAGS]
-9:  mov     x0, x21                         /* the position after */
-    LEAVE   0, 80
+9:  ldr     x9, [sp, #80]
+    sub     x9, x21, x9
+    str     x9, [x28]
+    mov     x0, #0
+    LEAVE   0, 96
 END_FUNCTION quic_stream_out
+    .space  108, 0  /* Keep following linked helpers at their established addresses. */
 
 /* Append the stream control reference to the exclusively borrowed packet. */
 LOCAL_FUNCTION quic_stream_ref

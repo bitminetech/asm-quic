@@ -110,8 +110,8 @@ def decodeResume (p : Profile) (bytes : List UInt8) : Option Resume :=
         some ⟨off.toNat, .field 3 (littleEndian [b0,b1,b2,b3])⟩ else none
     | [0x4c,0x8b,0x6c,0x24,off] =>
       if off.toNat < 128 then some ⟨off.toNat, .reg 13⟩ else none
-    | [0x48,0x8b,0x44,0x24,off,0x49,0x89,0x46,field] =>
-      if off.toNat < 128 && field.toNat < 128 then some ⟨off.toNat, .field 14 field.toNat⟩ else none
+    | [0x48,0x8b,0x44,0x24,off,0x48,0x89,0x44,0x24,field] =>
+      if off.toNat < 128 && field.toNat < 128 then some ⟨off.toNat, .field 4 field.toNat⟩ else none
     | _ => none
   | .linuxArm | .windowsArm | .macosArm =>
     let load := littleEndian (bytes.take 4)
@@ -142,7 +142,7 @@ def destination (p : Profile) (caller : Caller) : Destination :=
   match p, caller with
   | .linuxX86, .create | .windowsX86, .create | .macosX86, .create => .field 3 2184
   | .linuxX86, .free | .windowsX86, .free | .macosX86, .free => .reg 13
-  | .linuxX86, .send | .windowsX86, .send | .macosX86, .send => .field 14 40
+  | .linuxX86, .send | .windowsX86, .send | .macosX86, .send => .field 4 88
   | .linuxArm, .create | .windowsArm, .create | .macosArm, .create => .field 19 2184
   | .linuxArm, .free | .windowsArm, .free | .macosArm, .free => .reg 22
   | .linuxArm, .send | .windowsArm, .send | .macosArm, .send => .reg 25

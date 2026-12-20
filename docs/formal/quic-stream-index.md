@@ -51,7 +51,7 @@ decodes those spans and proves the argument values, the direct target under
 the image slide, and the identity of the value loaded from the output
 cell. Creation stores it in the connection stream head, freeing loads it
 into the unlink index register, and sending loads it into the stream slot
-register or scratch word. The surrounding callers supply valid state,
+register or private stack word. The surrounding callers supply valid state,
 stream pointers, frame storage and memory permissions.
 
 The execution trace records retired PCs, fetch granules and the address

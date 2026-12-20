@@ -1100,34 +1100,80 @@ LOCAL_FUNCTION quic_app_frames
     ld      t0, S_ID(a0)
     li      t1, -1
     beq     t0, t1, 6b
+    sub     t0, a0, s9
+    sd      t0, FL(sp)
+    sub     t0, s1, s9
+    sd      t0, (FL + 8)(sp)
+    ld      t0, SP_FLAGS(s8)
+    sd      t0, (FL + 16)(sp)
+    sub     t0, s4, s3
+    sd      t0, (FL + 24)(sp)
+    andi    t0, s3, 7
+    sd      t0, (FL + 32)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    mv      a2, s5
+    andi    a3, s3, -8
+    addi    a4, sp, (FL + 40)
     call    quic_stream_out
-    mv      s3, a0
+    ld      t0, (FL + 40)(sp)
+    add     s3, s3, t0
     j       6b
 9:  mv      a0, s3
     LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS, 64
 END_FUNCTION quic_app_frames
 
+/* The gate, varint and control-reference arguments occupy private stack
+ * slots. Every varint fits the shared eight-byte staging capacity. */
 .macro STREAM_REF kind
     li      t0, \kind
-    sd      t0, SC_FRAME(s10)
-    sd      s7, (SC_FRAME + 8)(s10)
-    addi    a0, s10, SC_FRAME
+    sd      t0, (FL + 32)(sp)
+    sd      s7, (FL + 40)(sp)
+    addi    a0, sp, (FL + 32)
     addi    a1, s2, S_GEN
     addi    a2, a0, 8
     mv      a3, s5
     call    quic_stream_ref
 .endm
 
+.macro OUT_FIELD field
+    ld      t0, \field(s2)
+    sd      t0, FL(sp)
+    addi    a0, sp, FL
+    addi    a1, sp, (FL + 8)
+    addi    a2, sp, (FL + 16)
+    call    quic_vput
+    ld      a1, (FL + 16)(sp)
+    addi    a2, sp, (FL + 24)
+97: lbu     a3, 0(a2)
+    sb      a3, 0(s3)
+    addi    a2, a2, 1
+    addi    s3, s3, 1
+    addi    a1, a1, -1
+    bnez    a1, 97b
+.endm
+
 /*
- * quic_stream_out(stream) -> the position after the frames of one stream that
- * fit: RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA, then STREAM frames: lost
- * ranges first, then new bytes within the flow control limits, with the FIN
- * when the last byte goes. s3 position, s4 end, s5 the packet.
- * s2 the stream, s7 the stream slot.
+ * quic_stream_out(state, request, packet, output, advance) -> QUIC_OK
+ * Request words: stream offset, connection offset, space flags, room, skip.
+ * Emit control frames, retransmissions and fresh data in order. Publish
+ * only the length written at output + skip. s3 cursor, s4 end, s5 packet.
  */
 LOCAL_FUNCTION quic_stream_out
     ENTER   0, 80
-    mv      s2, a0
+    mv      s9, a0
+    mv      s5, a2
+    mv      s10, a4
+    addi    s8, a1, 16
+    ld      t0, 0(a1)
+    add     s2, s9, t0
+    ld      s1, 8(a1)
+    add     s1, s1, s9
+    ld      s3, 32(a1)
+    add     s3, s3, a3
+    mv      s11, s3
+    ld      s4, 24(a1)
+    add     s4, s4, s3
     sub     t0, s2, s9
     sd      t0, FL(sp)
     addi    a0, s9, ST_STREAM_OFF
@@ -1135,6 +1181,8 @@ LOCAL_FUNCTION quic_stream_out
     addi    a2, sp, (FL + 8)
     call    quic_stream_index
     ld      s7, (FL + 8)(sp)
+    li      t0, 8
+    sd      t0, (FL + 8)(sp)
     /* RESET_STREAM: id, our code, the final size (the bytes written) */
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, SF_RESET_SEND
@@ -1146,14 +1194,10 @@ LOCAL_FUNCTION quic_stream_out
     beqz    a0, 1f
     li      t0, 0x04
     sb      t0, 0(s3)
-    addi    a0, s3, 1
-    ld      a1, S_ID(s2)
-    QUIC_VPUT_WIRE (FL + 0)
-    ld      a1, S_APP_CODE(s2)
-    QUIC_VPUT_WIRE (FL + 0)
-    ld      a1, S_SENT(s2)                  # the final size: the bytes sent
-    QUIC_VPUT_WIRE (FL + 0)
-    mv      s3, a0
+    addi    s3, s3, 1
+    OUT_FIELD S_ID
+    OUT_FIELD S_APP_CODE
+    OUT_FIELD S_SENT
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, ~SF_RESET_SEND
     sd      t0, S_FLAGS(s2)
@@ -1170,12 +1214,9 @@ LOCAL_FUNCTION quic_stream_out
     beqz    a0, 2f
     li      t0, 0x05
     sb      t0, 0(s3)
-    addi    a0, s3, 1
-    ld      a1, S_ID(s2)
-    QUIC_VPUT_WIRE (FL + 0)
-    ld      a1, S_APP_CODE(s2)
-    QUIC_VPUT_WIRE (FL + 0)
-    mv      s3, a0
+    addi    s3, s3, 1
+    OUT_FIELD S_ID
+    OUT_FIELD S_APP_CODE
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, ~SF_STOP_SEND
     sd      t0, S_FLAGS(s2)
@@ -1195,12 +1236,9 @@ LOCAL_FUNCTION quic_stream_out
     beqz    a0, 3f
     li      t0, 0x11
     sb      t0, 0(s3)
-    addi    a0, s3, 1
-    ld      a1, S_ID(s2)
-    QUIC_VPUT_WIRE (FL + 0)
-    ld      a1, S_RX_MAX(s2)
-    QUIC_VPUT_WIRE (FL + 0)
-    mv      s3, a0
+    addi    s3, s3, 1
+    OUT_FIELD S_ID
+    OUT_FIELD S_RX_MAX
     STREAM_REF FR_MAX_STREAM_DATA
     addi    a0, s5, PK_FLAGS
     call    quic_elicit
@@ -1316,9 +1354,12 @@ LOCAL_FUNCTION quic_stream_out
     ld      t0, S_FLAGS(s2)
     ori     t0, t0, SF_FIN_SENT
     sd      t0, S_FLAGS(s2)
-9:  mv      a0, s3                          # the position after
+9:  sub     t0, s3, s11
+    sd      t0, 0(s10)
+    li      a0, 0
     LEAVE   0, 80
 END_FUNCTION quic_stream_out
+    .space  220, 0  /* Keep following linked helpers at their established addresses. */
 
 /* Append the stream control reference to the exclusively borrowed packet. */
 LOCAL_FUNCTION quic_stream_ref

@@ -36,6 +36,7 @@ ADAPTERS = {
                    "488b442478"),
         "app": ("48c7442450{needs}0000004889df498b76204883c628498b56304883c200488d4c24504c8d442458",
                 "488b442458"),
+        "out": ("48c7442430{needs}0000004889df498d7628488d542470488d4c24304c8d442438", "488b442438"),
         "stream": ("48c7442470{needs}000000498b7d204c01ff488d7328498d5528488d4c24704c8d442478", "488b442478"),
     },
     "arm64": {
@@ -66,6 +67,8 @@ def check_adapters(incoming, isa, instructions, protected):
         by_caller[edge["caller"]].append(edge)
     for caller, edges in by_caller.items():
         frame, flags = FRAMES[caller]
+        if caller == "quic_stream_out" and isa == "x86_64":
+            frame = "out"
         setup, load = ADAPTERS[isa][frame]
         for edge, flag in zip(sorted(edges, key=lambda edge: int(edge["site"], 16)), flags):
             pc = int(edge["site"], 16)

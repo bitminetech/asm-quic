@@ -112,7 +112,6 @@
  * scratch 32 to 63).
  */
 .set SC_PACKET, 32                      /* the packet of quic_packet_build (ARM64 x23) */
-.set SC_SLOT, 40                        /* the stream slot of quic_stream_out (ARM64 x25) */
 .set SC_SPREC, 48                       /* the space record of quic_packet_build (ARM64 x26) */
 .set SC_X86_END, 56
 .if SC_X86_END > SC_ROOM

@@ -3,9 +3,8 @@
  * coalesced packets, their frames by priority, the padding of datagrams with
  * Initial packets, packet protection, the records for recovery, the
  * anti-amplification limit and the congestion window.
- * rbx the connection in every function here. While a packet is built, the
- * scratch words SC_PACKET and SC_SPREC hold the packet and its space record,
- * and SC_SLOT the slot of the stream whose frames go in (ARM64 x23, x26, x25).
+ * The packet builder keeps its packet and space record in SC_PACKET and
+ * SC_SPREC. The per-stream writer uses an explicit request and stack locals.
  */
 
 .set PN_LEN, 4                          /* every packet number is sent in 4 bytes */
@@ -1056,33 +1055,94 @@ LOCAL_FUNCTION quic_app_frames
     mov     %rcx, X23(%rsp)
     cmpq    $-1, S_ID(%rax)
     je      6b
-    mov     %rax, %rdi
+    sub     %r15, %rax
+    mov     %rax, 8(%rsp)
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 16(%rsp)
+    mov     SC_SPREC(%r14), %rax
+    mov     SP_FLAGS(%rax), %rax
+    mov     %rax, 24(%rsp)
+    mov     %r13, %rax
+    sub     %r12, %rax
+    mov     %rax, 32(%rsp)
+    mov     %r12, %rax
+    and     $7, %eax
+    mov     %rax, 40(%rsp)
+    mov     %r15, %rdi
+    lea     8(%rsp), %rsi
+    mov     SC_PACKET(%r14), %rdx
+    mov     %r12, %rcx
+    and     $-8, %rcx
+    lea     48(%rsp), %r8
     call    quic_stream_out
-    mov     %rax, %r12
+    add     48(%rsp), %r12
     jmp     6b
 9:  mov     %r12, %rax
     LEAVE   STREAM_PTR_LOCALS, 64
 END_FUNCTION quic_app_frames
 
+/* The gate, varint and control-reference arguments occupy private stack
+ * slots. Every varint fits the shared eight-byte staging capacity. */
+.macro OUT_GATE
+    movq    $(1), 48(%rsp)
+    mov     %rbx, %rdi
+    lea     PK_FLAGS(%r14), %rsi
+    lea     112(%rsp), %rdx
+    lea     48(%rsp), %rcx
+    lea     56(%rsp), %r8
+    call    quic_may_elicit
+    mov     56(%rsp), %rax
+.endm
+
 .macro STREAM_REF kind
-    movq    $\kind, SC_FRAME(%r14)
-    lea     SC_FRAME(%r14), %rdi
+    movq    $\kind, 40(%rsp)
+    lea     40(%rsp), %rdi
     lea     S_GEN(%rbp), %rsi
-    lea     SC_SLOT(%r14), %rdx
-    mov     SC_PACKET(%r14), %rcx
+    lea     88(%rsp), %rdx
+    mov     %r14, %rcx
     call    quic_stream_ref
 .endm
 
+.macro OUT_FIELD field
+    mov     \field(%rbp), %rax
+    mov     %rax, (%rsp)
+    mov     %rsp, %rdi
+    lea     8(%rsp), %rsi
+    lea     16(%rsp), %rdx
+    call    quic_vput
+    test    %eax, %eax
+    jz      97f
+    ud2
+97: mov     %r12, %rdi
+    lea     24(%rsp), %rsi
+    mov     16(%rsp), %rcx
+    rep movsb
+    mov     %rdi, %r12
+.endm
+
 /*
- * quic_stream_out(stream) -> the position after the frames of one stream that
- * fit: RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA, then STREAM frames: lost
- * ranges first, then new bytes within the flow control limits, with the FIN
- * when the last byte goes. r12 position, r13 end.
- * rbp the stream; SC_SLOT its slot.
+ * quic_stream_out(state, request, packet, output, advance) -> QUIC_OK
+ * Request words: stream offset, connection offset, space flags, room, skip.
+ * Emit control frames, retransmissions and fresh data in order. Publish
+ * only the length written at output + skip. r12 cursor, r13 end, r14 packet.
  */
 LOCAL_FUNCTION quic_stream_out
-    ENTER   0, 64
-    mov     %rdi, %rbp
+    ENTER   0, 80
+    mov     %rdi, %r15
+    mov     %rdx, %r14
+    mov     %r8, 96(%rsp)
+    mov     32(%rsi), %r12
+    add     %rcx, %r12
+    mov     %r12, 104(%rsp)
+    mov     24(%rsi), %r13
+    add     %r12, %r13
+    mov     16(%rsi), %rax
+    mov     %rax, 112(%rsp)
+    mov     8(%rsi), %rbx
+    add     %r15, %rbx
+    mov     (%rsi), %rbp
+    add     %r15, %rbp
     mov     %rbp, %rax
     sub     %r15, %rax
     mov     %rax, 32(%rsp)
@@ -1091,7 +1151,8 @@ LOCAL_FUNCTION quic_stream_out
     lea     40(%rsp), %rdx
     call    quic_stream_index
     mov     40(%rsp), %rax
-    mov     %rax, SC_SLOT(%r14)
+    mov     %rax, 88(%rsp)
+    movq    $8, 8(%rsp)
     /* RESET_STREAM: id, our code, the final size (the bytes written) */
     testq   $SF_RESET_SEND, S_FLAGS(%rbp)
     jz      1f
@@ -1099,24 +1160,17 @@ LOCAL_FUNCTION quic_stream_out
     sub     %r12, %rax
     cmp     $25, %rax
     jb      1f
-    MAY_ELICIT 1, 48
+    OUT_GATE
     test    %rax, %rax
     jz      1f
     movb    $0x04, (%r12)
-    lea     1(%r12), %rdi
-    mov     S_ID(%rbp), %rsi
-    QUIC_VPUT_WIRE 32
-    mov     %rax, %rdi
-    mov     S_APP_CODE(%rbp), %rsi
-    QUIC_VPUT_WIRE 32
-    mov     %rax, %rdi
-    mov     S_SENT(%rbp), %rsi              /* the final size: the bytes sent */
-    QUIC_VPUT_WIRE 32
-    mov     %rax, %r12
+    inc     %r12
+    OUT_FIELD S_ID
+    OUT_FIELD S_APP_CODE
+    OUT_FIELD S_SENT
     andq    $~SF_RESET_SEND, S_FLAGS(%rbp)
     STREAM_REF FR_RESET
-    mov     SC_PACKET(%r14), %rdi
-    add     $PK_FLAGS, %rdi
+    lea     PK_FLAGS(%r14), %rdi
     call    quic_elicit
 1:  testq   $SF_STOP_SEND, S_FLAGS(%rbp)    /* STOP_SENDING */
     jz      2f
@@ -1124,21 +1178,16 @@ LOCAL_FUNCTION quic_stream_out
     sub     %r12, %rax
     cmp     $17, %rax
     jb      2f
-    MAY_ELICIT 1, 48
+    OUT_GATE
     test    %rax, %rax
     jz      2f
     movb    $0x05, (%r12)
-    lea     1(%r12), %rdi
-    mov     S_ID(%rbp), %rsi
-    QUIC_VPUT_WIRE 32
-    mov     %rax, %rdi
-    mov     S_APP_CODE(%rbp), %rsi
-    QUIC_VPUT_WIRE 32
-    mov     %rax, %r12
+    inc     %r12
+    OUT_FIELD S_ID
+    OUT_FIELD S_APP_CODE
     andq    $~SF_STOP_SEND, S_FLAGS(%rbp)
     STREAM_REF FR_STOP
-    mov     SC_PACKET(%r14), %rdi
-    add     $PK_FLAGS, %rdi
+    lea     PK_FLAGS(%r14), %rdi
     call    quic_elicit
 2:  mov     S_FLAGS(%rbp), %rax             /* MAX_STREAM_DATA */
     test    $SF_MSD, %rax
@@ -1149,20 +1198,15 @@ LOCAL_FUNCTION quic_stream_out
     sub     %r12, %rax
     cmp     $17, %rax
     jb      3f
-    MAY_ELICIT 1, 48
+    OUT_GATE
     test    %rax, %rax
     jz      3f
     movb    $0x11, (%r12)
-    lea     1(%r12), %rdi
-    mov     S_ID(%rbp), %rsi
-    QUIC_VPUT_WIRE 32
-    mov     %rax, %rdi
-    mov     S_RX_MAX(%rbp), %rsi
-    QUIC_VPUT_WIRE 32
-    mov     %rax, %r12
+    inc     %r12
+    OUT_FIELD S_ID
+    OUT_FIELD S_RX_MAX
     STREAM_REF FR_MAX_STREAM_DATA
-    mov     SC_PACKET(%r14), %rdi
-    add     $PK_FLAGS, %rdi
+    lea     PK_FLAGS(%r14), %rdi
     call    quic_elicit
 21: andq    $~SF_MSD, S_FLAGS(%rbp)
 3:  testq   $SF_RESET, S_FLAGS(%rbp)        /* no data after our reset */
@@ -1235,13 +1279,12 @@ LOCAL_FUNCTION quic_stream_out
     mov     %rdi, 0(%rsp)
     mov     %rsi, 8(%rsp)
     mov     %rdx, 16(%rsp)
-    mov     SC_SLOT(%r14), %rax
+    mov     88(%rsp), %rax
     mov     %rax, 24(%rsp)
     mov     %rbx, %rax
     sub     %r15, %rax
     mov     %rax, 32(%rsp)
-    mov     SC_SPREC(%r14), %rax
-    mov     SP_FLAGS(%rax), %rax
+    mov     112(%rsp), %rax
     mov     %rax, 40(%rsp)
     mov     %r13, %rax
     sub     %r12, %rax
@@ -1252,7 +1295,7 @@ LOCAL_FUNCTION quic_stream_out
     mov     %r15, %rdi
     mov     %rbp, %rsi
     mov     %rsp, %rdx
-    mov     SC_PACKET(%r14), %rcx
+    mov     %r14, %rcx
     mov     %r12, %r8
     and     $-8, %r8
     lea     64(%rsp), %r9
@@ -1275,9 +1318,13 @@ LOCAL_FUNCTION quic_stream_out
     cmpq    $0, 8(%rsp)
     je      9f
     orq     $SF_FIN_SENT, S_FLAGS(%rbp)
-9:  mov     %r12, %rax                      /* the position after */
-    LEAVE   0, 64
+9:  sub     104(%rsp), %r12
+    mov     96(%rsp), %rdx
+    mov     %r12, (%rdx)
+    xor     %eax, %eax
+    LEAVE   0, 80
 END_FUNCTION quic_stream_out
+    .space  59, 0  /* Keep following linked helpers at their established addresses. */
 
 /* Append the stream control reference to the exclusively borrowed packet. */
 LOCAL_FUNCTION quic_stream_ref
