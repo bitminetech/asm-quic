@@ -1,0 +1,101 @@
+import Proofs.QuicOnClientHelloProtocolStore
+import Proofs.QuicOnClientHelloARM64ExecuteProtocol
+import Proofs.QuicOnClientHelloARM64ProtocolSites
+
+namespace Quic.OnClientHello.ARM64
+open Quic.Baseline Quic.OnClientHello.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+open Quic.HeapAlloc (Bytes)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 5000000
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os}
+
+open Quic.HeapFree.Registered (inside)
+open Quic.StreamFree.Registered (wordAt subvalid)
+open Quic.TPWrite.ARM64 (read_word)
+variable {s : Arm64.State}
+
+open Quic.TPRead (Wire)
+variable {q : Offers} {mark cur : Address} {payload xs : Wire}
+
+def checkLog (b : Buffers) : List Event :=
+  [⟨b.entry+1820,4,[]⟩,
+   ⟨b.entry+1824,4,[]⟩,
+   ⟨b.entry+1828,4,[]⟩,
+   ⟨b.entry+1832,4,[]⟩]
+
+theorem checkScope (e : Loaded l a) : Scoped os.profile a.b (checkLog a.b) := by
+  have g := e.geometry
+  refine Scoped.cons (g.observed (d := 1820)
+    (by rw [size os];decide) (by decide) noAccess) ?_
+  refine Scoped.cons (g.observed (d := 1824)
+    (by rw [size os];decide) (by decide) noAccess) ?_
+  refine Scoped.cons (g.observed (d := 1828)
+    (by rw [size os];decide) (by decide) noAccess) ?_
+  refine Scoped.cons (g.observed (d := 1832)
+    (by rw [size os];decide) (by decide) noAccess) ?_
+  exact .empty
+
+theorem checkALPN (e : Loaded l a) (z : ProtocolImage a) (rest : Children Arm64.State)
+    (h : Staged .alpn a s cur payload xs q mark) :
+    ∃ t, Route engine os.profile a.b (decodedChildren a (Octet.decodedChildren a (protocolChildren a rest)))
+      ((checkLog a.b).map Observation.step ++
+        [.nested .alpn (.inr (.inr (.inl (alpnLog os.profile a.b payload))))]) s t ∧
+      LoopAt a t 1836 (endOf cur payload) xs q mark ∧
+      wordAt (bytes t.mem) (slot os.profile a.b 8) = (AlpnLibp2p.reference payload).2 := by
+  have g := h.stage.loop.scan
+  have f := g.exit
+  have target := (protocolAddresses e.located e.link e.incoming.1).1
+  have p0 : s.pc = a.b.entry + 1820 := f.pc
+  let u1 := inst1820 s
+  have r0 := at_inst1820 (s := s) e f.frame f.live p0
+  have p1 : u1.pc = a.b.entry + 1824 := by
+    change s.pc+4 = _
+    rw [p0,BitVec.add_assoc];rfl
+  let u2 := inst1824 u1
+  have r1 := at_inst1824 (s := u1) e f.frame f.live p1
+  have p2 : u2.pc = a.b.entry + 1828 := by
+    change u1.pc+4 = _
+    rw [p1,BitVec.add_assoc];rfl
+  let u3 := inst1828 u2
+  have r2 := at_inst1828 (s := u2) e f.frame f.live p2
+  have p3 : u3.pc = a.b.entry + 1832 := by
+    change u2.pc+4 = _
+    rw [p2,BitVec.add_assoc];rfl
+  let u4 := inst1832 u3
+  have r3 := at_inst1832 (s := u3) e f.frame f.live p3
+  have path : Path engine os.profile a.b (checkLog a.b) s u4 :=
+    r0.append (r1.append (r2.append r3))
+  have atChild : u4.pc = a.b.child .alpn := by
+    change u3.pc + 18446744073709546968 = _
+    rw [p3,target,BitVec.add_assoc,BitVec.sub_eq_add_neg];cases os <;> rfl
+  have link : u4.readReg64 .lr = a.b.entry + 1836 := by
+    change u3.pc + 4 = _
+    rw [p3,BitVec.add_assoc];rfl
+  have arg : AlpnLibp2p.ARM64.span u4 = a.b.stage := h.base
+  have cap : AlpnLibp2p.ARM64.count u4 = slot os.profile a.b 0 := by
+    change s.sp+0 = _
+    rw [f.sp];cases os <;> rfl
+  have out : AlpnLibp2p.ARM64.output u4 = slot os.profile a.b 8 := by
+    change s.sp+8 = _
+    rw [f.sp];cases os <;> rfl
+  obtain ⟨cert,key⟩ := certifyProtocol (s := u4) e z f.frame atChild f.live f.sp arg cap out
+    h.stage.size h.stage.count link h.stage.copied
+  obtain ⟨t,run,back,_,live,frame,mem⟩ := executeProtocol e rest payload cert key
+  obtain ⟨ft,store⟩ := store_at (s := u4) (t := t) e f.frame (e.geometry.slotWord (i := 8) (by omega)) mem
+  obtain ⟨edit,value⟩ := protocolStore e.geometry store
+  have returned : t.pc = a.b.entry + 1836 := by rw [back];cases os <;> rfl
+  refine ⟨t,(Route.block path (checkScope e)).append run,?_,value⟩
+  have vec := congrArg Arm64.State.vregs frame.2
+  have stk := congrArg Arm64.State.sp frame.2
+  refine loopChange e h.stage.loop edit.localChange ft live returned
+    vec stk ?_
+  intro j hj
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hj
+  rcases hj with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    exact frame.1 _ (by decide) (by decide) (by decide) (by decide) (by decide)
+
+end Quic.OnClientHello.ARM64
