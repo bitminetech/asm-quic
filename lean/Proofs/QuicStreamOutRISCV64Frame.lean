@@ -29,7 +29,8 @@ structure CallFrame (a : Invocation) (s : RAMMachine) (origin : RAMMachine := a.
   regs : ∀ r, ¬ duringCall r → a.initial.regs.get? r = s.regs.get? r
   ram : ∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?
   retains : RetainsRAM a.initial s
-  present : RetainsRegs origin s
+  present : ∀ r ∈ [.x8,.x9,.x18,.x19,.x20,.x21,.x22,.x23,.x24,.x25,.x26,.x27],
+    (origin.regs.get? r).isSome → (s.regs.get? r).isSome
 
 variable {origin : RAMMachine}
 
@@ -50,7 +51,7 @@ theorem Loaded.alignment {load : Load .linuxRV} {a : Invocation}
   exact e.aligned
 
 theorem CallFrame.start (a : Invocation) : CallFrame a a.initial :=
-  ⟨fun _ _ => rfl, fun _ _ => rfl, .refl _,fun _ h => h⟩
+  ⟨fun _ _ => rfl, fun _ _ => rfl, .refl _,fun _ _ h => h⟩
 
 variable {a : Invocation} {s t : RAMMachine}
 
@@ -59,12 +60,13 @@ theorem CallFrame.trans (f : CallFrame a s origin) (h : ResidentFrame a.footprin
     CallFrame a t origin :=
   ⟨fun r hr => (f.regs r hr).trans (h.1 r fun h => hr (.inl (.inl h))),
     fun i hi => (f.ram i hi).trans (h.2 i hi), fun i hi => h.retains i (f.retains i hi),
-    fun r hr => kept r (f.present r hr)⟩
+    fun r saved hr => kept r (f.present r saved hr)⟩
 
 theorem CallFrame.update (f : CallFrame a s origin) (r : Register) (v : RegisterType r)
     (ok : duringCall r ∨ a.initial.regs.get? r = some v) :
     CallFrame a (put s r v) origin := by
-  refine ⟨?_, f.ram, f.retains, f.present.set r v⟩
+  refine ⟨?_, f.ram, f.retains, fun q saved live =>
+    ((RetainsRegs.refl s).set r v) q (f.present q saved live)⟩
   intro q hq
   by_cases same : q = r
   · subst q

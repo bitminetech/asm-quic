@@ -66,7 +66,7 @@ structure Loaded (load : Load .linuxRV) (a : Invocation) : Prop where
   reportArg : a.initial.regs.get? .x14 = some a.b.report
   fields : Inputs a.b (fun v => mappedBytes (mapping a a.initial) v 8)
   ownership : Loans a.b (fun v => mappedBytes (mapping a a.initial) v 8) a.publicHeader a.payloadLoan
-  registers : ∀ r ∈ [.x2,.x5,.x6,.x7,.x8,.x9,.x10,.x11,.x12,.x13,.x14,.x15,.x16,.x17,.x18,.x19,.x20,.x21,.x22,.x23,.x24,.x25,.x26,.x27,.x28,.x29,.x30,.x31], (a.initial.regs.get? r).isSome
+  registers : ∀ r ∈ [.x8,.x9,.x18,.x19,.x20,.x21,.x22,.x23,.x24,.x25,.x26,.x27], (a.initial.regs.get? r).isSome
   incoming : callerBinding load a.b (mappedRead a.physical a.initial)
     (fun v n => ∀ i < n, (mapping a a.initial).executable (v + BitVec.ofNat 64 i))
   aligned : a.b.entry.toNat % 4 = 0
