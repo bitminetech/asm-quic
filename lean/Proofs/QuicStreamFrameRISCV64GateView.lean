@@ -1,5 +1,5 @@
+import Expected.QuicStreamFrameRISCV64GateCall
 import Proofs.QuicStreamFrameGateInput
-import Expected.QuicMayElicitRVBaseline
 import Proofs.QuicStreamFrameRISCV64GateLaunch
 
 noncomputable section
@@ -18,10 +18,6 @@ set_option maxRecDepth 50000
 set_option maxHeartbeats 7000000
 
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
-
-def gateArgs (a : Invocation) (s : RAMMachine) : MayElicit.RVImage.Args :=
-  ⟨s,childSP .linuxRV a.b,a.b.entry+70,a.b.connection,a.b.packet+40,a.b.request+40,
-    localPtr .linuxRV a.b 112,localPtr .linuxRV a.b 120,a.physical,mapping a s⟩
 
 theorem gate_key (ring : Load .linuxRV)
     (fixed : a.b.child .admission = (MayElicit.coordinates .linuxRV).gate)

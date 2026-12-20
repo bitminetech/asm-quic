@@ -1,5 +1,5 @@
+import Expected.QuicStreamFrameARM64GateCall
 import Proofs.QuicStreamFrameGateInput
-import Expected.QuicMayElicitARM64Baseline
 import Proofs.QuicStreamFrameARM64GateLaunch
 
 namespace Quic.StreamFrame.ARM64
