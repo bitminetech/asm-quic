@@ -1705,7 +1705,7 @@ space flags, available room and leading skip, in that order.
 - Use stable, nonwrapping extents with 8-byte-aligned bases. Keep writable arguments exclusive and disjoint from each other, all inputs, code, constants and stack storage, including physical aliases.
 - Supply a live connection in a correctly sized arena. Its stream chain must be finite, end in `NONE` and contain distinct valid indices. Each assigned stream must meet the queue, range, ownership and flow-control conditions of `quic_stream_out`.
 - Set `skip` below eight and `room` at most 1,200. Supply a valid admission state and at most six packet references. The receive limit, peer stream limit and any pending retirement sequence must fit in 62 bits.
-- Treat layout, request words, packet metadata, stream and control metadata, status and lengths as public. Keep challenge bytes and stream payloads private and protect the packet before transmission.
+- Treat layout, request words, all 160 packet record bytes, stream and control metadata, status and lengths as public. Keep challenge bytes, stream payloads and the entire output buffer private and protect the packet before transmission.
 - Consume only the reported bytes starting at `output + skip`. Stream writes may leave provisional bytes beyond this interval within the supplied room.
 
 ### Function does
@@ -1733,6 +1733,10 @@ space flags, available room and leading skip, in that order.
 ### Reference
 
 - [Application frame selection and accounting](../../lean/Reference/QuicAppFrames.lean).
+
+### Proofs
+
+- The `equal` statements cover all seven linked profiles. [ARM64](../../lean/Expected/QuicAppFramesARM64Machine.lean) · [x86-64](../../lean/Expected/QuicAppFramesX86Machine.lean) · [RV64](../../lean/Expected/QuicAppFramesRISCV64Machine.lean) · [Development evidence](../formal/quic-app-frames.md)
 
 ## Function `quic_stream_out`
 

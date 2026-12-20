@@ -1,3 +1,4 @@
+import Expected.QuicAppFramesMachine
 import Proofs.QuicAppFramesPairedVisit
 
 namespace Quic.AppFrames.Registered
@@ -6,12 +7,6 @@ open Quic.HeapAlloc (Bytes)
 
 def scan (b : Buffers) (orig : Bytes) (q : State) (xs : List Slot) :=
   (xs.map (entry (originalView b orig))).foldl (AppFrames.visit (readRequest b orig)) q
-
-def scanBudget (arena : Nat) : List Slot → Nat
-  | [] => 3
-  | .unassigned _ :: xs => 22 + scanBudget arena xs
-  | .assigned src _ _ :: xs =>
-    22 + (168*arena + 48*src.queue.written + 6412) + scanBudget arena xs
 
 theorem assignedId (src : StreamOut.Source) : src.id.toBitVec ≠ 0xffffffffffffffff := by
   intro eq

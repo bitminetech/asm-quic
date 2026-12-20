@@ -17,13 +17,6 @@ from ci_modules import require
 from ci_replay import image_digest
 
 
-IMAGES = {
-    "x86_64": "3ba97ed646a19214f85696488b84eef09ad009b2c76d459af2d1f45f3e1d0543",
-    "arm64": "9ae7946486a58cc1e9c557213c64c27c38316fa9b05e950ae94d8c00b1ae799e",
-    "riscv64": "ccc561b3908f6aa0a379f59b8e22530786aa283dcaa54c8f0d5e56e48b4a527b",
-}
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target")
@@ -40,7 +33,7 @@ def main():
     size = len(image) + (2 if isa == "riscv64" else 0)
     fetched = payload[delta:delta + size]
     require(fetched.startswith(image) and len(fetched) == size and
-            hashlib.sha256(fetched).hexdigest() == IMAGES[isa],
+            hashlib.sha256(fetched).hexdigest() == image_digest("AppFrames", isa, args.target.split("-")[0]),
             "application frame fetch image changed")
     require(hashlib.sha256(args.reference.read_bytes()).hexdigest() ==
             "992f64038b091b57b39db6515ddde983e32d7bec433d517f23e16ce13c03b37f",
