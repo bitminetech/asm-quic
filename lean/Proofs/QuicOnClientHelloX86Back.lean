@@ -28,7 +28,7 @@ structure Back (a : Invocation os) (k : Field) (origin t : Cpu) (cur : Address) 
   kept : ∀ i : GPR, i ≠ .rax → i ≠ .rcx → i ≠ .rsp → i ≠ .rdi → i ≠ .rsi → i ≠ .rdx →
     t.regs.get i = origin.regs.get i
   ambient : Quic.HeapFree.X86_64.ambient t = Quic.HeapFree.X86_64.ambient origin
-  reply : Reply os.profile a.b (bytes origin.mem) (bytes t.mem) cur n
+  reply : Reply os.profile a.b (bytes origin.mem) (bytes t.mem) cur n origin.regs.rsi
 
 theorem Arrived.execute (h : Arrived a k origin s cur hi lo)
     (e : Loaded l a) (z : DecoderImage a) (rest : Children Cpu)

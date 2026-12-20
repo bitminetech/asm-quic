@@ -90,10 +90,10 @@ theorem Edit.input (h : Edit p b m t i j) (g : Geometry p b) (fit : j ≤ frame 
   h.outside g fit _ (g.inputProtected hit).2.1
 
 structure Prepared (p : Profile) (b : Buffers) (m t : Bytes) (cur : Address)
-    (hi lo : UInt8) : Prop where
+    (hi lo : UInt8) (bound : Address := b.stop) : Prop where
   changed : Edit p b m t (decoderOffset p) (decoderEnd p)
   cursor : wordAt t (slot p b 24) = cur
-  limit : p.stack = 8 → wordAt t (slot p b 32) = b.stop
+  limit : p.stack = 8 → wordAt t (slot p b 32) = bound
   first : t (slot p b 0).toNat = hi
   second : t (slot p b 1).toNat = lo
   count : wordAt t (slot p b 8) = 2

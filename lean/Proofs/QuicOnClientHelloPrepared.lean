@@ -9,10 +9,10 @@ open Quic.TPWrite.Registered (ByteWrite)
 
 variable {p : Profile} {b : Buffers} {m t u x y z : Bytes} {cur : Address} {hi lo : UInt8}
 
-structure Stashed (p : Profile) (b : Buffers) (m t : Bytes) (cur : Address) : Prop where
+structure Stashed (p : Profile) (b : Buffers) (m t : Bytes) (cur : Address) (bound : Address := b.stop) : Prop where
   changed : Edit p b m t (decoderOffset p + 24) (decoderEnd p)
   cursor : wordAt t (slot p b 24) = cur
-  limit : p.stack = 8 → wordAt t (slot p b 32) = b.stop
+  limit : p.stack = 8 → wordAt t (slot p b 32) = bound
 
 theorem Stashed.single (g : Geometry p b) (noRet : p.stack = 0)
     (store : t = written m (slot p b 24) cur) : Stashed p b m t cur := by
@@ -23,9 +23,11 @@ theorem Stashed.single (g : Geometry p b) (noRet : p.stack = 0)
   · simpa [decoderEnd,noRet] using edit
   · rw [store,wordWritten]
 
+variable {bound : Address}
+
 theorem Stashed.pair (g : Geometry p b) (hasRet : p.stack = 8)
     (save : x = written m (slot p b 24) cur)
-    (stop : t = written x (slot p b 32) b.stop) : Stashed p b m t cur := by
+    (stop : t = written x (slot p b 32) bound) : Stashed p b m t cur bound := by
   have ok := decoderFit p
   unfold decoderEnd at ok
   have e1 := Edit.word (i := decoderOffset p + 24) g (by omega) save
@@ -44,7 +46,7 @@ theorem Geometry.slotInside (g : Geometry p b) {i n : Nat}
   unfold decoderEnd at ok
   exact g.frameWord (off := decoderOffset p + i) (by omega) pos
 
-theorem Stashed.copyFirst (h : Stashed p b m t cur) (g : Geometry p b)
+theorem Stashed.copyFirst (h : Stashed p b m t cur bound) (g : Geometry p b)
     (first : ByteWrite t x (slot p b 0) hi) :
     Edit p b m x (decoderOffset p) (decoderEnd p) := by
   have ok := decoderFit p
@@ -52,9 +54,9 @@ theorem Stashed.copyFirst (h : Stashed p b m t cur) (g : Geometry p b)
   have e1 := Edit.byte (i := decoderOffset p + 0) g (by omega) first
   exact h.changed.thenEdit e1 (by omega) (by unfold decoderEnd;omega)
 
-theorem Stashed.prepare (h : Stashed p b m t cur) (g : Geometry p b)
+theorem Stashed.prepare (h : Stashed p b m t cur bound) (g : Geometry p b)
     (first : ByteWrite t x (slot p b 0) hi) (second : ByteWrite x y (slot p b 1) lo)
-    (count : z = written y (slot p b 8) 2) : Prepared p b m z cur hi lo := by
+    (count : z = written y (slot p b 8) 2) : Prepared p b m z cur hi lo bound := by
   have ok := decoderFit p
   unfold decoderEnd at ok
   have e1 := Edit.byte (i := decoderOffset p + 0) g (by omega) first

@@ -6,7 +6,7 @@ open Quic.Put24.Contract (Profile)
 open Quic.HeapAlloc (Bytes)
 open Quic.StreamFree.Registered (wordAt wordPreserved wordWritten written)
 
-variable {p : Profile} {b : Buffers} {m t u v : Bytes} {cur ret : Address} {hi lo : UInt8} {n : Nat}
+variable {p : Profile} {b : Buffers} {m t u v : Bytes} {cur ret bound : Address} {hi lo : UInt8} {n : Nat}
 
 /-- Includes the return slot of a nested x86 call. The ALPN scratch buffer
     is unchanged by a two-byte read. -/
@@ -25,21 +25,21 @@ theorem Edit.decoder (h : Edit p b m t (decoderOffset p) (decoderEnd p)) (g : Ge
   ⟨h.outside g (decoderFit p),fun _ fit apart => h.atWord g fit apart⟩
 
 structure DecoderArgs (p : Profile) (b : Buffers) (m t : Bytes) (cur : Address)
-    (hi lo : UInt8) : Prop where
+    (hi lo : UInt8) (bound : Address := b.stop) : Prop where
   changed : DecoderChange p b m t
   cursor : wordAt t (slot p b 24) = cur
-  limit : p.stack = 8 → wordAt t (slot p b 32) = b.stop
+  limit : p.stack = 8 → wordAt t (slot p b 32) = bound
   first : t (slot p b 0).toNat = hi
   second : t (slot p b 1).toNat = lo
   count : wordAt t (slot p b 8) = 2
 
-theorem Prepared.args (h : Prepared p b m t cur hi lo) (g : Geometry p b) :
-    DecoderArgs p b m t cur hi lo :=
+theorem Prepared.args (h : Prepared p b m t cur hi lo bound) (g : Geometry p b) :
+    DecoderArgs p b m t cur hi lo bound :=
   ⟨h.changed.decoder g,h.cursor,h.limit,h.first,h.second,h.count⟩
 
-theorem Prepared.pushed (h : Prepared p b m t cur hi lo) (g : Geometry p b)
+theorem Prepared.pushed (h : Prepared p b m t cur hi lo bound) (g : Geometry p b)
     (x86 : p.stack = 8) (push : u = written t (b.fp p - 8) ret) :
-    DecoderArgs p b m u cur hi lo := by
+    DecoderArgs p b m u cur hi lo bound := by
   obtain ⟨ok,low,_⟩ := g.retSlot x86
   have saved (i : Nat) (fit : i < frame p) :
       wordAt u (cell p b i) = wordAt t (cell p b i) := by
@@ -68,14 +68,14 @@ theorem Prepared.pushed (h : Prepared p b m t cur hi lo) (g : Geometry p b)
   · rw [byte _ (by decide),h.second]
   · rw [keep _ (by decide),h.count]
 
-structure Reply (p : Profile) (b : Buffers) (m t : Bytes) (cur : Address) (n : Nat) : Prop where
+structure Reply (p : Profile) (b : Buffers) (m t : Bytes) (cur : Address) (n : Nat) (bound : Address := b.stop) : Prop where
   changed : DecoderChange p b m t
   cursor : wordAt t (slot p b 24) = cur
-  limit : p.stack = 8 → wordAt t (slot p b 32) = b.stop
+  limit : p.stack = 8 → wordAt t (slot p b 32) = bound
   output : wordAt t (slot p b 16) = BitVec.ofNat 64 n
 
-theorem DecoderArgs.reply (h : DecoderArgs p b m t cur hi lo) (g : Geometry p b)
-    (store : u = written t (slot p b 16) (BitVec.ofNat 64 n)) : Reply p b m u cur n := by
+theorem DecoderArgs.reply (h : DecoderArgs p b m t cur hi lo bound) (g : Geometry p b)
+    (store : u = written t (slot p b 16) (BitVec.ofNat 64 n)) : Reply p b m u cur n bound := by
   have fit := decoderFit p
   unfold decoderEnd at fit
   have edit := Edit.word (i := decoderOffset p + 16) g (by omega) store

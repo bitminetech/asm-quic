@@ -55,7 +55,7 @@ theorem legacyHeader (e : Loaded l a) (z : DecoderImage a) (rest : Children Cpu)
   rw [wire] at input
   have live := input.preserved e.geometry (t := bytes s.mem) (fun v ok _ => h.slots.outside v ok)
   obtain ⟨t,run,r⟩ := readField .legacy e z rest h.exit.frame h.exit.live h.exit.sp
-    h.exit.pc h.start h.stop h.flags live read
+    h.exit.pc h.start h.flags live read
   have change := r.reply.changed
   refine ⟨_,init.append run,⟨r.exit h.exit,?_,live.moveWord e.geometry change,
     ?_,?_,?_,?_,?_,?_,?_,?_,?_,r.next⟩,r.result⟩

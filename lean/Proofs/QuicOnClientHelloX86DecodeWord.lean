@@ -28,14 +28,14 @@ theorem decodeWord (k : Field) (e : Loaded l a) (z : DecoderImage a) (rest : Chi
     {cur : Address} {hi lo : UInt8} {xs : Wire}
     (f : Framed a s) (live : s.ms = none) (sp : s.regs.rsp = a.b.fp os.profile)
     (pc : s.rip = a.b.entry + BitVec.ofNat 64 (wordOffset k))
-    (start : s.regs.rdi = cur) (stop : s.regs.rsi = a.b.stop)
+    (start : s.regs.rdi = cur)
     (df : s.flags.df = false)
     (input : Span a.b (bytes s.mem) cur (hi::lo::xs))
     {n : Nat} (value : Rd16.reference 2 hi lo = some n) :
     ∃ t, Route engine os.profile a.b (decodedChildren a rest)
       (decodeLog k os.profile a.b cur rest.Log) s t ∧ Back a k s t cur n := by
   obtain ⟨u,pre,atEntry⟩ :=
-    arrive k e z (decodedChildren a rest) f live sp pc start stop input
+    arrive k e z (decodedChildren a rest) f live sp pc start input
   obtain ⟨t,post,back⟩ := atEntry.execute e z rest df value
   exact ⟨t,pre.append post,back⟩
 

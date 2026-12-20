@@ -60,12 +60,12 @@ structure Reloaded (a : Invocation os) (k : Field) (origin t : Cpu) (cur : Addre
   live : t.ms = none
   sp : t.regs.rsp = a.b.fp os.profile
   next : t.regs.rax = cur+2
-  stop : t.regs.rsi = a.b.stop
+  stop : t.regs.rsi = origin.regs.rsi
   result : t.regs.rdx = BitVec.ofNat 64 n
   kept : ∀ i : GPR, i ≠ .rax → i ≠ .rcx → i ≠ .rsp → i ≠ .rdi → i ≠ .rsi → i ≠ .rdx →
     t.regs.get i = origin.regs.get i
   ambient : Quic.HeapFree.X86_64.ambient t = Quic.HeapFree.X86_64.ambient origin
-  reply : Reply os.profile a.b (bytes origin.mem) (bytes t.mem) cur n
+  reply : Reply os.profile a.b (bytes origin.mem) (bytes t.mem) cur n origin.regs.rsi
 
 theorem Back.reload {k : Field} {origin : Cpu} {cur : Address} {n : Nat}
     (h : Back a k origin s cur n) (e : Loaded l a) (c : Children Cpu) :
@@ -80,7 +80,7 @@ theorem Back.reload {k : Field} {origin : Cpu} {cur : Address} {n : Nat}
     exact h.reply.cursor
   have addr32 : s.regs.rsp+64 = slot os.profile a.b 32 := by
     rw [h.sp]; cases os <;> simp [slot,cell,decoderOffset,Quic.HeapAlloc.X86_64.OS.profile]
-  have val32 : s.mem.readSize .q (s.regs.rsp+64) = a.b.stop := by
+  have val32 : s.mem.readSize .q (s.regs.rsp+64) = origin.regs.rsi := by
     rw [addr32,read_word _ _ (g.slotValid (i := 32) (n := 8) (by cases os <;> decide) (by decide))]
     exact h.reply.limit (by cases os <;> rfl)
   have addr16 : s.regs.rsp+48 = slot os.profile a.b 16 := by

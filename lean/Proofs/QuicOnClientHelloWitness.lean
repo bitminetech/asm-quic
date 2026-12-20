@@ -1,3 +1,4 @@
+import Expected.QuicOnClientHelloAddressing
 import Proofs.QuicOnClientHelloStack
 import Proofs.QuicOnClientHelloExample
 import Proofs.QuicTPReadWitness
@@ -98,7 +99,7 @@ theorem geometry (p : Profile) (good : Bool) :
 theorem witness (p : Profile) (good : Bool) :
     (incoming p) ∈ (linkMap p).incoming ∧ Resolved (parent p) (calls p) ∧
     Located (parent p) (calls p) (layout p good) ∧
-    Geometry p (layout p good) ∧ Valid (view (memory good)) ∧
+    Geometry p (layout p good) ∧ (layout p good).lengthRoom ∧ Valid (view (memory good)) ∧
     (context (view (memory good))).server = true ∧
     octets (memory good) (layout p good).start.toNat
       (layout p good).input.size = sample good ∧
@@ -108,8 +109,11 @@ theorem witness (p : Profile) (good : Bool) :
     change (0x1002000#64 + BitVec.ofNat 64 (sample good).length).toNat -
       (0x1002000#64).toNat = _
     cases good <;> decide
+  have room : (layout p good).lengthRoom := by
+    change (0x1002000#64 + BitVec.ofNat 64 (sample good).length).toNat + 65535 < 2^64
+    cases good <;> decide +kernel
   rw [size]
   exact ⟨List.getElem_mem _,fun _ => ⟨rfl,rfl,rfl⟩,⟨rfl,rfl,destinations p⟩,
-    geometry p good,valid good,inputs good⟩
+    geometry p good,room,valid good,inputs good⟩
 
 end Quic.OnClientHello.Registered.Example

@@ -35,7 +35,7 @@ structure Arrived (a : Invocation os) (k : Field) (origin t : Cpu)
   kept : ∀ i : GPR, i ≠ .rax → i ≠ .rsp → i ≠ .rdi → i ≠ .rsi → i ≠ .rdx →
     t.regs.get i = origin.regs.get i
   ambient : Quic.HeapFree.X86_64.ambient t = Quic.HeapFree.X86_64.ambient origin
-  args : DecoderArgs os.profile a.b (bytes origin.mem) (bytes t.mem) cur hi lo
+  args : DecoderArgs os.profile a.b (bytes origin.mem) (bytes t.mem) cur hi lo origin.regs.rsi
 
 def invokeLog (k : Field) (p : Profile) (b : Buffers) : List Event :=
   [⟨b.entry + BitVec.ofNat 64 (callOffset k),5,[(.write,b.fp p-8,8)]⟩]
@@ -44,7 +44,7 @@ theorem arrive (k : Field) (e : Loaded l a) (z : DecoderImage a) (c : Children C
     {cur : Address} {hi lo : UInt8} {xs : Wire}
     (f : Framed a s) (live : s.ms = none) (sp : s.regs.rsp = a.b.fp os.profile)
     (pc : s.rip = a.b.entry + BitVec.ofNat 64 (wordOffset k))
-    (start : s.regs.rdi = cur) (stop : s.regs.rsi = a.b.stop)
+    (start : s.regs.rdi = cur)
     (input : Span a.b (bytes s.mem) cur (hi::lo::xs)) :
     ∃ t, Route engine os.profile a.b c
       ((prepareLog k os.profile a.b cur).map Observation.step ++
@@ -52,7 +52,7 @@ theorem arrive (k : Field) (e : Loaded l a) (z : DecoderImage a) (c : Children C
       Arrived a k s t cur hi lo := by
   have g := e.geometry
   obtain ⟨u,pre,fr,alive,here,done,stk,arg,cap,out,kept,amb⟩ :=
-    prepareWord k e c f live sp pc start stop input
+    prepareWord k e c f live sp pc start input
   let t := callDecoder k u
   have site : u.rip = a.b.entry + BitVec.ofNat 64 (callOffset k) := here
   have target : t.rip = a.b.child .rd16 := by

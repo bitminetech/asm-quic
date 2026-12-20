@@ -1865,6 +1865,7 @@ quic_on_client_hello(p, end) -> result
 ### Caller must
 
 - Supply a nonwrapping message body of at most 4080 bytes within the state's CRYPTO receive block. Keep that block live until the server consumes the selected key share.
+- Place `end` at or below `2^64 - 65536`. The handler adds 16-bit lengths to the cursor before comparing candidate ends with the enclosing limit. It needs no readable bytes beyond `end`.
 - Supply the server connection and expected connection IDs required by [`quic_tp_read`](#function-quic_tp_read), the aligned TLS block and the state base. Set `T_HRR` to indicate whether the server has already requested a retry.
 - Lend the aligned 4096-byte TLS work area at step scratch offset 8024. Keep this area, the stack, connection, TLS block, message and code mutually disjoint. Give the call exclusive access to mutable storage.
 

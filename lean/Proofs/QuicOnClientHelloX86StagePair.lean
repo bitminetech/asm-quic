@@ -24,11 +24,11 @@ theorem stagePair (k : Field) (e : Loaded l a) (c : Children Cpu)
     {cur : Address} {hi lo : UInt8} {xs : Wire}
     (f : Framed a s) (live : s.ms = none) (sp : s.regs.rsp = a.b.fp os.profile)
     (pc : s.rip = a.b.entry + BitVec.ofNat 64 (wordOffset k))
-    (start : s.regs.rdi = cur) (stop : s.regs.rsi = a.b.stop)
+    (start : s.regs.rdi = cur)
     (input : Span a.b (bytes s.mem) cur (hi::lo::xs)) :
     ∃ t, Route engine os.profile a.b c (((prepareLog k os.profile a.b cur).take 7).map Observation.step) s t ∧
       Framed a t ∧ t.ms = none ∧ t.rip = a.b.entry + BitVec.ofNat 64 (wordOffset k + 32) ∧
-      Prepared os.profile a.b (bytes s.mem) (bytes t.mem) cur hi lo ∧
+      Prepared os.profile a.b (bytes s.mem) (bytes t.mem) cur hi lo s.regs.rsi ∧
       (∀ i : GPR, i ≠ .rax → t.regs.get i = s.regs.get i) ∧
       Quic.HeapFree.X86_64.ambient t = Quic.HeapFree.X86_64.ambient s := by
   have g := e.geometry
@@ -52,9 +52,9 @@ theorem stagePair (k : Field) (e : Loaded l a) (c : Children Cpu)
     rw [sp]; cases os <;> simp [slot,cell,decoderOffset,Quic.HeapAlloc.X86_64.OS.profile]
   have ok1 := g.slotWord (i := 32) (by cases os <;> decide)
   have r1 := at_prep5 k (s := u1) e f1 live p1
-  obtain ⟨f2,m1⟩ := store_at e f1 (t := u2) (w := a.b.stop) ok1
-    (by rw [← addr1,← stop];rfl)
-  have stash : Stashed os.profile a.b (bytes s.mem) (bytes u2.mem) cur :=
+  obtain ⟨f2,m1⟩ := store_at e f1 (t := u2) (w := s.regs.rsi) ok1
+    (by rw [← addr1];rfl)
+  have stash : Stashed os.profile a.b (bytes s.mem) (bytes u2.mem) cur s.regs.rsi :=
     Stashed.pair g (by cases os <;> rfl) m0 m1
   have p2 : u2.rip = a.b.entry + BitVec.ofNat 64 (wordOffset k + 10) := by
     change u1.rip + 5 = _
