@@ -1862,6 +1862,10 @@ The request gives the stream offset, FIN bit, requested byte count, stream slot,
 - Argument order: `state`, `stream`, `request`, `packet`, `output`, `report`.
 - Returns the unsigned 64-bit status in RAX, x0 or a0.
 
+### Proofs
+
+- The `equal` statements cover all seven linked profiles. [ARM64](../../lean/Expected/QuicStreamFrameARM64Machine.lean) · [x86-64](../../lean/Expected/QuicStreamFrameX86Machine.lean) · [RV64](../../lean/Expected/QuicStreamFrameRISCV64Machine.lean) · [Development evidence](../formal/quic-stream-frame.md)
+
 ## Function `quic_stream_read`
 
 Copies a range from the retained send queue into a packet buffer.

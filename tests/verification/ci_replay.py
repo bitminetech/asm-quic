@@ -38,6 +38,7 @@ import check_nested_calls as nested
 import check_tp_read_linked as tp_read
 import check_on_ee_linked as on_ee
 import check_on_client_hello_linked as on_client_hello
+import check_stream_frame_linked as stream_frame
 import check_connection_transitions as transitions
 import check_recv_pn_calls as receiver
 import check_elicit_baseline as elicit
@@ -703,6 +704,11 @@ IMAGES = {
         "riscv64": "4060fd4103a4a19fa049e3741c8095d5879fc7624ea1764f3f2c6ca4bef05771",
         "x86_64": "d5a24cd77b2c1044141f3143264218ea1c4aaab76d5bb2c073a975f1196e265f"
     },
+    "StreamFrame": {
+        "arm64": "2b48f3766446b6691ba3f7c12dfe8bd862a21f3497a15545c4fa1a5512beae0b",
+        "riscv64": "7d7af4d840e92c48fb90a85971e2637e3b5d49e70a6171b66e7fe70be1c65449",
+        "x86_64": "983a323a218b0486057bdbb2ad7f34515f03942990b204f88bbe5039756cf36f"
+    },
     "OnClientHello": {
         "arm64": "03cfeb6766f6a82d752891c3b5e8b720ee7b32db05eb4d2984df8afd4ef61320",
         "riscv64": "fec15b5eb71fbc932d7a6f65bbb3c308c97b8b0f3811ac9697580e791d6c6c0d",
@@ -956,7 +962,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
+    if name in ("StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
     if name in ("CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Complete"
@@ -1047,7 +1053,7 @@ def expected_module_name(name, suffix):
         return "QuicRecordSent" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "FrameClose":
         return "QuicFrameClose" + suffix.replace("X86_64", "X86") + "Machine"
-    if name in ("OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    if name in ("StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Machine"
     if name == "OnResetStream":
         return "QuicOnResetStream" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1263,6 +1269,13 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_tp_read_linked.py",
                        "tests/verification/check_tp_read_linked_vectors.py",
                        "tests/verification/tp_linked_core.py"])
+    if name == "StreamFrame":
+        inputs.extend(["tests/verification/QuicStreamFrameReferenceVectors.lean",
+                       "tests/verification/quic_stream_frame_vectors.c",
+                       "tests/verification/check_stream_frame_linux.sh",
+                       "tests/verification/check_stream_frame_linked.py",
+                       "tests/verification/check_stream_frame_linked_vectors.py",
+                       "tests/verification/tp_linked_core.py"])
     if name == "OnClientHello":
         inputs.extend(["tests/verification/QuicOnClientHelloReferenceVectors.lean",
                        "tests/verification/quic_on_client_hello_vectors.c",
@@ -1382,6 +1395,9 @@ def validate(job, args, manifest, name, prior=()):
         placements = admission.placements(args, manifest, model)
     elif name in ("ShellInit", "ShellAddress", "ShellSockaddr"):
         model, placements = shell.extract_check(job, args, manifest, expected, prefix, name)
+    elif name == "StreamFrame":
+        model, registrations = stream_frame.extract(job, isa)
+        placements = stream_frame.check(args, manifest, model, registrations, prior)
     elif name == "OnClientHello":
         model, registrations = on_client_hello.extract(job, isa)
         placements = on_client_hello.check(args, manifest, model, registrations, prior)

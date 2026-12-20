@@ -64,6 +64,7 @@ REGISTERED = {
     "TPWrite": (nested, "tls", False),
     "TPRead": (nested, "tls", False),
     "OnEE": (nested, "tls", False),
+    "StreamFrame": (nested, "packets", False),
     "OnClientHello": (nested, "tls", False),
     "SetLossTimer": (nested, "recovery", False),
     "StateSize": (nested, "node", False),
