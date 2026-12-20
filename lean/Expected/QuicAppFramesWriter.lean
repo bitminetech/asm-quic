@@ -1,5 +1,6 @@
 import Expected.QuicAppFramesGate
 import Expected.QuicStreamOutRegions
+import Expected.QuicStreamOutWriter
 
 namespace Quic.AppFrames.Registered
 
@@ -14,6 +15,7 @@ def writerText (p : Profile) (b : Buffers) : Region :=
   ⟨b.child .stream,(StreamOut.Registered.fetchImage p).length⟩
 
 structure WriterMap (p : Profile) where
+  lower : StreamOut.Registered.WriterMap p
   calls : StreamOut.Registered.Calls p
   child : StreamOut.Registered.Callee → Address
 
