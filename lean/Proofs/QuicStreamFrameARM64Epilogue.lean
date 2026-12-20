@@ -180,7 +180,8 @@ theorem epilogue (e : Loaded l a) (h : Ready a s) (c : Children Arm64.State)
     unfold restoreLog
     rw [← a0,← a2,← a4,← a6,← a8,← a10]
     exact pre.append run
-  refine ⟨u7,.block steps (restoreScope e),⟨v11.trans e.returning,?_,h.live,h.ambient.1,?_,h.frame.perm⟩,result,rfl⟩
+  refine ⟨u7,.block steps (restoreScope e),
+    ⟨v11.trans e.returning,?_,h.live,h.ambient.1,?_,h.frame.perm,h.frame.readable⟩,result,rfl⟩
   · change start.sp + 96 = _
     rw [sp0,e.stack]
     have fs : frame os.profile = 224 := by cases os <;> rfl
