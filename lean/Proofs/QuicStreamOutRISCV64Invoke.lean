@@ -55,7 +55,7 @@ theorem callScope (e : Loaded l a) (j : Call) :
       fetchWidth (address a.b.entry (callOffset j)) (callOffset j) ≤ 4 := by
     unfold fetchWidth; split <;> decide
   have bound : callOffset j ≤ 924 := by cases j <;> decide
-  refine Scoped.cons (e.geometry.observed (d := callOffset j) 
+  refine Scoped.cons (e.geometry.observed (d := callOffset j)
     (by change callOffset j + _ ≤ 1040; omega) fw.1 noAccess) .empty
 
 theorem invokePath (j : Call) (e : Loaded l a) (atCall : At (a := a) l s (callOffset j))
