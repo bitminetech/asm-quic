@@ -40,7 +40,7 @@ def ReaderABI (a : Invocation) (s t : RAMMachine) :=
   let before := readerState a s
   let after := {before with machine := t}
   t.regs.get? .PC = some (StreamRead.continuation d) ∧
-    StreamRead.RISCV64.frame before after ∧ RetainsRAM s t
+    StreamRead.RISCV64.frame before after ∧ RetainsRAM s t ∧ (t.regs.get? .x10).isSome
 
 structure ReadBack (a : Invocation) (fit : representable a.b.q) (s t : RAMMachine) (es : ReaderLog) : Prop where
   report : ReaderReport readerModel a.b fit (bytes a a.initial) a.publicHeader es
@@ -85,6 +85,7 @@ theorem AtReader.execute (h : AtReader a fit s) (e : Loaded l a)
     refine ⟨u.machine,log,?_,facts.report,facts.bounded,facts.cert,?_,facts.effect⟩
     · exact ran.1
     · have keeps := StreamRead.RISCV64.Loaded.resident (l := d) (s := src) (t := u) grant ran
-      exact ⟨facts.abi.1,by rw [eq];exact facts.abi.2,keeps⟩
+      have present := StreamRead.RISCV64.Loaded.statusPresent (l := d) (s := src) (t := u) grant ran
+      exact ⟨facts.abi.1,by rw [eq];exact facts.abi.2,keeps,present⟩
 
 end Quic.StreamFrame.RISCV64

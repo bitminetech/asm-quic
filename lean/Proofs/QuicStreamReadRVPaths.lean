@@ -24,18 +24,31 @@ structure Stable (s : Guest) (m : RAMMachine) : Prop where
   framed : Framed s m
   model : RegistersAndRAMOnly s.machine m
   resident : RetainsRAM s.machine m
+  present : (s.machine.regs.get? .x10).isSome → (m.regs.get? .x10).isSome
 
 theorem Stable.initial (s : Guest) : Stable s s.machine :=
-  ⟨⟨fun _ _ => rfl, fun _ _ => rfl⟩, RegistersAndRAMOnly.refl _, fun _ hi => hi⟩
+  ⟨⟨fun _ _ => rfl, fun _ _ => rfl⟩, RegistersAndRAMOnly.refl _, fun _ hi => hi, fun hi => hi⟩
 
 theorem Stable.advance {s : Guest} {m : RAMMachine} (state : Stable s m)
     (b : Word) (i n : Nat) (out : Register) (value : RegisterType out) (sc : ScratchRegister out) :
     Stable s (advance b m i n out value) :=
-  ⟨afterValue state.framed out value sc, state.model, state.resident⟩
+  ⟨afterValue state.framed out value sc, state.model, state.resident, by
+    intro hi
+    by_cases same : Register.x10 = out
+    · subst out
+      rw [advanceRead _ (by decide)]
+      rfl
+    · rw [advanceKeep _ (by decide) (by decide) same]
+      exact state.present hi⟩
 
 theorem Stable.jump {s : Guest} {m : RAMMachine} (state : Stable s m) (b : Word) (i : Nat) :
     Stable s (jump b m i) :=
-  ⟨jumpFrame state.framed i, state.model, state.resident⟩
+  ⟨jumpFrame state.framed i, state.model, state.resident, by
+    intro hi
+    unfold Quic.StreamRead.RISCV64.jump retired
+    rw [read_put_other _ _ _ _ (by decide : Register.x10 ≠ .PC),
+      read_put_other _ _ _ _ (by decide : Register.x10 ≠ .nextPC)]
+    exact state.present hi⟩
 
 theorem Stable.patch {l : Load .linuxRV} {s : Guest} (h : Loaded l s)
     {m : RAMMachine} (state : Stable s m) (loc : Word) (byte : Byte)
@@ -46,7 +59,7 @@ theorem Stable.patch {l : Load .linuxRV} {s : Guest} (h : Loaded l s)
     · rw [same, patchRAM_at]
       rfl
     · rw [patchRAM_outside _ _ _ _ same]
-      exact state.resident i hi⟩
+      exact state.resident i hi, state.present⟩
 
 theorem scopeWord {k : Public} (g : Geometry .linuxRV k) {r : Region}
     (loan : r ∈ dataLoans .linuxRV k) (aligned : r.base.toNat % 8 = 0) {offset : Nat}
@@ -120,7 +133,12 @@ theorem statusRet {l : Load .linuxRV} {s : Guest} (e : Loaded l s) {m : RAMMachi
     have fr : Framed s t := frame_trans
       (frame_trans stable.framed (frame_put _ mid .nextPC (continuation l) (by simp [ScratchRegister])))
       (frame_put _ _ .PC (continuation l) (by simp [ScratchRegister]))
-    refine ⟨t, append first tail, ⟨fr, stable.model, stable.resident⟩, rfl, read_put _ _ _, ?_⟩
+    refine ⟨t, append first tail, ⟨fr, stable.model, stable.resident, by
+          intro hi
+          unfold t retired
+          rw [read_put_other _ _ _ _ (by decide : Register.x10 ≠ .PC),
+            read_put_other _ _ _ _ (by decide : Register.x10 ≠ .nextPC)]
+          exact stable.present hi⟩, rfl, read_put _ _ _, ?_⟩
     unfold reg t retired
     rw [read_put_other _ _ _ _ (by decide : Register.x10 ≠ .PC),
       read_put_other _ _ _ _ (by decide : Register.x10 ≠ .nextPC), advanceRead _ (by decide)]
