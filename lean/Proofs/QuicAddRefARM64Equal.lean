@@ -154,6 +154,14 @@ private theorem entryRun (base : Word) (s : State) (e : Entry base s) :
     Run base s (executePrefix base s 11) :=
   fetched_retirement base s e.access e.image (frameFromEntry base s e) e.pc e.alive
 
+theorem Run.unique {base : Word} {s t u : State}
+    (h : Run base s t) (h' : Run base s u) : t = u := retiredUnique h h'
+
+theorem Run.memory {base : Word} {s t : State} (h : Run base s t) (a : Entry base s) :
+    t.mem = afterCount s := by
+  rw [h.unique (entryRun base s a)]
+  exact (computed base s a.access).1
+
 private theorem fitsOffset {p : Word} {capacity n width : Nat}
     (extent : (Region.mk p capacity).Valid) (positive : 0 < width) (endFits : n + width ≤ capacity) :
     fits ⟨p, capacity⟩ (p + BitVec.ofNat 64 n) width := by
