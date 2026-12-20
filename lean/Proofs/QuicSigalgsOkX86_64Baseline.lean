@@ -8,7 +8,7 @@ open X86
 open Quic.Baseline (Address)
 open Quic.Put24.Contract (Load)
 
-private theorem uniqueReturn {base ret : Address} {s t u : Cpu} {events other : List Access}
+theorem uniqueReturn {base ret : Address} {s t u : Cpu} {events other : List Access}
     (one : Executes base events s t)
     (two : Executes base other s u)
     (onePC : t.rip = ret) (twoPC : u.rip = ret)
@@ -90,7 +90,7 @@ theorem roundtrip_readSize_writeSize_q (m : Mem) (a v : BitVec 64) : (m.writeSiz
 
 open Quic.Put24.Contract (Load)
 
-private theorem modelExec (os : OS) (l : Load os.profile) (s : Cpu) (h : Loaded os l s) :
+theorem modelExec (os : OS) (l : Load os.profile) (s : Cpu) (h : Loaded os l s) :
     ∃ t, (registered os).run l s (trace (key (os := os) l s)) t ∧
       t.regs.rax = 0 ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ Frame s t ∧
       t.mem = s.mem.writeSize .q (key (os := os) l s).output (reference (key (os := os) l s).bytes).2 := by

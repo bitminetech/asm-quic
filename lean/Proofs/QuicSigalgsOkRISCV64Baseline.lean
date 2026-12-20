@@ -27,15 +27,16 @@ private theorem readWord (t : Guest) (a v : Address)
   simp
 
 
-private theorem modelExec {l s} (h : Loaded l s) :
+theorem modelExec {l s} (h : Loaded l s) :
     ∃ t, registered.run l s (trace (key l s)) t ∧
       t.physicalAt = s.physicalAt ∧
       t.machine.regs.get? .x10 = some 0 ∧
       ProtectedFrame s.footprint s.machine t.machine ∧
-      t.machine.mem = (patchWord s.machine (s.physicalAt s.output) (reference (key l s).bytes).2).mem := by
+      t.machine.mem = (patchWord s.machine (s.physicalAt s.output) (reference (key l s).bytes).2).mem ∧
+      RetainsRegs s.machine t.machine := by
   obtain ⟨m, walk⟩ := checkedPath h
   refine ⟨{s with machine := m}, ⟨⟨m, rfl, walk.run, walk.ret⟩, ?_⟩, rfl,
-    walk.status, walk.frame, walk.mem⟩
+    walk.status, walk.frame, walk.mem, walk.kept⟩
   intro e member eq
   have safe := safeTrace (key l s) h.geometry (sliceLength _ _ _) e member
   have fetch := safe.1
@@ -54,7 +55,7 @@ private theorem result {l s t traceRun} (h : Loaded l s)
     t.machine.regs.get? .x10 = some 0 ∧
     ProtectedFrame s.footprint s.machine t.machine ∧
     t.machine.mem = (patchWord s.machine (s.physicalAt s.output) (reference (key l s).bytes).2).mem := by
-  obtain ⟨u, own, _, status, frame, mem⟩ := modelExec h
+  obtain ⟨u, own, _, status, frame, mem, _⟩ := modelExec h
   obtain ⟨⟨tm, eq, exec, ret⟩, early⟩ := run
   obtain ⟨⟨um, eq', exec', ret'⟩, early'⟩ := own
   obtain ⟨rfl, rfl⟩ := Executes.unique exec exec' ret ret' early early'

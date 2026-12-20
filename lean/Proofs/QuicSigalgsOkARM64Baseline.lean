@@ -11,7 +11,7 @@ open Quic.Put24.Contract (Load)
 private theorem observePC (i : Instr) (s : State) : (observe i s).pc = s.pc := by
   cases i <;> rfl
 
-private theorem uniqueReturn {base ret : Address} {s t u : State} {events other : List Access}
+theorem uniqueReturn {base ret : Address} {s t u : State} {events other : List Access}
     (one : Executes base events s t)
     (two : Executes base other s u)
     (onePC : t.pc = ret) (twoPC : u.pc = ret)
@@ -57,7 +57,7 @@ private theorem storeRead (m : Memory) (p : Address) (v : BitVec 64) :
 
 
 
-private theorem modelExec (os : OS) (l : Load os.profile) (s : State) (h : Loaded os l s) :
+theorem modelExec (os : OS) (l : Load os.profile) (s : State) (h : Loaded os l s) :
     ∃ t, (registered os).run l s (trace (key (os := os) l s)) t ∧
       span t = 0 ∧ t.status = .Running ∧ Frame s t ∧
       t.mem = s.mem.write64 (key (os := os) l s).output (reference (key (os := os) l s).bytes).2 := by

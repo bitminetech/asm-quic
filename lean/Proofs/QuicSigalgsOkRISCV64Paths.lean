@@ -1,3 +1,4 @@
+import Proofs.RISCV64RegisterPresence
 import Proofs.QuicSigalgsOkRISCV64Steps
 import Proofs.QuicSigalgsOkReference
 import Proofs.QuicSigalgsOkBaseline
@@ -26,23 +27,26 @@ structure Prefix (s : Guest) (first last : RAMMachine) (trace : List Access) : P
   run : Executes trace first last
   frame : ProtectedFrame s.footprint s.machine last
   mem : last.mem = s.machine.mem
+  kept : RetainsRegs first last
 
 theorem Prefix.begin {s : Guest} {t : RAMMachine}
     (fr : ProtectedFrame s.footprint s.machine t) (mem : t.mem = s.machine.mem) :
-    Prefix s t t [] := ⟨.stop _, fr, mem⟩
+    Prefix s t t [] := ⟨.stop _, fr, mem, .refl t⟩
 
 theorem Prefix.reg {s : Guest} {a t : RAMMachine} {events : List Access}
     (p : Prefix s a t events) {r : Register} (value : RegisterType r) {pc : Address}
     (scratch : ScratchRegister r) {e : Access}
     (step : Executes [e] t (advance t r value pc)) :
     Prefix s a (advance t r value pc) (events ++ [e]) :=
-  ⟨p.run.append step, frame_trans p.frame (frameAdvance _ _ r value pc scratch), p.mem⟩
+  ⟨p.run.append step, frame_trans p.frame (frameAdvance _ _ r value pc scratch), p.mem,
+    ((p.kept.set .nextPC pc).set r value).set .PC pc⟩
 
 theorem Prefix.pc {s : Guest} {a t : RAMMachine} {events : List Access}
     (p : Prefix s a t events) {pc : Address} {e : Access}
     (step : Executes [e] t (setPCs t pc)) :
     Prefix s a (setPCs t pc) (events ++ [e]) :=
-  ⟨p.run.append step, frame_trans p.frame (frameSetPCs _ _ pc), p.mem⟩
+  ⟨p.run.append step, frame_trans p.frame (frameSetPCs _ _ pc), p.mem,
+    (p.kept.set .nextPC pc).set .PC pc⟩
 
 theorem bitLength (w : Address) : (BitVec.ofNat 64 w.toNat) = w :=
   BitVec.ofNat_toNat 64 w

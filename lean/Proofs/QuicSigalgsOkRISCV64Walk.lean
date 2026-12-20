@@ -35,11 +35,12 @@ structure Finished (l : Load .linuxRV) (s : Guest) (start last : RAMMachine)
   status : last.regs.get? .x10 = some 0
   frame : ProtectedFrame s.footprint s.machine last
   mem : last.mem = (patchWord s.machine (s.physicalAt s.output) value).mem
+  kept : RetainsRegs start last
 
 theorem Finished.prepend {l s initial start last head tail value}
     (p : Prefix s initial start head) (r : Finished l s start last tail value) :
     Finished l s initial last (head ++ tail) value :=
-  ⟨p.run.append r.run, r.ret, r.status, r.frame, r.mem⟩
+  ⟨p.run.append r.run, r.ret, r.status, r.frame, r.mem, fun reg h => r.kept reg (p.kept reg h)⟩
 
 theorem finish {l s} (h : Loaded l s) (initial : RAMMachine)
     (fr : ProtectedFrame s.footprint s.machine initial) (mem : initial.mem = s.machine.mem)
@@ -65,10 +66,15 @@ theorem finish {l s} (h : Loaded l s) (initial : RAMMachine)
     (by simp [ScratchRegister]))
   have endRun := stepReturn h rfl f78 (atAdvance t76 .x10 0 _)
   refine ⟨t, r76.append (r78.append endRun), atSetPCs _ _, ?_,
-    frame_trans f78 (frameSetPCs _ _ _), ?_⟩
+    frame_trans f78 (frameSetPCs _ _ _), ?_, ?_⟩
   · simp [t, t78, advance, setPCs, put, Std.ExtDHashMap.get?_insert]
   · change (patchWord q (s.physicalAt s.output) value).mem = _
     exact patchMemory _ _ _ _ mem
+  · have a : RetainsRegs initial t76 :=
+      (((RetainsRegs.refl initial).set .nextPC dst).wordStore (s.physicalAt s.output) value).set .PC dst
+    have b : RetainsRegs initial t78 :=
+      ((a.set .nextPC (address l.actualEntry 78)).set .x10 0).set .PC (address l.actualEntry 78)
+    exact (b.set .nextPC (callReturn l)).set .PC (callReturn l)
 
 theorem byteEq (a : BitVec 8) (b : Nat) (hb : b < 256) :
     (a.zeroExtend 64 = BitVec.ofNat 64 b) ↔ UInt8.ofBitVec a = UInt8.ofNat b := by
