@@ -36,6 +36,7 @@ import check_shell_time as time_check
 import check_shell_bind as bind_check
 import check_nested_calls as nested
 import check_tp_read_linked as tp_read
+import check_on_ee_linked as on_ee
 import check_connection_transitions as transitions
 import check_recv_pn_calls as receiver
 import check_elicit_baseline as elicit
@@ -701,6 +702,11 @@ IMAGES = {
         "riscv64": "4060fd4103a4a19fa049e3741c8095d5879fc7624ea1764f3f2c6ca4bef05771",
         "x86_64": "d5a24cd77b2c1044141f3143264218ea1c4aaab76d5bb2c073a975f1196e265f"
     },
+    "OnEE": {
+        "arm64": "364108a9825c7f2047f2263783ceecc3145b119c066681c510bfb3ad1c3b2dd2",
+        "riscv64": "9e4c0b2a1f100502a7334d2a656a48720d9f170a536f5bef988729d01e8ff55d",
+        "x86_64": "f56fc8847686c687892f648a4723025f3a47fcf1d78786cfb06f9cdacfaab4cb"
+    },
     "TPRead": {
         "arm64": "f9f4de1661e570406e6a6a277cb34633cd65996bb3d09db92d113a243566dde8",
         "riscv64": "4ae1b142a4e2d2797e6f17d1b97bc39e1e5d61b31908b793a78df6ca54e44006",
@@ -944,7 +950,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
+    if name in ("OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
     if name in ("CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Complete"
@@ -1035,7 +1041,7 @@ def expected_module_name(name, suffix):
         return "QuicRecordSent" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "FrameClose":
         return "QuicFrameClose" + suffix.replace("X86_64", "X86") + "Machine"
-    if name in ("TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    if name in ("OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Machine"
     if name == "OnResetStream":
         return "QuicOnResetStream" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1096,7 +1102,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -1251,6 +1257,13 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_tp_read_linked.py",
                        "tests/verification/check_tp_read_linked_vectors.py",
                        "tests/verification/tp_linked_core.py"])
+    if name == "OnEE":
+        inputs.extend(["tests/verification/QuicOnEEReferenceVectors.lean",
+                       "tests/verification/quic_on_ee_vectors.c",
+                       "tests/verification/check_on_ee_linux.sh",
+                       "tests/verification/check_on_ee_linked.py",
+                       "tests/verification/check_on_ee_linked_vectors.py",
+                       "tests/verification/tp_linked_core.py"])
     if name == "TPWrite":
         inputs.extend(["tests/verification/QuicTPWriteReferenceVectors.lean",
                        "tests/verification/quic_tp_write_vectors.c",
@@ -1356,6 +1369,9 @@ def validate(job, args, manifest, name, prior=()):
         placements = admission.placements(args, manifest, model)
     elif name in ("ShellInit", "ShellAddress", "ShellSockaddr"):
         model, placements = shell.extract_check(job, args, manifest, expected, prefix, name)
+    elif name == "OnEE":
+        model, registrations = on_ee.extract(job, isa)
+        placements = on_ee.check(args, manifest, model, registrations, prior)
     elif name == "TPRead":
         model, registrations = tp_read.extract(job, isa)
         placements = tp_read.check(args, manifest, model, registrations, prior)

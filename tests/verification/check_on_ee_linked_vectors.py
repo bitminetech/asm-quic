@@ -14,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from tp_linked_core import extract, stage
 from ci_modules import require
+from ci_replay import image_digest
 
 
 def main():
@@ -31,7 +32,9 @@ def main():
     # The compressed RISC-V return fetch includes the following halfword.
     size = len(image) + (2 if isa == "riscv64" else 0)
     fetched = payload[delta:delta + size]
-    require(fetched.startswith(image) and len(fetched) == size, "truncated fetch image")
+    require(fetched.startswith(image) and len(fetched) == size and
+            hashlib.sha256(fetched).hexdigest() == image_digest("OnEE", isa, args.target.split("-")[0]),
+            "EncryptedExtensions fetch image differs from the registered proof")
     require(args.reference.read_text().startswith("static const struct vector cases[] = {\n"),
             "expected the generated Lean records")
     with tempfile.TemporaryDirectory() as tmp:

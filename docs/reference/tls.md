@@ -1459,6 +1459,10 @@ quic_on_ee(p, end) -> error
 - Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1 and the step scratch base in x28, r14, s10.
 - Argument order: `p`, `end`.
 
+### Proofs
+
+- The [seven target statements](../formal/quic-on-ee.md#execution-and-disclosure) establish `equal` for complete and malformed messages, including nested calls, exact connection bytes, rollback and two-run traces.
+
 ## Function `quic_alpn_libp2p`
 
 Checks a TLS ALPN extension for the libp2p protocol identifier.
