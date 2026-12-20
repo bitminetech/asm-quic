@@ -62,7 +62,7 @@ theorem limitRound (e : Loaded l a) (c : Children RAMMachine) {j : Nat} (hi : j 
   have full := r0.append path
   rw [List.take_append_drop] at full
   refine ⟨t,.block full (limitPairScope e hi),pc,h0.sp.storeKeep,h0.conn.storeKeep,h0.seen.storeKeep,
-    h0.base.storeKeep,h0.mem.next g hi ?_⟩
+    h0.base.storeKeep,h0.outside.store g fit (slot_store e ⟨ok,g.connectionFit fit⟩),h0.mem.next g hi ?_⟩
   exact slot_store e ⟨ok,g.connectionFit fit⟩
 
 def publishLog (b : Buffers) := addressLog b ++ copyLog (limitPairLog b) 0 9

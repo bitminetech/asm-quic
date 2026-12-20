@@ -72,7 +72,7 @@ theorem limitLoad (e : Loaded l a) (hi : j < 9) (h : PublishAt l a s (932+6*j) m
     have sp := reg2 h.sp
     rcases cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [observe,limitPairLog,cell,sp]
   refine ⟨u,?_,⟨pc,h.sp.regKeep (by decide),h.conn.regKeep (by decide),h.seen.regKeep (by decide),
-    h.base.regKeep (by decide),h.mem⟩,word_set (validReg _ (by decide)) _⟩
+    h.base.regKeep (by decide),h.outside,h.mem⟩,word_set (validReg _ (by decide)) _⟩
   rw [← log];exact run.path
 
 end Quic.TPRead.RISCV64

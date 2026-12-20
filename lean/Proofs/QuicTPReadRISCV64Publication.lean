@@ -32,6 +32,7 @@ structure CommitAt (l : Load .linuxRV) (a : Invocation) (s : RAMMachine) (off : 
   pc : At (a := a) l s off
   sp : HasWord s 2 (a.b.fp .linuxRV)
   conn : HasWord s 9 a.b.connection
+  outside : Outside a (bytes a s)
   bank : Saved .linuxRV a.b (bytes a s) (saved a.initial)
 
 theorem CommitAt.bankKeep (h : CommitAt l a s i) (e : Loaded l a)
@@ -97,9 +98,9 @@ theorem tokenBit (e : Loaded l a) (c : Children RAMMachine)
   cases token : q.token with
   | none =>
     simp only [token,if_true] at r run
-    exact ⟨_,run,⟨r.2,sp.jump,conn.jump,bank⟩,h.mem⟩
+    exact ⟨_,run,⟨r.2,sp.jump,conn.jump,h.outside,bank⟩,h.mem⟩
   | some v =>
     simp only [token,Option.some_ne_none,if_false] at r run
-    exact ⟨_,run,⟨r.2,sp.skip,conn.skip,bank⟩,h.mem⟩
+    exact ⟨_,run,⟨r.2,sp.skip,conn.skip,h.outside,bank⟩,h.mem⟩
 
 end Quic.TPRead.RISCV64

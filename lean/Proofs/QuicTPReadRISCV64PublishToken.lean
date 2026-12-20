@@ -134,6 +134,7 @@ theorem sendToken (e : Loaded l a) (c : Children RAMMachine) (h : CommitAt l a s
   have sp2 : HasWord u2 2 (a.b.fp .linuxRV) := sp1.regKeep (by decide)
   have sp3 : HasWord u3 2 (a.b.fp .linuxRV) := sp2.storeKeep
   refine ⟨u4,.block path (sendTokenScope e),⟨p4,sp3.storeKeep,conn3.storeKeep,
+    (h.outside.store g (d := 144) (by decide) store2).store g (d := 152) (by decide) store3,
     h.bankKeep e (fun v hv => (keep' v hv).trans (keep v hv))⟩,?_⟩
   apply mem.tokenPair g ok store2
   rw [show tokenBase .linuxRV a.b + 8 = cell .linuxRV a.b 256 by

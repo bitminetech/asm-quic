@@ -110,7 +110,7 @@ theorem setFlag (e : Loaded l a) (c : Children RAMMachine) (h : CommitAt l a s 1
   rw [show bytes a u3 = bytes a s from bytes_mem_congr rfl] at store3
   have keep := (written_record g (d := 72) (by decide) store3).1
   exact ⟨u4,.block path (flagScope e),⟨p4,sp3.storeKeep,conn3.storeKeep,
-    h.bankKeep e keep⟩,mem.finish g ok store3⟩
+    h.outside.store g (d := 72) (by decide) store3,h.bankKeep e keep⟩,mem.finish g ok store3⟩
 
 def publishTokenLog (b : Buffers) (present : Bool) :=
   tokenBitLog b ++ (if present then sendTokenLog b ++ flagLog b else [])
