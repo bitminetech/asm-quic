@@ -1,0 +1,115 @@
+import Proofs.QuicStreamOutX86ControlTests
+
+namespace Quic.StreamOut.X86_64
+open X86
+open Quic.Baseline Quic.StreamOut.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+open Quic.HeapAlloc (Bytes)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 6000000
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os}
+
+variable {s : Cpu}
+variable {n : Nat}
+
+def guardLog (b : Buffers) (flags : UInt64) : Control → List Event
+  | .reset => flagResetLog b ++ if flags.toBitVec &&& 512 = 0 then [] else roomResetLog b
+  | .stop => flagStopLog b ++ if flags.toBitVec &&& 1024 = 0 then [] else roomStopLog b
+  | .credit => flagCreditLog b ++ if flags.toBitVec &&& 4096 = 0 then [] else
+      rxCreditLog b ++ if flags.toBitVec &&& 256 ≠ 0 then [] else roomCreditLog b
+
+theorem guardScope (e : Loaded l a) (flags : UInt64) (c : Control) :
+    Scoped os.profile a.b (guardLog a.b flags c) := by
+  cases c
+  · apply (flagResetScope e).append
+    split; exact .empty; exact roomResetScope e
+  · apply (flagStopScope e).append
+    split; exact .empty; exact roomStopScope e
+  · apply (flagCreditScope e).append
+    split
+    · exact .empty
+    apply (rxCreditScope e).append
+    split; exact .empty; exact roomCreditScope e
+
+theorem guardLength (b : Buffers) (flags : UInt64) (c : Control) :
+    (guardLog b flags c).length ≤ 10 := by
+  cases c <;> rw [guardLog] <;> split <;> try exact Nat.le_of_ble_eq_true rfl
+  split <;> exact Nat.le_of_ble_eq_true rfl
+
+theorem checkControl (e : Loaded l a) (c : Control) (h : Active a s (guardEntry c) n)
+    {flags : UInt64} (data : guardWord a.b s = flags.toBitVec) (fit : n ≤ a.b.q.room) :
+    ∃ t, Path engine os.profile a.b (guardLog a.b flags c) s t ∧ t.mem = s.mem ∧
+      Active a t (guardExit c (c.check flags (a.b.q.room-n))) n := by
+  cases c
+  case reset =>
+    obtain ⟨u,start,mem,active⟩ := flagReset e h data
+    have mask : (Control.reset.bit).toBitVec = 512 := rfl
+    rw [guardLog,Control.check,mask]
+    by_cases absent : flags.toBitVec &&& 512 = 0
+    · rw [if_pos absent] at active
+      rw [if_pos absent,List.append_nil,if_pos absent]
+      exact ⟨u,start,mem,active⟩
+    rw [if_neg absent] at active
+    rw [if_neg absent,if_neg absent]
+    rw [if_neg (fun h => nomatch h.1)]
+    obtain ⟨t,check,same,result⟩ := roomReset e active fit
+    refine ⟨t,start.append check,same.trans mem,?_⟩
+    rw [show Control.reset.reserve = 25 from rfl]
+    by_cases short : a.b.q.room - n < 25
+    · rw [if_pos short] at result ⊢;exact result
+    · rw [if_neg short] at result ⊢;exact result
+  case stop =>
+    obtain ⟨u,start,mem,active⟩ := flagStop e h data
+    have mask : (Control.stop.bit).toBitVec = 1024 := rfl
+    rw [guardLog,Control.check,mask]
+    by_cases absent : flags.toBitVec &&& 1024 = 0
+    · rw [if_pos absent] at active
+      rw [if_pos absent,List.append_nil,if_pos absent]
+      exact ⟨u,start,mem,active⟩
+    rw [if_neg absent] at active
+    rw [if_neg absent,if_neg absent]
+    rw [if_neg (fun h => nomatch h.1)]
+    obtain ⟨t,check,same,result⟩ := roomStop e active fit
+    refine ⟨t,start.append check,same.trans mem,?_⟩
+    rw [show Control.stop.reserve = 17 from rfl]
+    by_cases short : a.b.q.room - n < 17
+    · rw [if_pos short] at result ⊢;exact result
+    · rw [if_neg short] at result ⊢;exact result
+  case credit =>
+    obtain ⟨u,start,mem,active,raw⟩ := flagCredit e h data
+    have mask : (Control.credit.bit).toBitVec = 4096 := rfl
+    rw [guardLog,Control.check,mask]
+    by_cases absent : flags.toBitVec &&& 4096 = 0
+    · rw [if_pos absent] at active
+      rw [if_pos absent,List.append_nil,if_pos absent]
+      exact ⟨u,start,mem,active⟩
+    rw [if_neg absent] at active
+    rw [if_neg absent,if_neg absent]
+    obtain ⟨v,test,unchanged,next⟩ := rxCredit e active raw
+    by_cases done : flags.toBitVec &&& 256 ≠ 0
+    · rw [if_pos done] at next
+      rw [if_pos done,List.append_nil,if_pos (And.intro rfl done)]
+      exact ⟨v,start.append test,unchanged.trans mem,next⟩
+    rw [if_neg done] at next
+    rw [if_neg done,if_neg (fun h => done h.2)]
+    obtain ⟨t,check,same,result⟩ := roomCredit e next fit
+    refine ⟨t,start.append (test.append check),same.trans (unchanged.trans mem),?_⟩
+    rw [show Control.credit.reserve = 17 from rfl]
+    by_cases short : a.b.q.room - n < 17
+    · rw [if_pos short] at result ⊢;exact result
+    · rw [if_neg short] at result ⊢;exact result
+
+def indexAndPrime (a : Invocation os) (rest : Children Cpu) :=
+  indexedLog a rest ++ (primeLog os.profile a.b).map Observation.step
+
+theorem startControls (e : Loaded l a) (img : IndexImage a) (rest : Children Cpu) :
+    ∃ t, Route engine os.profile a.b (indexChild a rest) (indexAndPrime a rest) a.initial t ∧
+      Primed a t ∧ StreamIndex.Registered.Footprint os.profile (lookupKey a.b) := by
+  obtain ⟨u,head,h,safe⟩ := indexed e img rest
+  obtain ⟨t,tail,ready,scope⟩ := primeControls e h
+  exact ⟨t,head.append (.block tail scope),ready,safe⟩
+
+end Quic.StreamOut.X86_64
