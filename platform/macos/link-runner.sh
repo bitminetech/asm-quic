@@ -27,7 +27,7 @@ clang -arch "$arch" -mmacosx-version-min=11.0 -std=c11 -Os -Wall -Wextra -Werror
 link_runner() {
     printf '.text\n.p2align 4\n.space %d\n' "$1" > "$tmp/reserve.s"
     clang -arch "$arch" -mmacosx-version-min=11.0 -I"$root/platform/macos" "$tmp/runner.o" \
-        "$root/tests/runner/abi_$isa.s" "$tmp/reserve.s" "$out/libasm-quic.a" \
+        "$tmp/reserve.s" "$root/tests/runner/abi_$isa.s" "$out/libasm-quic.a" \
         $deps -o "$tmp/runner"
     entry=$(nm -n "$tmp/runner" | awk '$3 == "quic_copy" {print "0x" $1}')
     test -n "$entry" || { echo "missing quic_copy in runner" >&2; exit 1; }
