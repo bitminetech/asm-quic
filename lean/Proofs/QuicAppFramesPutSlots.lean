@@ -16,6 +16,11 @@ open Quic.StreamFrame.Registered (Placed)
 variable {p : Profile} {b : Buffers} {j : Field} {m t u : Bytes}
     {slots : List (Nat × Address)}
 
+def Field.control : Field → Control
+  | .retire => .retire
+  | .data => .data
+  | .streams => .streams
+
 def Field.ptr (j : Field) (b : Buffers) := b.connection + BitVec.ofNat 64 j.source
 
 theorem Field.range (j : Field) (g : Geometry p b) :
