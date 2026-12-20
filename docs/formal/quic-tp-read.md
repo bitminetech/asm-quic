@@ -226,6 +226,32 @@ rollback, status 8, ABI restoration and identical public traces up to
 the unique first return in at most 240 instructions per input byte plus
 336.
 
-Whole-function machine equivalence remains open for fresh reset tokens
-(ID 2), end-of-input checks after ID 15, publication of accepted values
-and the corresponding two-run traces.
+## Complete scans and rejection
+
+For a fresh reset token (ID 2), the reader checks the role and requires
+exactly 16 bytes. ARM64 loads the two words directly. On x86-64 and
+RV64GC, unaligned sources use a byte loop. Aligned sources enter the
+registered `quic_copy` image. The [x86-64 call](../../lean/Proofs/QuicTPReadX86CopyRun.lean)
+and [RISC-V call](../../lean/Proofs/QuicTPReadRISCV64CopyTail.lean)
+use the live count, addresses and return PC. The RISC-V proof also
+checks that the RAM backing protected bytes survives the copy.
+
+The [scan relation](../../lean/Proofs/QuicTPReadScan.lean) connects an
+arbitrary sequence of fields to the fuel-bounded reference parser.
+The [x86-64](../../lean/Proofs/QuicTPReadX86Parsed.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64CopyRun.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64Parsed.lean) rejection
+theorems cover every input for which the reference parse returns
+`none`, including missing required IDs and failures after a reset token.
+Given the entry and nested-call grants and the public input relation,
+both runs return status 8 with the same trace and restore the ABI.
+Every byte outside private scratch is unchanged. The first return is
+unique and costs at most 240 instructions per input byte plus 352.
+
+For accepted inputs the paired proofs reach publication with matching
+public decisions and separately staged private bytes. The
+[publication invariant](../../lean/Proofs/QuicTPReadPublication.lean)
+relates each written limit to the corresponding reference bytes.
+The [ARM64 proof](../../lean/Proofs/QuicTPReadARM64Staged.lean)
+covers all nine stores. Whole-function equivalence and the remaining
+two-run traces for successful publication are open.
