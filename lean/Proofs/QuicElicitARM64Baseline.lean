@@ -11,7 +11,7 @@ private theorem step_unique {base : BitVec 64} {s a b : State}
   have unhooked : (program base).externAt? s.pc = none := rfl
   cases first <;> cases second <;> simp_all
 
-private theorem counted_unique {base : BitVec 64} {n : Nat} {s a b : State}
+theorem counted_unique {base : BitVec 64} {n : Nat} {s a b : State}
     (first : CountedSteps (program base) n s a) (second : CountedSteps (program base) n s b) : a = b := by
   induction first generalizing b with
   | zero => cases second; rfl
