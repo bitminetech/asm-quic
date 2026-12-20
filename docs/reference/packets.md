@@ -1297,7 +1297,7 @@ quic_packet_build(space, dst, room, packet) -> built
 - Symbol: `quic_packet_build`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- x86-64 keeps the packet in the SC_PACKET scratch word and its space record in SC_SPREC for the functions it calls.
+- Passes the state, a stack request, the packet, the aligned datagram base and a stack result word to `quic_frames_out`.
 - Argument order: `space`, `dst`, `room`, `packet`.
 
 ## Function `quic_may_elicit`
@@ -1501,30 +1501,46 @@ The seven profiles prove that the linked instruction bytes return zero, append t
 
 ## Function `quic_frames_out`
 
-Writes the frames of a packet.
+Writes the frames of one packet after its header.
 
 ### Signature
 
 ```
-quic_frames_out(p, end) -> next
+quic_frames_out(state, request, packet, datagram, advance) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | output | the frames |
-| `end` | input | the end of the room |
+| `state` | in/out | State arena containing the connection, packet number spaces, CRYPTO bytes and stream queues |
+| `request` | input | Three little-endian u64 words giving the connection and space record offsets from state, then the start offset from the datagram base |
+| `packet` | in/out | 160-byte packet construction record |
+| `datagram` | in/out | Aligned 1,184-byte prefix of a 1,200-byte datagram |
+| `advance` | output | Little-endian u64 committed frame byte count |
+
+### Returns
+
+- Returns `QUIC_OK` and writes the committed byte count, including zero when no frame is emitted.
+
+### Caller must
+
+- Supply stable, nonwrapping, 8-byte-aligned regions of the declared extents. Keep writable arguments exclusive and disjoint from each other, the request, code, constants and the callee stack, including physical aliases.
+- Supply a live connection. The packet space ID at byte 32 is 0, 1 or 2 and selects the supplied space record in that connection. Start is at most 1,184. Reserve the final 16 datagram bytes for authentication.
+- Supply valid send and recovery records with at most six references. The close error fits in 62 bits. The CRYPTO cursor is at most the length of the accessible send buffer and its length is below 2^48.
+- Meet the range and timestamp requirements of `quic_ack_frame` for nonempty ranges, and the layout, queue, list and credit requirements of `quic_app_pending` and `quic_app_frames` for the application connection.
+- Treat request, layout, all packet record bytes, timing, lengths and scheduling metadata as public. Protect CRYPTO and stream bytes, challenge data and the datagram. Consume only the reported bytes starting at the requested offset. Uncommitted room may contain provisional stream writes.
 
 ### Function does
 
-- Writes ACK; CONNECTION_CLOSE alone when closing; CRYPTO.
-- Writes in the Application space HANDSHAKE_DONE, PATH_RESPONSE, RETIRE_CONNECTION_ID, MAX_DATA, MAX_STREAMS and the stream frames.
-- Writes PING for a probe or a keep-alive.
+- In closing state, emits at most one CONNECTION_CLOSE if pending with at least 24 bytes of room. Uses the application close in Application space and a transport close with APPLICATION_ERROR in earlier spaces for an application error. Clears the pending bit after the last eligible space.
+- Otherwise considers an immediate, due or piggybacked ACK first. Resets the ACK count, deadline and immediate flag only after writing an ACK.
+- Appends admitted CRYPTO bytes and records their range. In active Application space, passes the remaining room and recovery state to `quic_app_frames`.
+- Tries PING for a probe or application keep-alive only when the packet has no ack-eliciting frame. Clears the probe flag when the packet is ack-eliciting.
 
 ### Function never
 
-- Makes an OS call.
+- Changes bytes before the requested start, retains borrowed pointers, allocates memory or makes an OS call.
 
 ### Limits
 
@@ -1535,8 +1551,12 @@ quic_frames_out(p, end) -> next
 - Role: L0.
 - Symbol: `quic_frames_out`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1; the space in x20, rbp, s2; the packet being built in x23, the SC_PACKET scratch word, s5; its space record in x26, the SC_SPREC scratch word, s8.
-- Argument order: `p`, `end`.
+- Argument order: `state`, `request`, `packet`, `datagram`, `advance`.
+- Returns the unsigned 64-bit status in RAX, x0 or a0.
+
+### Reference
+
+- [Frame selection, encoding and accounting](../../lean/Reference/QuicFramesOut.lean).
 
 ## Function `quic_ack_frame`
 

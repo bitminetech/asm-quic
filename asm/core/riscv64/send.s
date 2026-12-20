@@ -410,7 +410,7 @@ END_FUNCTION quic_packet_finish
  * quic_packet_build(space, dst, room, packet) -> 1 when a packet of the space
  * with at least one frame is built at dst, unprotected, with room for its
  * tag; else 0 and nothing is kept. The packet fields go to packet.
- * s2 space, s3 dst, s4 room, s5 packet, s6 position, s7 end of frames,
+ * s2 space, s3 dst, s4 room, s5 packet, s6 position, s7 token length,
  * s8 the space record.
  */
 LOCAL_FUNCTION quic_packet_build
@@ -419,8 +419,7 @@ LOCAL_FUNCTION quic_packet_build
     mv      s3, a1
     mv      s4, a2
     mv      s5, a3
-    mv      a1, s2
-    SPACE_PTR 0, 48
+    SPACE_PTR 0, 48, s2
     mv      s8, a0
     mv      a0, s5
     li      a1, PK_SIZE
@@ -430,22 +429,19 @@ LOCAL_FUNCTION quic_packet_build
     ld      t0, SP_NEXT_PN(s8)
     sd      t0, PK_PN(s5)
     /* The header. */
-    mv      s6, s3
     li      t0, SPACE_APP
     beq     s2, t0, 2f
-    li      t0, 0xC3                        # long: Initial (type 0) or Handshake (type 2), 4-byte number
-    li      t1, SPACE_HANDSHAKE
-    bne     s2, t1, 11f
-    li      t0, 0xE3
-11: sb      t0, 0(s6)
-    sb      zero, 1(s6)
-    sb      zero, 2(s6)
-    sb      zero, 3(s6)
+    slli    t0, s2, 5                       # Initial or Handshake
+    ori     t0, t0, 0xC3
+    sb      t0, 0(s3)
+    sb      zero, 1(s3)
+    sb      zero, 2(s3)
+    sb      zero, 3(s3)
     li      t0, 1
-    sb      t0, 4(s6)
+    sb      t0, 4(s3)
     ld      a2, (C_RCID + QUIC_CID_LENGTH)(s1)
-    sb      a2, 5(s6)
-    addi    a0, s6, 6
+    sb      a2, 5(s3)
+    addi    a0, s3, 6
     addi    a1, s1, (C_RCID + QUIC_CID_ID)
     COPY_BYTES SPACE_PTR_LOCALS, 48
     li      t0, 8
@@ -455,8 +451,7 @@ LOCAL_FUNCTION quic_packet_build
     li      a2, 8
     COPY_BYTES SPACE_PTR_LOCALS, 48
     mv      s6, a0
-    li      t0, SPACE_INITIAL
-    bne     s2, t0, 1f
+    bnez    s2, 1f
     ld      t0, C_ROLE(s1)                  # the token: a client's Retry token, else empty
     ld      a1, C_TOKEN_LEN(s1)
     beqz    t0, 12f
@@ -477,9 +472,9 @@ LOCAL_FUNCTION quic_packet_build
 2:  LDX     t0, s1, C_KEY_PHASE             # short: the key phase, 4-byte number
     slli    t0, t0, 2
     ori     t0, t0, 0x43
-    sb      t0, 0(s6)
+    sb      t0, 0(s3)
     ld      a2, (C_RCID + QUIC_CID_LENGTH)(s1)
-    addi    a0, s6, 1
+    addi    a0, s3, 1
     addi    a1, s1, (C_RCID + QUIC_CID_ID)
     COPY_BYTES SPACE_PTR_LOCALS, 48
     mv      s6, a0
@@ -494,21 +489,26 @@ LOCAL_FUNCTION quic_packet_build
     addi    s6, s6, 4
     sub     t0, s6, s3
     sd      t0, PK_HEADER(s5)
-    add     s7, s3, s4
-    addi    s7, s7, -TAG_LEN                # the end of the frames
-    /* The frames. */
-    mv      a0, s6
-    mv      a1, s7
+    add     a3, s3, s4
+    addi    a3, a3, -MAX_DATAGRAM
+    sub     t0, s1, s9
+    sd      t0, (FL + QFO_CONN)(sp)
+    sub     t0, s8, s9
+    sd      t0, (FL + QFO_SPACE)(sp)
+    sub     t0, s6, a3
+    sd      t0, (FL + QFO_START)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    mv      a2, s5
+    addi    a4, sp, (FL + 24)
     call    quic_frames_out
-    sub     t0, a0, s6
-    beqz    t0, 8f
+    ld      t0, (FL + 24)(sp)
+    beqz    t0, 9f
     sd      t0, PK_PAYLOAD(s5)
     ld      t0, SP_NEXT_PN(s8)
     addi    t0, t0, 1
     sd      t0, SP_NEXT_PN(s8)
     li      a0, 1
-    j       9f
-8:  li      a0, 0
 9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 48
 END_FUNCTION quic_packet_build
 
@@ -610,7 +610,7 @@ END_FUNCTION quic_add_ref
 
 .macro REF_ARGS
     mv      a0, s5
-    addi    a1, s10, SC_FRAME
+    addi    a1, sp, (FL + 80)
 .endm
 
 .macro ADD_SIMPLE_REF kind, value=zero
@@ -623,7 +623,9 @@ END_FUNCTION quic_add_ref
 .endm
 
 /*
- * quic_frames_out(p, end) -> the position after the frames of the packet:
+ * quic_frames_out(state, request, packet, datagram, advance) -> status.
+ * Request words give the connection and space offsets from state and
+ * the first free byte in the datagram. The packet supplies the space ID.
  * ACK; CONNECTION_CLOSE alone when closing; CRYPTO; then in the Application
  * space HANDSHAKE_DONE, PATH_RESPONSE, RETIRE_CONNECTION_ID, MAX_DATA,
  * MAX_STREAMS and the stream frames; PING for a probe or a keep-alive.
@@ -631,19 +633,29 @@ END_FUNCTION quic_add_ref
  */
 LOCAL_FUNCTION quic_frames_out
     ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, 96
-    mv      s3, a0
-    mv      s4, a1
+    mv      s9, a0
+    ld      s1, QFO_CONN(a1)
+    add     s1, s1, s9
+    ld      s8, QFO_SPACE(a1)
+    add     s8, s8, s9
+    mv      s5, a2
+    ld      s2, PK_SPACE(a2)
+    ld      s3, QFO_START(a1)
+    add     s3, s3, a3
+    addi    s4, a3, (MAX_DATAGRAM - TAG_LEN)
+    mv      s6, s3
+    mv      s7, a4
     ld      t0, C_STATE(s1)                 # closing: CONNECTION_CLOSE alone
     li      t1, CS_CLOSING
     beq     t0, t1, 2f
     /* ACK */
     ld      t0, SP_NRANGES(s8)
-    beqz    t0, 2f
+    beqz    t0, 3f
     ld      t0, SP_ACK_COUNT(s8)
     ld      t1, SP_FLAGS(s8)
     andi    t1, t1, SPF_ACK_NOW
     bnez    t1, 1f
-    beqz    t0, 2f
+    beqz    t0, 3f
     li      t1, SPACE_APP
     bne     s2, t1, 1f
     ld      t1, SP_ACK_AT(s8)
@@ -658,7 +670,7 @@ LOCAL_FUNCTION quic_frames_out
     addi    a3, sp, (FL + 16)
     call    quic_app_pending
     ld      a0, (FL + 16)(sp)
-    beqz    a0, 2f
+    beqz    a0, 3f
 1:  addi    a2, s4, (TAG_LEN - MAX_DATAGRAM)
     sub     t0, s3, a2
     ld      t1, ST_NOW(s9)
@@ -670,7 +682,7 @@ LOCAL_FUNCTION quic_frames_out
     addi    a3, sp, (FL + 24)
     call    quic_ack_frame
     ld      t0, (FL + 24)(sp)
-    beqz    t0, 2f
+    beqz    t0, 3f
     addi    s3, s4, (TAG_LEN - MAX_DATAGRAM)
     add     s3, s3, t0
     sd      zero, SP_ACK_COUNT(s8)
@@ -679,10 +691,8 @@ LOCAL_FUNCTION quic_frames_out
     ld      t0, SP_FLAGS(s8)
     andi    t0, t0, ~SPF_ACK_NOW
     sd      t0, SP_FLAGS(s8)
-2:  ld      t0, C_STATE(s1)                 # CONNECTION_CLOSE
-    li      t1, CS_CLOSING
-    bne     t0, t1, 3f
-    ld      t0, C_FLAGS(s1)
+    j       3f
+2:  ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_CLOSE_FRAME
     beqz    t0, 90f
     sub     t0, s4, s3
@@ -753,12 +763,12 @@ LOCAL_FUNCTION quic_frames_out
 31: li      t4, 0x06
     sb      t4, 0(s3)
     addi    s3, s3, 1
-    sd      t0, SC_FRAME(s10)
-    sd      t3, (SC_FRAME + 8)(s10)
+    sd      t0, (FL + 80)(sp)
+    sd      t3, (FL + 88)(sp)
     mv      a0, s3
     mv      a1, t0
     QUIC_VPUT_WIRE (FL + 32)
-    ld      a1, (SC_FRAME + 8)(s10)
+    ld      a1, (FL + 88)(sp)
     sd      a1, (FL + 0)(sp)
     sd      a0, (FL + 16)(sp)
     addi    a0, sp, (FL + 0)
@@ -772,21 +782,21 @@ LOCAL_FUNCTION quic_frames_out
     addi    a0, a0, 2
     ld      a1, SP_CTX(s8)
     add     a1, s9, a1
-    ld      t0, SC_FRAME(s10)
-    ld      t3, (SC_FRAME + 8)(s10)
+    ld      t0, (FL + 80)(sp)
+    ld      t3, (FL + 88)(sp)
     add     a1, a1, t0
     mv      a2, t3
     COPY_BYTES SPACE_PTR_LOCALS, 96
     mv      s3, a0
-    ld      t0, SC_FRAME(s10)
-    ld      t3, (SC_FRAME + 8)(s10)
+    ld      t0, (FL + 80)(sp)
+    ld      t3, (FL + 88)(sp)
     add     t1, t0, t3
     sd      t1, SP_CTX_SENT(s8)
     li      t1, FR_CRYPTO
     slli    a4, t3, 48
     or      a4, a4, t0
-    sd      t1, SC_FRAME(s10)
-    sd      a4, (SC_FRAME + 8)(s10)
+    sd      t1, (FL + 80)(sp)
+    sd      a4, (FL + 88)(sp)
     REF_ARGS
     call    quic_add_ref
     addi    a0, s5, PK_FLAGS
@@ -838,10 +848,12 @@ LOCAL_FUNCTION quic_frames_out
 85: ld      t0, SP_FLAGS(s8)                # the probe went
     andi    t0, t0, ~SPF_PROBE
     sd      t0, SP_FLAGS(s8)
-90: mv      a0, s3
+90: sub     t0, s3, s6
+    sd      t0, 0(s7)
+    li      a0, 0
     LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 96
 END_FUNCTION quic_frames_out
-    .space  32, 0  /* Keep following linked helpers at their established addresses. */
+    .space  16, 0  /* Keep following linked helpers at their established addresses. */
 
 /*
  * quic_ack_frame(space, request, packet, next) -> status.

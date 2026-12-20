@@ -399,7 +399,7 @@ END_FUNCTION quic_packet_finish
  * quic_packet_build(space, dst, room, packet) -> 1 when a packet of the space
  * with at least one frame is built at dst, unprotected, with room for its
  * tag; else 0 and nothing is kept. The packet fields go to packet.
- * x20 space, x21 dst, x22 room, x23 packet, x24 position, x25 end of frames,
+ * x20 space, x21 dst, x22 room, x23 packet, x24 position, x25 token length,
  * x26 the space record.
  */
 LOCAL_FUNCTION quic_packet_build
@@ -408,8 +408,7 @@ LOCAL_FUNCTION quic_packet_build
     mov     x21, x1
     mov     x22, x2
     mov     x23, x3
-    mov     x1, x20
-    SPACE_PTR 0, 48
+    SPACE_PTR 0, 48, x20
     mov     x26, x0
     mov     x0, x23
     mov     x1, #PK_SIZE
@@ -423,13 +422,8 @@ LOCAL_FUNCTION quic_packet_build
     cmp     x20, #SPACE_APP
     b.eq    2f
     mov     w9, #0xC3                       /* long: Initial (type 0) or Handshake (type 2), 4-byte number */
-    cmp     x20, #SPACE_HANDSHAKE
-    mov     w10, #0xE3
-    csel    w9, w10, w9, eq
-    strb    w9, [x24], #1
-    strb    wzr, [x24], #1
-    strb    wzr, [x24], #1
-    strb    wzr, [x24], #1
+    orr     w9, w9, w20, lsl #5
+    str     w9, [x24], #4
     mov     w9, #1
     strb    w9, [x24], #1
     ldr     x2, [x19, #(C_RCID + QUIC_CID_LENGTH)]
@@ -442,8 +436,7 @@ LOCAL_FUNCTION quic_packet_build
     ldr     x9, [x19, #C_LCID]
     str     x9, [x0], #8
     mov     x24, x0
-    cmp     x20, #SPACE_INITIAL
-    b.ne    1f
+    cbnz    x20, 1f
     ldr     x9, [x19, #C_ROLE]              /* the token: a client's Retry token, else empty */
     ldr     x1, [x19, #C_TOKEN_LEN]
     cmp     x9, #0
@@ -475,13 +468,19 @@ LOCAL_FUNCTION quic_packet_build
     str     w9, [x24], #4
     sub     x9, x24, x21
     str     x9, [x23, #PK_HEADER]
-    add     x25, x21, x22
-    sub     x25, x25, #TAG_LEN              /* the end of the frames */
-    /* The frames. */
-    mov     x0, x24
-    mov     x1, x25
+    add     x3, x21, x22
+    sub     x3, x3, #MAX_DATAGRAM
+    sub     x9, x19, x27
+    sub     x10, x26, x27
+    stp     x9, x10, [sp, #QFO_CONN]
+    sub     x9, x24, x3
+    str     x9, [sp, #QFO_START]
+    mov     x0, x27
+    mov     x1, sp
+    mov     x2, x23
+    add     x4, sp, #24
     bl      quic_frames_out
-    sub     x9, x0, x24
+    ldr     x9, [sp, #24]
     cbz     x9, 8f
     str     x9, [x23, #PK_PAYLOAD]
     ldr     x9, [x26, #SP_NEXT_PN]
@@ -586,7 +585,7 @@ END_FUNCTION quic_add_ref
 
 .macro REF_ARGS
     mov     x0, x23
-    add     x1, x28, #SC_FRAME
+    add     x1, sp, #80
 .endm
 
 .macro ADD_SIMPLE_REF kind, value=xzr
@@ -598,7 +597,9 @@ END_FUNCTION quic_add_ref
 .endm
 
 /*
- * quic_frames_out(p, end) -> the position after the frames of the packet:
+ * quic_frames_out(state, request, packet, datagram, advance) -> status.
+ * Request words give the connection and space offsets from state and
+ * the first free byte in the datagram. The packet supplies the space ID.
  * ACK; CONNECTION_CLOSE alone when closing; CRYPTO; then in the Application
  * space HANDSHAKE_DONE, PATH_RESPONSE, RETIRE_CONNECTION_ID, MAX_DATA,
  * MAX_STREAMS and the stream frames; PING for a probe or a keep-alive.
@@ -606,19 +607,28 @@ END_FUNCTION quic_add_ref
  */
 LOCAL_FUNCTION quic_frames_out
     ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, 96
-    mov     x21, x0
-    mov     x22, x1
+    mov     x27, x0
+    ldp     x19, x26, [x1, #QFO_CONN]
+    add     x19, x27, x19
+    add     x26, x27, x26
+    mov     x23, x2
+    ldr     x20, [x2, #PK_SPACE]
+    ldr     x9, [x1, #QFO_START]
+    add     x21, x3, x9
+    add     x22, x3, #(MAX_DATAGRAM - TAG_LEN)
+    mov     x24, x21
+    mov     x25, x4
     ldr     x9, [x19, #C_STATE]             /* closing: CONNECTION_CLOSE alone */
     cmp     x9, #CS_CLOSING
     b.eq    2f
     /* ACK */
     ldr     x9, [x26, #SP_NRANGES]
-    cbz     x9, 2f
+    cbz     x9, 3f
     ldr     x9, [x26, #SP_ACK_COUNT]
     ldr     x10, [x26, #SP_FLAGS]
     tst     x10, #SPF_ACK_NOW
     b.ne    1f
-    cbz     x9, 2f
+    cbz     x9, 3f
     cmp     x20, #SPACE_APP
     b.ne    1f
     ldr     x10, [x26, #SP_ACK_AT]
@@ -633,7 +643,7 @@ LOCAL_FUNCTION quic_frames_out
     add     x3, sp, #16
     bl      quic_app_pending
     ldr     x0, [sp, #16]
-    cbz     x0, 2f
+    cbz     x0, 3f
 1:  sub     x2, x22, #(MAX_DATAGRAM - TAG_LEN)
     sub     x9, x21, x2
     ldr     x10, [x27, #ST_NOW]
@@ -644,7 +654,7 @@ LOCAL_FUNCTION quic_frames_out
     add     x3, sp, #24
     bl      quic_ack_frame
     ldr     x9, [sp, #24]
-    cbz     x9, 2f
+    cbz     x9, 3f
     sub     x21, x22, #(MAX_DATAGRAM - TAG_LEN)
     add     x21, x21, x9
     str     xzr, [x26, #SP_ACK_COUNT]
@@ -653,16 +663,13 @@ LOCAL_FUNCTION quic_frames_out
     ldr     x9, [x26, #SP_FLAGS]
     bic     x9, x9, #SPF_ACK_NOW
     str     x9, [x26, #SP_FLAGS]
-2:  ldr     x9, [x19, #C_STATE]             /* CONNECTION_CLOSE */
-    cmp     x9, #CS_CLOSING
-    b.ne    3f
-    ldr     x9, [x19, #C_FLAGS]
+    b       3f
+2:  ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_CLOSE_FRAME
     b.eq    90f
-    sub     x9, x22, x21
-    cmp     x9, #24
+    sub     x10, x22, x21
+    cmp     x10, #24
     b.lo    90f
-    ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_APP_CLOSE
     b.eq    21f
     cmp     x20, #SPACE_APP
@@ -724,11 +731,11 @@ LOCAL_FUNCTION quic_frames_out
     csel    x12, x12, x11, ls               /* the bytes that fit */
     mov     w13, #0x06
     strb    w13, [x21], #1
-    stp     x9, x12, [x28, #SC_FRAME]
+    stp     x9, x12, [sp, #80]
     mov     x0, x21
     mov     x1, x9
     QUIC_VPUT_WIRE 32
-    ldp     x9, x12, [x28, #SC_FRAME]
+    ldp     x9, x12, [sp, #80]
     mov     x1, x12
     str     x1, [sp, #0]
     str     x0, [sp, #16]
@@ -743,17 +750,17 @@ LOCAL_FUNCTION quic_frames_out
     add     x0, x0, #2
     ldr     x1, [x26, #SP_CTX]
     add     x1, x27, x1
-    ldp     x9, x12, [x28, #SC_FRAME]
+    ldp     x9, x12, [sp, #80]
     add     x1, x1, x9
     mov     x2, x12
     COPY_BYTES SPACE_PTR_LOCALS, 96
     mov     x21, x0
-    ldp     x9, x12, [x28, #SC_FRAME]
+    ldp     x9, x12, [sp, #80]
     add     x10, x9, x12
     str     x10, [x26, #SP_CTX_SENT]
     mov     x0, #FR_CRYPTO
     orr     x4, x9, x12, lsl #48
-    stp     x0, x4, [x28, #SC_FRAME]
+    stp     x0, x4, [sp, #80]
     REF_ARGS
     bl      quic_add_ref
     add     x0, x23, #PK_FLAGS
@@ -803,10 +810,11 @@ LOCAL_FUNCTION quic_frames_out
 85: ldr     x9, [x26, #SP_FLAGS]            /* the probe went */
     bic     x9, x9, #SPF_PROBE
     str     x9, [x26, #SP_FLAGS]
-90: mov     x0, x21
+90: sub     x9, x21, x24
+    str     x9, [x25]
+    mov     x0, #0
     LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 96
 END_FUNCTION quic_frames_out
-    .space  32, 0  /* Keep following linked helpers at their established addresses. */
 
 /*
  * quic_ack_frame(space, request, packet, next) -> status.

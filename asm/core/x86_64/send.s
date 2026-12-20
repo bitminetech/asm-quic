@@ -3,8 +3,6 @@
  * coalesced packets, their frames by priority, the padding of datagrams with
  * Initial packets, packet protection, the records for recovery, the
  * anti-amplification limit and the congestion window.
- * The packet builder keeps its packet and space record in SC_PACKET and
- * SC_SPREC. The per-stream writer uses an explicit request and stack locals.
  */
 
 .set PN_LEN, 4                          /* every packet number is sent in 4 bytes */
@@ -384,29 +382,26 @@ END_FUNCTION quic_packet_finish
  * quic_packet_build(space, dst, room, packet) -> 1 when a packet of the space
  * with at least one frame is built at dst, unprotected, with room for its
  * tag; else 0 and nothing is kept. The packet fields go to packet.
- * rbp space, r12 dst, r13 room, X23 packet, X24 position, X25 a token length,
- * then the end of the frames, X26 the space record.
+ * rbp space, r12 dst, r13 room, r14 packet, X24 position, X25 token length,
+ * X26 the space record.
  */
 LOCAL_FUNCTION quic_packet_build
     ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, 48
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
-    mov     %rcx, X23(%rsp)
-    mov     %rcx, SC_PACKET(%r14)
+    mov     %rcx, %r14
     mov     %rbp, %rsi
     SPACE_PTR 0, 48
     mov     %rax, X26(%rsp)
-    mov     %rax, SC_SPREC(%r14)
-    mov     X23(%rsp), %rdi
+    mov     %r14, %rdi
     mov     $PK_SIZE, %esi
     ZERO_BYTES SPACE_PTR_LOCALS, 48
-    mov     X23(%rsp), %rax
-    mov     %r12, PK_START(%rax)
-    mov     %rbp, PK_SPACE(%rax)
+    mov     %r12, PK_START(%r14)
+    mov     %rbp, PK_SPACE(%r14)
     mov     X26(%rsp), %rcx
     mov     SP_NEXT_PN(%rcx), %rcx
-    mov     %rcx, PK_PN(%rax)
+    mov     %rcx, PK_PN(%r14)
     /* The header. */
     mov     %r12, %rdi
     cmp     $SPACE_APP, %rbp
@@ -446,8 +441,7 @@ LOCAL_FUNCTION quic_packet_build
     COPY_BYTES SPACE_PTR_LOCALS, 48
     mov     %rax, X24(%rsp)
 1:  mov     X24(%rsp), %rax                 /* Length: written when the payload is known */
-    mov     X23(%rsp), %rcx
-    mov     %rax, PK_LEN_AT(%rcx)
+    mov     %rax, PK_LEN_AT(%r14)
     add     $2, %rax
     mov     %rax, X24(%rsp)
     jmp     3f
@@ -460,26 +454,32 @@ LOCAL_FUNCTION quic_packet_build
     lea     (C_RCID + QUIC_CID_ID)(%rbx), %rsi
     COPY_BYTES SPACE_PTR_LOCALS, 48
     mov     %rax, X24(%rsp)
-3:  mov     X23(%rsp), %rcx
-    mov     PK_PN(%rcx), %rax
+3:  mov     PK_PN(%r14), %rax
     bswap   %eax
     mov     X24(%rsp), %rdx
     movl    %eax, (%rdx)
     add     $4, %rdx
-    mov     %rdx, X24(%rsp)
     mov     %rdx, %rax
     sub     %r12, %rax
-    mov     %rax, PK_HEADER(%rcx)
-    lea     -TAG_LEN(%r12,%r13), %rax       /* the end of the frames */
-    mov     %rax, X25(%rsp)
-    /* The frames. */
-    mov     X24(%rsp), %rdi
-    mov     X25(%rsp), %rsi
+    mov     %rax, PK_HEADER(%r14)
+    lea     -MAX_DATAGRAM(%r12,%r13), %rcx
+    sub     %rcx, %rdx
+    mov     %rdx, (32 + QFO_START)(%rsp)
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, (32 + QFO_CONN)(%rsp)
+    mov     X26(%rsp), %rax
+    sub     %r15, %rax
+    mov     %rax, (32 + QFO_SPACE)(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    mov     %r14, %rdx
+    lea     56(%rsp), %r8
     call    quic_frames_out
-    sub     X24(%rsp), %rax
+    mov     56(%rsp), %rax
+    test    %rax, %rax
     jz      8f
-    mov     X23(%rsp), %rcx
-    mov     %rax, PK_PAYLOAD(%rcx)
+    mov     %rax, PK_PAYLOAD(%r14)
     mov     X26(%rsp), %rcx
     incq    SP_NEXT_PN(%rcx)
     mov     $1, %eax
@@ -542,10 +542,9 @@ END_FUNCTION quic_may_elicit
 .macro MAY_ELICIT needs_ref, slot
     movq    $\needs_ref, (32 + \slot)(%rsp)
     mov     %rbx, %rdi
-    mov     SC_PACKET(%r14), %rsi
+    mov     (%rsp), %rsi
     add     $PK_FLAGS, %rsi
-    mov     SC_SPREC(%r14), %rdx
-    add     $SP_FLAGS, %rdx
+    lea     SP_FLAGS(%r14), %rdx
     lea     (32 + \slot)(%rsp), %rcx
     lea     (40 + \slot)(%rsp), %r8
     call    quic_may_elicit
@@ -578,8 +577,8 @@ LOCAL_FUNCTION quic_add_ref
 END_FUNCTION quic_add_ref
 
 .macro REF_ARGS
-    mov     SC_PACKET(%r14), %rdi
-    lea     SC_FRAME(%r14), %rsi
+    mov     (%rsp), %rdi
+    lea     112(%rsp), %rsi
 .endm
 
 .macro ADD_SIMPLE_REF kind, value=
@@ -595,7 +594,9 @@ END_FUNCTION quic_add_ref
 .endm
 
 /*
- * quic_frames_out(p, end) -> the position after the frames of the packet:
+ * quic_frames_out(state, request, packet, datagram, advance) -> status.
+ * Request words give the connection and space offsets from state and
+ * the first free byte in the datagram. The packet supplies the space ID.
  * ACK; CONNECTION_CLOSE alone when closing; CRYPTO; then in the Application
  * space HANDSHAKE_DONE, PATH_RESPONSE, RETIRE_CONNECTION_ID, MAX_DATA,
  * MAX_STREAMS and the stream frames; PING for a probe or a keep-alive.
@@ -603,23 +604,32 @@ END_FUNCTION quic_add_ref
  */
 LOCAL_FUNCTION quic_frames_out
     ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, 96
-    mov     %rdi, %r12
-    mov     %rsi, %r13
+    mov     %rdi, %r15
+    mov     QFO_CONN(%rsi), %rbx
+    add     %r15, %rbx
+    mov     QFO_SPACE(%rsi), %r14
+    add     %r15, %r14
+    mov     %rdx, (%rsp)
+    mov     PK_SPACE(%rdx), %rbp
+    mov     QFO_START(%rsi), %r12
+    add     %rcx, %r12
+    lea     (MAX_DATAGRAM - TAG_LEN)(%rcx), %r13
+    mov     %r12, 8(%rsp)
+    mov     %r8, 16(%rsp)
     cmpq    $CS_CLOSING, C_STATE(%rbx)      /* closing: CONNECTION_CLOSE alone */
     je      2f
     /* ACK */
-    mov     SC_SPREC(%r14), %rax
-    cmpq    $0, SP_NRANGES(%rax)
-    je      2f
-    mov     SP_ACK_COUNT(%rax), %rcx
-    testq   $SPF_ACK_NOW, SP_FLAGS(%rax)
+    cmpq    $0, SP_NRANGES(%r14)
+    je      3f
+    mov     SP_ACK_COUNT(%r14), %rcx
+    testq   $SPF_ACK_NOW, SP_FLAGS(%r14)
     jnz     1f
     test    %rcx, %rcx
-    jz      2f
+    jz      3f
     cmp     $SPACE_APP, %rbp
     jne     1f
     mov     ST_NOW(%r15), %rdx
-    cmp     SP_ACK_AT(%rax), %rdx
+    cmp     SP_ACK_AT(%r14), %rdx
     jae     1f
     mov     %rbx, %rsi
     sub     %r15, %rsi
@@ -631,7 +641,7 @@ LOCAL_FUNCTION quic_frames_out
     lea     48(%rsp), %rcx
     call    quic_app_pending
     cmpq    $0, 48(%rsp)
-    je      2f
+    je      3f
 1:  lea     (TAG_LEN - MAX_DATAGRAM)(%r13), %rdx
     mov     %r12, %rax
     sub     %rdx, %rax
@@ -639,21 +649,19 @@ LOCAL_FUNCTION quic_frames_out
     mov     ST_NOW(%r15), %rax
     mov     %rax, 40(%rsp)
     mov     %rbp, 48(%rsp)
-    mov     SC_SPREC(%r14), %rdi
+    mov     %r14, %rdi
     lea     32(%rsp), %rsi
     lea     56(%rsp), %rcx
     call    quic_ack_frame
     mov     56(%rsp), %rax
     test    %rax, %rax
-    jz      2f
+    jz      3f
     lea     (TAG_LEN - MAX_DATAGRAM)(%r13,%rax), %r12
-    mov     SC_SPREC(%r14), %rax
-    movq    $0, SP_ACK_COUNT(%rax)
-    movq    $NONE, SP_ACK_AT(%rax)
-    andq    $~SPF_ACK_NOW, SP_FLAGS(%rax)
-2:  cmpq    $CS_CLOSING, C_STATE(%rbx)      /* CONNECTION_CLOSE */
-    jne     3f
-    testq   $CF_CLOSE_FRAME, C_FLAGS(%rbx)
+    movq    $0, SP_ACK_COUNT(%r14)
+    movq    $NONE, SP_ACK_AT(%r14)
+    andq    $~SPF_ACK_NOW, SP_FLAGS(%r14)
+    jmp     3f
+2:  testq   $CF_CLOSE_FRAME, C_FLAGS(%rbx)
     jz      90f
     mov     %r13, %rax
     sub     %r12, %rax
@@ -665,10 +673,7 @@ LOCAL_FUNCTION quic_frames_out
     jne     22f
     movb    $0x1D, (%r12)                   /* the application's close */
     jmp     25f
-22: movb    $0x1C, (%r12)                   /* in Initial and Handshake: APPLICATION_ERROR */
-    movb    $0x0C, 1(%r12)
-    movb    $0, 2(%r12)
-    movb    $0, 3(%r12)
+22: movl    $0x0C1C, (%r12)                 /* transport close with APPLICATION_ERROR */
     add     $4, %r12
     jmp     23f
 21: movb    $0x1C, (%r12)
@@ -699,9 +704,8 @@ LOCAL_FUNCTION quic_frames_out
 24: andq    $~CF_CLOSE_FRAME, C_FLAGS(%rbx)
     jmp     90f
 3:  /* CRYPTO */
-    mov     SC_SPREC(%r14), %rax
-    mov     SP_CTX_SENT(%rax), %rcx
-    cmp     SP_CTX_LEN(%rax), %rcx
+    mov     SP_CTX_SENT(%r14), %rcx
+    cmp     SP_CTX_LEN(%r14), %rcx
     jae     4f
     MAY_ELICIT 1, 80
     test    %rax, %rax
@@ -711,53 +715,47 @@ LOCAL_FUNCTION quic_frames_out
     cmp     $(1 + 8 + 2), %rdx              /* type, offset, 2-byte length */
     jbe     4f
     sub     $(1 + 8 + 2), %rdx
-    mov     SC_SPREC(%r14), %rax
-    mov     SP_CTX_SENT(%rax), %rcx
-    mov     SP_CTX_LEN(%rax), %r8
+    mov     SP_CTX_SENT(%r14), %rcx
+    mov     SP_CTX_LEN(%r14), %r8
     sub     %rcx, %r8
     cmp     %rdx, %r8
     jbe     31f                             /* the bytes that fit */
     mov     %rdx, %r8
 31: movb    $0x06, (%r12)
     inc     %r12
-    mov     %rcx, SC_FRAME(%r14)
-    mov     %r8, (SC_FRAME + 8)(%r14)
+    mov     %rcx, 112(%rsp)
+    mov     %r8, 120(%rsp)
     mov     %r12, %rdi
     mov     %rcx, %rsi
     QUIC_VPUT_WIRE 64
-    mov     %rax, %rdi
-    mov     (SC_FRAME + 8)(%r14), %rsi
+    mov     %rax, %r12
+    mov     120(%rsp), %rsi
     mov     %rsi, 32(%rsp)
-    mov     %rdi, 48(%rsp)
     lea     32(%rsp), %rdi
     lea     40(%rsp), %rsi
     call    quic_vput2
-    mov     48(%rsp), %rax
     mov     40(%rsp), %cl
-    mov     %cl, 0(%rax)
+    mov     %cl, 0(%r12)
     mov     41(%rsp), %cl
-    mov     %cl, 1(%rax)
-    add     $2, %rax
-    mov     %rax, %rdi
-    mov     SC_SPREC(%r14), %rcx
-    mov     SP_CTX(%rcx), %rsi
+    mov     %cl, 1(%r12)
+    lea     2(%r12), %rdi
+    mov     SP_CTX(%r14), %rsi
     add     %r15, %rsi
-    add     SC_FRAME(%r14), %rsi
-    mov     (SC_FRAME + 8)(%r14), %rdx
+    add     112(%rsp), %rsi
+    mov     120(%rsp), %rdx
     COPY_BYTES SPACE_PTR_LOCALS, 96
     mov     %rax, %r12
-    mov     SC_FRAME(%r14), %rcx
-    mov     (SC_FRAME + 8)(%r14), %rdx
-    mov     SC_SPREC(%r14), %rax
+    mov     112(%rsp), %rcx
+    mov     120(%rsp), %rdx
     lea     (%rcx,%rdx), %r8
-    mov     %r8, SP_CTX_SENT(%rax)
+    mov     %r8, SP_CTX_SENT(%r14)
     shl     $48, %rdx
     or      %rcx, %rdx
-    movq    $FR_CRYPTO, SC_FRAME(%r14)
-    mov     %rdx, (SC_FRAME + 8)(%r14)
+    movq    $FR_CRYPTO, 112(%rsp)
+    mov     %rdx, 120(%rsp)
     REF_ARGS
     call    quic_add_ref
-    mov     SC_PACKET(%r14), %rdi
+    mov     (%rsp), %rdi
     add     $PK_FLAGS, %rdi
     call    quic_elicit
 4:  cmp     $SPACE_APP, %rbp
@@ -766,30 +764,28 @@ LOCAL_FUNCTION quic_frames_out
     jne     80f
     mov     %rbx, %rax
     sub     %r15, %rax
-    mov     %rax, (%rsp)
-    mov     SC_SPREC(%r14), %rax
-    mov     SP_FLAGS(%rax), %rax
-    mov     %rax, 8(%rsp)
+    mov     %rax, 32(%rsp)
+    mov     SP_FLAGS(%r14), %rax
+    mov     %rax, 40(%rsp)
     mov     %r13, %rax
     sub     %r12, %rax
-    mov     %rax, 16(%rsp)
+    mov     %rax, 48(%rsp)
     mov     %r12, %rax
     and     $7, %eax
-    mov     %rax, 24(%rsp)
+    mov     %rax, 56(%rsp)
     mov     %r15, %rdi
-    mov     %rsp, %rsi
-    mov     SC_PACKET(%r14), %rdx
+    lea     32(%rsp), %rsi
+    mov     (%rsp), %rdx
     mov     %r12, %rcx
     and     $-8, %rcx
-    lea     32(%rsp), %r8
+    lea     64(%rsp), %r8
     call    quic_app_frames
-    add     32(%rsp), %r12
+    add     64(%rsp), %r12
 80: /* PING: a probe, or a keep-alive, with no other ack-eliciting frame */
-    mov     SC_PACKET(%r14), %rax
+    mov     (%rsp), %rax
     testq   $SRF_ELICIT, PK_FLAGS(%rax)
     jnz     85f
-    mov     SC_SPREC(%r14), %rax
-    testq   $SPF_PROBE, SP_FLAGS(%rax)
+    testq   $SPF_PROBE, SP_FLAGS(%r14)
     jnz     81f
     cmp     $SPACE_APP, %rbp
     jne     90f
@@ -802,13 +798,15 @@ LOCAL_FUNCTION quic_frames_out
     jz      90f
     movb    $0x01, (%r12)
     inc     %r12
-    mov     SC_PACKET(%r14), %rdi
+    mov     (%rsp), %rdi
     add     $PK_FLAGS, %rdi
     call    quic_elicit
     andq    $~CF_PING, C_FLAGS(%rbx)
-85: mov     SC_SPREC(%r14), %rax            /* the probe went */
-    andq    $~SPF_PROBE, SP_FLAGS(%rax)
-90: mov     %r12, %rax
+85: andq    $~SPF_PROBE, SP_FLAGS(%r14)
+90: sub     8(%rsp), %r12
+    mov     16(%rsp), %rcx
+    mov     %r12, (%rcx)
+    xor     %eax, %eax
     LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 96
 END_FUNCTION quic_frames_out
 

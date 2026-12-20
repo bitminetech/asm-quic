@@ -346,6 +346,14 @@
 .set QDG_LEN, 0
 .set QDG_DATA, 8
 
+/* quic_frames_out(state, request, packet, datagram, advance).
+ * Contract: docs/reference/packets.md#function-quic_frames_out.
+ */
+.set QFO_CONN, 0                        /* connection offset from state */
+.set QFO_SPACE, 8                       /* matching packet number space offset from state */
+.set QFO_START, 16                      /* first free byte in the datagram */
+.set QFO_REQUEST_SIZE, 24
+
 /* quic_record_sent(state, request): docs/reference/recovery.md#function-quic_record_sent.
  * After sealing, the packet builder reuses the expired payload count and
  * length pointer as the connection offset and sealed size. */

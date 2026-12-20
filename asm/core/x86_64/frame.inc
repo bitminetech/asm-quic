@@ -111,8 +111,6 @@
  * their caller's x23 to x26, which are frame slots here (ARM64 never uses
  * scratch 32 to 63).
  */
-.set SC_PACKET, 32                      /* the packet of quic_packet_build (ARM64 x23) */
-.set SC_SPREC, 48                       /* the space record of quic_packet_build (ARM64 x26) */
 .set SC_X86_END, 56
 .if SC_X86_END > SC_ROOM
 .error "x86-64 scratch words overlap SC_FRAME"

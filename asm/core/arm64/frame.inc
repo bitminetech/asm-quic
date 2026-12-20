@@ -124,8 +124,8 @@
  * the second argument register, and valid IDs always yield status zero.
  */
 .set SPACE_PTR_LOCALS, 16
-.macro SPACE_PTR locals, extra=0
-    str     x1, [sp, #(96 + \extra + \locals)]
+.macro SPACE_PTR locals, extra=0, index=x1
+    str     \index, [sp, #(96 + \extra + \locals)]
     add     x0, sp, #(96 + \extra + \locals)
     add     x1, sp, #(104 + \extra + \locals)
     bl      quic_space
