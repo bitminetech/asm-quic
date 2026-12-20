@@ -12,8 +12,6 @@ set_option maxHeartbeats 12000000
 variable (s : RAMMachine)
     (zca : (currentlyEnabled .Ext_Zca).run s = .ok true s)
     (cfi : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
-    (mul : (currentlyEnabled .Ext_M).run s = .ok true s)
-    (zmmul : (currentlyEnabled .Ext_Zmmul).run s = .ok true s)
 
 private theorem covered9 : ((rvSites.drop 333).take 37).all covered = true := by
   decide +kernel
@@ -38,11 +36,11 @@ theorem coverage :
   intro off h
   exact of_decide_eq_true (List.all_eq_true.mp test off h)
 
-include zca cfi mul zmmul in
+include zca cfi in
 theorem decoded {off : Nat} (h : off ∈ rvSites) :
     Accepted s (encoding off) ∧ off % 2 = 0 ∧ off + 4 ≤ (fetchImage .linuxRV).length := by
   obtain ⟨mem,even,fit⟩ := coverage off h
-  have table : (certified s zca cfi mul zmmul).map Subtype.val = dictionary := by rfl
+  have table : (certified s zca cfi).map Subtype.val = dictionary := by rfl
   rw [← table] at mem
   obtain ⟨item,_,eq⟩ := List.mem_map.mp mem
   exact ⟨eq ▸ item.property, even, fit⟩

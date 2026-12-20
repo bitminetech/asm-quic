@@ -26,8 +26,6 @@ def Accepted (s : RAMMachine) : Encoding → Prop
 variable (s : RAMMachine)
     (zca : (currentlyEnabled .Ext_Zca).run s = .ok true s)
     (cfi : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
-    (mul : (currentlyEnabled .Ext_M).run s = .ok true s)
-    (zmmul : (currentlyEnabled .Ext_Zmmul).run s = .ok true s)
 
 def dictionary : List Encoding :=
   [.small 0x7171, .small 0xe006, .small 0xe422, .small 0xe826,
@@ -101,9 +99,7 @@ def dictionary : List Encoding :=
 
 def certified (s : RAMMachine)
     (zca : (currentlyEnabled .Ext_Zca).run s = .ok true s)
-    (cfi : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
-    (mul : (currentlyEnabled .Ext_M).run s = .ok true s)
-    (zmmul : (currentlyEnabled .Ext_Zmmul).run s = .ok true s) :
+    (cfi : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
     List {bits : Encoding // Accepted s bits} :=
   [⟨.small 0x7171, decode_7171 s zca⟩,
    ⟨.small 0xe006, decode_e006 s zca⟩,
