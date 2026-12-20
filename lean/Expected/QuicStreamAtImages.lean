@@ -28,7 +28,7 @@ def incoming : Profile → List Site
   | .linuxX86 | .windowsX86 | .macosX86 =>
     [⟨0x9567, le 5 0xffff6a94e8, le 9 0x7048d492824448b48, 40⟩,
      ⟨0xb26c, le 5 0xffff4d8fe8, le 9 0x7048d492824448b48, 40⟩,
-     ⟨0x1084b, le 5 0xfffef7b0e8, le 9 0x7048d496824448b48, 104⟩,
+     ⟨0x1084f, le 5 0xfffef7ace8, le 9 0x7048d496824448b48, 104⟩,
      ⟨0x120c5, le 5 0xfffedf36e8, le 9 0x7048d493824448b48, 56⟩]
   | .linuxArm | .windowsArm | .macosArm =>
     [⟨0x9240, le 4 0x97ffdb70, le 8 0x8b000360f94037e0, 104⟩,
