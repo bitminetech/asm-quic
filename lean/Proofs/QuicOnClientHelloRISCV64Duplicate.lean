@@ -42,17 +42,6 @@ structure MarkAt (l : Load .linuxRV) (a : Invocation) (s : RAMMachine) (off : Na
   start : HasWord s 10 cur
   last : HasWord s 5 (endOf cur payload)
 
-theorem ScanAt.jump {off next : Nat} (g : ScanAt l a s off q mark)
-    (pc : At (a := a) l (jumpStep l.actualEntry off s (address l.actualEntry next)) next) :
-    ScanAt l a (jumpStep l.actualEntry off s (address l.actualEntry next)) next q mark := by
-  have mem : bytes a (jumpStep l.actualEntry off s (address l.actualEntry next)) = bytes a s :=
-    bytes_mem_congr rfl
-  refine ⟨⟨pc,g.exit.sp.jump,g.exit.bank⟩,?_,?_,g.conn.jump,g.limit.jump,g.work.jump,g.tls.jump,g.base.jump,
-    g.key.jump,g.group.jump,g.flags.jump,?_⟩
-  · rw [mem];exact g.outside
-  · rw [mem];exact g.deferred
-  · rw [mem];exact g.params
-
 theorem MarkAt.jump {off next : Nat}
     (h : MarkAt l a s off cur payload xs q mark)
     (pc : At (a := a) l (jumpStep l.actualEntry off s (address l.actualEntry next)) next) :
@@ -61,17 +50,6 @@ theorem MarkAt.jump {off next : Nat}
   refine ⟨⟨h.loop.scan.jump pc,?_,h.loop.cursor.jump⟩,?_,h.start.jump,h.last.jump⟩
   · rw [mem];exact h.loop.input
   · rw [mem];exact h.input
-
-theorem ScanAt.skip {off next : Nat} (g : ScanAt l a s off q mark)
-    (pc : At (a := a) l (skipStep l.actualEntry off s) next) :
-    ScanAt l a (skipStep l.actualEntry off s) next q mark := by
-  have mem : bytes a (skipStep l.actualEntry off s) = bytes a s :=
-    bytes_mem_congr rfl
-  refine ⟨⟨pc,g.exit.sp.skip,g.exit.bank⟩,?_,?_,g.conn.skip,g.limit.skip,g.work.skip,g.tls.skip,g.base.skip,
-    g.key.skip,g.group.skip,g.flags.skip,?_⟩
-  · rw [mem];exact g.outside
-  · rw [mem];exact g.deferred
-  · rw [mem];exact g.params
 
 theorem MarkAt.skip {off next : Nat}
     (h : MarkAt l a s off cur payload xs q mark)

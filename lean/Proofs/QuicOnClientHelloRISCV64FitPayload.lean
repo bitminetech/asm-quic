@@ -20,6 +20,28 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 open Quic.TPRead (Wire)
 variable {q : Offers} {mark cur : Address} {xs : Wire} {tag n : Nat}
 
+theorem ScanAt.jump {off next : Nat} (g : ScanAt l a s off q mark)
+    (pc : At (a := a) l (jumpStep l.actualEntry off s (address l.actualEntry next)) next) :
+    ScanAt l a (jumpStep l.actualEntry off s (address l.actualEntry next)) next q mark := by
+  have mem : bytes a (jumpStep l.actualEntry off s (address l.actualEntry next)) = bytes a s :=
+    bytes_mem_congr rfl
+  refine ⟨⟨pc,g.exit.sp.jump,g.exit.bank⟩,?_,?_,g.conn.jump,g.limit.jump,g.work.jump,g.tls.jump,g.base.jump,
+    g.key.jump,g.group.jump,g.flags.jump,?_⟩
+  · rw [mem];exact g.outside
+  · rw [mem];exact g.deferred
+  · rw [mem];exact g.params
+
+theorem ScanAt.skip {off next : Nat} (g : ScanAt l a s off q mark)
+    (pc : At (a := a) l (skipStep l.actualEntry off s) next) :
+    ScanAt l a (skipStep l.actualEntry off s) next q mark := by
+  have mem : bytes a (skipStep l.actualEntry off s) = bytes a s :=
+    bytes_mem_congr rfl
+  refine ⟨⟨pc,g.exit.sp.skip,g.exit.bank⟩,?_,?_,g.conn.skip,g.limit.skip,g.work.skip,g.tls.skip,g.base.skip,
+    g.key.skip,g.group.skip,g.flags.skip,?_⟩
+  · rw [mem];exact g.outside
+  · rw [mem];exact g.deferred
+  · rw [mem];exact g.params
+
 def payloadFitLog (b : Buffers) : List Event :=
   [⟨address b.entry 578,fetchWidth (address b.entry 578) 578,[]⟩,
    ⟨address b.entry 582,fetchWidth (address b.entry 582) 582,[]⟩]
@@ -68,14 +90,16 @@ theorem fitPayload (e : Loaded l a) (c : Children RAMMachine)
   rw [h.input.remaining,count] at cmp run
   by_cases large : xs.length < n
   · simp only [decide_eq_true_eq,if_pos large] at cmp run ⊢
-    refine ⟨_,run,⟨⟨⟨cmp.2,g1.exit.sp.jump,g1.exit.bank⟩,g1.outside,g1.deferred,
-      g1.conn.jump,g1.limit.jump,g1.work.jump,g1.tls.jump,g1.base.jump,
-      g1.key.jump,g1.group.jump,g1.flags.jump,g1.params⟩,h.input,next.jump,value.jump,h.bound⟩,
-      key⟩
+    let t := jumpStep l.actualEntry 582 u (address l.actualEntry 1412)
+    have same : bytes a t = bytes a s := bytes_mem_congr rfl
+    refine ⟨t,run,⟨g1.jump cmp.2,?_,next.jump,value.jump,h.bound⟩,?_⟩
+    · rw [same];exact h.input
+    · unfold TagAt;rw [same];exact key
   · simp only [decide_eq_true_eq,if_neg large] at cmp run ⊢
-    refine ⟨_,run,⟨⟨⟨cmp.2,g1.exit.sp.skip,g1.exit.bank⟩,g1.outside,g1.deferred,
-      g1.conn.skip,g1.limit.skip,g1.work.skip,g1.tls.skip,g1.base.skip,
-      g1.key.skip,g1.group.skip,g1.flags.skip,g1.params⟩,h.input,next.skip,value.skip,h.bound⟩,
-      key⟩
+    let t := skipStep l.actualEntry 582 u
+    have same : bytes a t = bytes a s := bytes_mem_congr rfl
+    refine ⟨t,run,⟨g1.skip cmp.2,?_,next.skip,value.skip,h.bound⟩,?_⟩
+    · rw [same];exact h.input
+    · unfold TagAt;rw [same];exact key
 
 end Quic.OnClientHello.RISCV64

@@ -104,20 +104,31 @@ theorem saveParameters (e : Loaded l a) (c : Children RAMMachine)
   rw [events] at path
   have moved {i : Nat} {x : Address} (diff : xreg i ≠ xreg 21)
       (before : HasWord s i x) : HasWord w i x := (held before).regKeep diff
+  have mem : bytes a w = bytes a v := bytes_mem_congr rfl
   have state : ScanAt l a w 1306 (remember q payload) cur := by
-    refine ⟨⟨p3,moved (i := 2) (by decide) f.sp,keptLocal geo edit (by decide) f.bank⟩,
-      g.outside.trans keep,?_,moved (i := 9) (by decide) g.conn,moved (i := 20) (by decide) g.limit,
+    refine ⟨⟨p3,moved (i := 2) (by decide) f.sp,?_⟩,
+      ?_,?_,moved (i := 9) (by decide) g.conn,moved (i := 20) (by decide) g.limit,
       moved (i := 26) (by decide) g.work,moved (i := 18) (by decide) g.tls,
       moved (i := 25) (by decide) g.base,moved (i := 22) (by decide) g.key,
       moved (i := 24) (by decide) g.group,?_,?_⟩
-    · exact rememberDeferred (h.input.preserved geo keep)
+    · rw [mem]
+      exact keptLocal geo edit (by decide) f.bank
+    · rw [mem]
+      exact g.outside.trans keep
+    · rw [mem]
+      exact rememberDeferred (h.input.preserved geo keep)
     · rw [rememberParams fresh]
       exact word_set (validReg _ (by decide)) _
-    · intro data eq
+    · rw [mem]
+      intro data eq
       change some payload = some data at eq
       cases eq
       exact ⟨start,finish⟩
   have cursor : HasWord w 19 (endOf cur payload) := moved (i := 19) (by decide) h.loop.cursor
-  exact ⟨_,.block path (saveParamsScope e),state.jump p4,h.loop.input.preserved geo keep,cursor.jump⟩
+  let t := jumpStep l.actualEntry 1306 w (address l.actualEntry 458)
+  have eq : bytes a t = bytes a v := bytes_mem_congr rfl
+  refine ⟨t,.block path (saveParamsScope e),state.jump p4,?_,cursor.jump⟩
+  rw [eq]
+  exact h.loop.input.preserved geo keep
 
 end Quic.OnClientHello.RISCV64
