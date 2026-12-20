@@ -1559,28 +1559,30 @@ LOCAL_FUNCTION quic_on_ee
     call    quic_alpn_libp2p
     cmpq    $0, 40(%rsp)
     jz      81f
+    testb   $1, X23(%rsp)
+    jnz     80f
     orq     $1, X23(%rsp)
     jmp     1b
 2:  cmpq    $0x0039, X24(%rsp)
     jne     1b
-    mov     %rax, %rdi
-    mov     %rcx, %rsi
-    call    quic_tp_read
-    test    %rax, %rax
-    jnz     9f
+    testb   $2, X23(%rsp)
+    jnz     80f
+    /* Save the span. No connection field changes during the scan. */
+    mov     %rax, X25(%rsp)
+    mov     %rcx, X26(%rsp)
     orq     $2, X23(%rsp)
     jmp     1b
-5:  testq   $1, X23(%rsp)
-    jz      82f
-    testq   $2, X23(%rsp)
+5:  testb   $1, X23(%rsp)
+    jz      81f
+    testb   $2, X23(%rsp)
     jz      83f
-    xor     %eax, %eax
+    mov     X25(%rsp), %rdi
+    mov     X26(%rsp), %rsi
+    call    quic_tp_read
     jmp     9f
 80: mov     $(TLS_ERR + ALERT_DECODE), %eax
     jmp     9f
 81: mov     $(TLS_ERR + ALERT_NO_ALPN), %eax
-    jmp     9f
-82: mov     $(TLS_ERR + ALERT_NO_ALPN), %eax
     jmp     9f
 83: mov     $(TLS_ERR + ALERT_MISSING_EXT), %eax
 9:  LEAVE   0, 48

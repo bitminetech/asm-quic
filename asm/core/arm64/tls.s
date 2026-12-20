@@ -1558,26 +1558,26 @@ LOCAL_FUNCTION quic_on_ee
     bl      quic_alpn_libp2p
     ldr     x0, [sp, #8]
     cbz     x0, 81f
+    tbnz    x23, #0, 80f
     orr     x23, x23, #1
     b       1b
 2:  cmp     x24, #0x0039
     b.ne    1b
-    mov     x1, x25
-    bl      quic_tp_read
-    cbnz    x0, 9f
+    tbnz    x23, #1, 80f
+    /* Save the span. The saved x20 is restored by LEAVE. */
+    mov     x26, x0
+    mov     x20, x25
     orr     x23, x23, #2
     b       1b
-5:  tst     x23, #1
-    b.eq    82f
-    tst     x23, #2
-    b.eq    83f
-    mov     x0, #0
+5:  tbz     x23, #0, 81f
+    tbz     x23, #1, 83f
+    mov     x0, x26
+    mov     x1, x20
+    bl      quic_tp_read
     b       9f
 80: mov     x0, #(TLS_ERR + ALERT_DECODE)
     b       9f
 81: mov     x0, #(TLS_ERR + ALERT_NO_ALPN)
-    b       9f
-82: mov     x0, #(TLS_ERR + ALERT_NO_ALPN)
     b       9f
 83: mov     x0, #(TLS_ERR + ALERT_MISSING_EXT)
 9:  LEAVE   0, 32

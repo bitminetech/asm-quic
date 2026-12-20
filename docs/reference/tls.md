@@ -1430,24 +1430,33 @@ quic_on_ee(p, end) -> error
 | `p` | input | the message body |
 | `end` | input | its end |
 
+### Caller must
+
+- Supply a readable message body from `p` to `end` excluding `end`, with `p ≤ end` and no address wrap. The body may be malformed.
+- Provide the client connection and expected IDs required by [`quic_tp_read`](#function-quic_tp_read). Give the call exclusive access to the connection, stack and aligned TLS work area in step scratch. Keep these disjoint from one another, the input and code.
+- Treat the extension headers, ALPN and the reader's public fields as public. Protect the reset token and private scratch space.
+
 ### Function does
 
-- Requires the ALPN "libp2p" and the transport parameters.
+- Checks the outer length, extension boundaries, singleton ALPN "libp2p" and presence of the transport parameters. Skips other extensions. Rejects a repeated ALPN or transport extension.
+- Returns `0x132` for malformed framing or a duplicate recognized extension, `0x178` for an invalid or missing ALPN, and `0x16d` for missing transport parameters. An invalid ALPN is rejected before the duplicate check.
+- After these checks, returns the transport reader's status and installs the reader's results on success. Every nonzero return preserves the entire connection.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains an input pointer.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Uses 144 stack bytes on x86-64 including the incoming return address, 128 on ARM64 and 144 on RISC-V, plus the stack of the active callee.
+- Stages nine bytes at `SC_TLS` to check the ALPN.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_on_ee`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1; the TLS block in x20, rbp, s2.
+- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1 and the step scratch base in x28, r14, s10.
 - Argument order: `p`, `end`.
 
 ## Function `quic_alpn_libp2p`

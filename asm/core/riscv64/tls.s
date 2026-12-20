@@ -1555,26 +1555,30 @@ LOCAL_FUNCTION quic_on_ee
     call    quic_alpn_libp2p
     ld      a0, (FL + 8)(sp)
     beqz    a0, 81f
-    ori     s5, s5, 1
+    andi    a0, s5, 1
+    bnez    a0, 80f
+    addi    s5, s5, 1
     j       1b
 2:  li      t0, 0x0039
     bne     s6, t0, 1b
-    mv      a1, s7
-    call    quic_tp_read
-    bnez    a0, 9f
-    ori     s5, s5, 2
+    andi    a1, s5, 2
+    bnez    a1, 80f
+    # Save the span. The saved s2 is restored by LEAVE.
+    mv      s8, a0
+    mv      s2, s7
+    addi    s5, s5, 2
     j       1b
-5:  andi    t0, s5, 1
-    beqz    t0, 82f
-    andi    t0, s5, 2
-    beqz    t0, 83f
-    li      a0, 0
+5:  andi    a0, s5, 1
+    beqz    a0, 81f
+    andi    a0, s5, 2
+    beqz    a0, 83f
+    mv      a0, s8
+    mv      a1, s2
+    call    quic_tp_read
     j       9f
 80: li      a0, (TLS_ERR + ALERT_DECODE)
     j       9f
 81: li      a0, (TLS_ERR + ALERT_NO_ALPN)
-    j       9f
-82: li      a0, (TLS_ERR + ALERT_NO_ALPN)
     j       9f
 83: li      a0, (TLS_ERR + ALERT_MISSING_EXT)
 9:  LEAVE   0, 32
