@@ -1,3 +1,4 @@
+import Proofs.RISCV64RegisterPresence
 import Requirements.QuicRd8RISCV64
 import Proofs.RISCV64StableRAM
 import Proofs.RISCV64WordRAM
@@ -260,9 +261,9 @@ private theorem value_eq (byte : BitVec 8) :
   apply BitVec.eq_of_toNat_eq
   simp [EthLib.Base.ByteOrder.ofBE_eq_foldl]
 
-private theorem replayCase (c : Context) (enough : sufficient (available c) ∨ ¬ sufficient (available c)) :
+theorem replayCase (c : Context) (enough : sufficient (available c) ∨ ¬ sufficient (available c)) :
     ∃ t, Fetched c.p.base c.p.entry (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
-      NormalReturn c t ∧ (expectedTrace c).length ≤ 7 := by
+      NormalReturn c t ∧ (expectedTrace c).length ≤ 7 ∧ RetainsRegs c.p.entry t := by
   let s0 := c.p.entry
   have frame0 : ProtectedFrame c.footprint c.p.entry s0 := frame_refl _ _
   let staged0 := put s0 .nextPC ((relativeAddress c.p.base 0) + 2#64)
@@ -487,7 +488,7 @@ private theorem replayCase (c : Context) (enough : sufficient (available c) ∨ 
     have trace16 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s7 tail t) :=
       Fetched.next (head := ((relativeAddress c.p.base 16), none, none))
         (by simp only [observeAt, atPC16, bind, Option.bind]; rw [relativeDelta]; simp [staged16, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect2, staged2, effect4, staged4, effect8, staged8, effect12, staged12, effect14, staged14, patchRegs, put, Std.ExtDHashMap.get?_insert, c.input, c.count, c.output, c.pc, c.ra]) step16 k
-    refine ⟨s7, ?_, ?_, ?_, by simp [expectedTrace, enough]⟩
+    refine ⟨s7, ?_, ?_, ?_, by simp [expectedTrace, enough], ?_⟩
     · simpa only [expectedTrace, enough, if_pos, List.cons_append, List.nil_append] using
         trace0 (trace2 (trace4 (trace8 (trace12 (trace14 (trace16 (Fetched.done s7)))))))
     · have same := value_eq a
@@ -501,6 +502,10 @@ private theorem replayCase (c : Context) (enough : sufficient (available c) ∨ 
           read_put_other _ .PC reg _ hp, read_put_other _ .nextPC reg _ hn,
           read_put_other _ .x10 reg _ ha, read_put_other _ .x13 reg _ hd,
           read_put_other _ .x14 reg _ he]
+    · iterate 7 apply RetainsRegs.set
+      apply RetainsRegs.wordStore
+      iterate 12 apply RetainsRegs.set
+      exact RetainsRegs.refl _
   · let staged4 := put s2 .nextPC ((relativeAddress c.p.base 4) + 4#64)
     let effect4 := put staged4 .nextPC (relativeAddress c.p.base 18)
     let s3 := put effect4 .PC (relativeAddress c.p.base 18)
@@ -598,7 +603,7 @@ private theorem replayCase (c : Context) (enough : sufficient (available c) ∨ 
     have trace20 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s5 tail t) :=
       Fetched.next (head := ((relativeAddress c.p.base 20), none, none))
         (by simp only [observeAt, atPC20, bind, Option.bind]; rw [relativeDelta]; simp [staged20, s4, s3, s2, s1, s0, effect0, staged0, effect2, staged2, effect4, staged4, effect18, staged18, patchRegs, put, Std.ExtDHashMap.get?_insert, c.input, c.count, c.output, c.pc, c.ra]) step20 k
-    refine ⟨s5, ?_, ?_, ?_, by simp [expectedTrace, enough]⟩
+    refine ⟨s5, ?_, ?_, ?_, by simp [expectedTrace, enough], ?_⟩
     · simpa only [expectedTrace, enough, if_neg, List.cons_append, List.nil_append] using
         trace0 (trace2 (trace4 (trace18 (trace20 (Fetched.done s5)))))
     · simp [referenceMemory, writeReference, decodeField, reference, enough]
@@ -610,10 +615,13 @@ private theorem replayCase (c : Context) (enough : sufficient (available c) ∨ 
           read_put_other _ .PC reg _ hp, read_put_other _ .nextPC reg _ hn,
           read_put_other _ .x10 reg _ ha, read_put_other _ .x13 reg _ hd,
           read_put_other _ .x14 reg _ he]
+    · iterate 15 apply RetainsRegs.set
+      exact RetainsRegs.refl _
 
 private theorem replay : Contract := by
   intro c
-  exact replayCase c (Classical.em _)
+  obtain ⟨t,run,mem,ret,bound,_⟩ := replayCase c (Classical.em _)
+  exact ⟨t,run,mem,ret,bound⟩
 
 theorem quic_rd8.equal : Expected := by
   exact ⟨replay, replay, replay, replay, replay, replay, replay, replay, replay, replay,
