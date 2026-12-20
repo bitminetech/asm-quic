@@ -1881,6 +1881,10 @@ quic_on_client_hello(p, end) -> result
 
 - Makes an OS call.
 
+### Disclosure
+
+- The two-run claim fixes the layout, retry flag, prior transmit limit and public transport context. For a valid prefix it also fixes cipher suites, extension framing, version and group offers, signature algorithms, ALPN and key share group and length fields. Client random bytes, key contents and ignored payloads may differ. The transport reader's public relation applies to connection IDs and encoded parameters.
+
 ### Limits
 
 - Uses 160 stack bytes on x86-64 including the return address, 160 on ARM64 and 176 on RISC-V, plus the stack of the active callee.
@@ -1892,6 +1896,10 @@ quic_on_client_hello(p, end) -> result
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - On ARM64, x86-64 and RISC-V respectively, the connection is in x19, rbx, s1, the TLS block in x20, rbp, s2, the state base in x27, r15, s9 and the step scratch base in x28, r14, s10.
 - Argument order: `p`, `end`.
+
+### Proofs
+
+- The [seven target statements](../formal/quic-on-client-hello.md#execution-and-disclosure) establish `equal` for first return, status, connection and TLS bytes, rollback and paired traces including nested calls.
 
 ## Function `quic_server_hello`
 
