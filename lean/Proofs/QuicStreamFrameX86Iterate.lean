@@ -1,0 +1,64 @@
+import Proofs.QuicStreamFrameGateProtect
+import Expected.QuicStreamFrameX86GateImage
+import Proofs.QuicStreamFrameX86LoopSites
+
+namespace Quic.StreamFrame.X86_64
+open X86
+open Quic.Baseline Quic.StreamFrame.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+open Quic.HeapAlloc (Bytes)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 6000000
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os}
+
+variable {s : Cpu}
+open Quic.HeapFree.Registered (inside)
+open Quic.HeapAlloc.Registered (inside_offset offset_in)
+open Quic.StreamFree.Registered (subvalid subinside submem)
+variable {ring : Load os.profile}
+
+variable {fit : representable a.b.q} {j : Field} {i n : Nat}
+
+theorem iterateField (e : Loaded l a) (m : Moving a fit j s i (n+1)) :
+    ∃ t, Path engine os.profile a.b (iterLog os.profile a.b fit j i) s t ∧
+      Moving a fit j t (i+1) n := by
+  have g := e.geometry
+  have w := m.writing
+  have h : ExitAt a s (loopPC j) := w.exitAt
+  have endAt := m.remaining
+  have hit : i < (j.encoded a.b.q fit).length := by omega
+  have dst : s.regs.rdi = fieldDest a.b fit j i := w.dest
+  have wire := g.fieldWrite w.filled.reach hit
+  have valid : Writable os.profile a.b (fieldDest a.b fit j i) :=
+    .inr (.inl (by simpa using offset_in g.wire wire (d := 0) (by decide)))
+  have nz : s.regs.rcx ≠ 0 := by rw [m.count];exact fun eq => Nat.succ_ne_zero n ((remainingZero endAt).mp eq)
+  let t : Cpu := {s with
+    regs := {s.regs with rcx := s.regs.rcx-1, rsi := s.regs.rsi+1, rdi := s.regs.rdi+1}
+    mem := s.mem.write s.regs.rdi (s.mem.read s.regs.rsi)}
+  have path := runREP e h (t := t) (repeatStep _ h.live w.direction nz)
+  have trace : observe s moveByte =
+      ⟨a.b.entry + BitVec.ofNat 64 (loopPC j),2,[(.read,fieldSource os.profile a.b j i,1),
+        (.write,fieldDest a.b fit j i,1)]⟩ := by
+    simp only [observe,moveByte,if_neg nz,h.pc,m.source,dst]
+  rw [trace] at path
+  have store : t.mem = s.mem.write (fieldDest a.b fit j i)
+      (s.mem.read (fieldSource os.profile a.b j i)) := by rw [← dst,← m.source]
+  have wrote : ByteWrite (bytes s.mem) (bytes t.mem) (fieldDest a.b fit j i)
+      (bytes s.mem (fieldSource os.profile a.b j i).toNat) := by
+    rw [store,byteAtAddress]
+    exact byteWrite _ _ _
+  have filled := w.filled.next g hit wrote
+  have after : Framed a t := h.frame.extend (by rw [store];exact byteFrame _ valid _)
+  refine ⟨t,path,⟨⟨after,h.live,h.pc,h.sp,h.ambient,filled.restore g⟩,filled,?_,
+    w.stream,w.request,w.packet,w.report,w.direction⟩,by omega,?_,?_⟩
+  · change s.regs.rdi+1 = fieldDest a.b fit j (i+1)
+    rw [dst,destNext hit]
+  · change s.regs.rsi+1 = _
+    rw [m.source,sourceNext]
+  · change s.regs.rcx-1 = _
+    rw [m.count,stepRemaining]
+
+end Quic.StreamFrame.X86_64
