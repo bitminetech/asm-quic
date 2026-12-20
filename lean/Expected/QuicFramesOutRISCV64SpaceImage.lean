@@ -18,7 +18,7 @@ def spaceText (b : Buffers) : Region := ⟨b.child .space,20⟩
 
 open Quic.RISCV64.WordRAM
 
-def spaceScope (b : Buffers) (v : Address) (n : Nat) (access : MemoryAccessType mem_payload) :=
+def spaceRAMScope (b : Buffers) (v : Address) (n : Nat) (access : MemoryAccessType mem_payload) :=
   (access = .Load .Data ∧ v = b.fp .linuxRV + 208 ∧ n = 8) ∨
   (access = .InstructionFetch () ∧ inside ⟨b.child .space,22⟩ v n)
 
@@ -29,7 +29,7 @@ structure SpaceImage (a : Invocation) where
   executable : ∀ v, (spaceText a.b).Contains v → a.executable v
   footprint : Nat → Prop
   ordinary : ∀ s, PlatformFrame a s →
-    StableOrdinaryRAM s (mapping a s) footprint (spaceScope a.b)
+    StableOrdinaryRAM s (mapping a s) footprint (spaceRAMScope a.b)
   words : ∀ s, PlatformFrame a s → StableWordRAM s footprint
   reserve : ∀ i < 8, ¬ footprint (a.physical (a.b.fp .linuxRV + 216 + BitVec.ofNat 64 i)).toNat
   fetch : ∀ s, PlatformFrame a s → ∀ i ∈ Space.RISCV64.offsets,
