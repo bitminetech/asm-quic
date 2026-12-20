@@ -1,3 +1,4 @@
+import Proofs.RISCV64RegisterPresence
 import Proofs.QuicAlpnLibp2pRISCV64Decode
 import Expected.QuicAlpnLibp2pRISCV64Baseline
 import Proofs.RISCV64WordRAM
@@ -195,6 +196,7 @@ structure Cursor (l : Load .linuxRV) (s : State) (i : Nat) where
   pc : cpu.regs.get? .PC = some (address l.actualEntry i)
   complete : Complete cpu
   frame : ProtectedFrame s.footprint s.cpu cpu
+  kept : RetainsRegs s.cpu cpu
   nonreg : {cpu with regs := s.cpu.regs, mem := s.cpu.mem} = s.cpu
 
 def Cursor.state {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i) : State :=
@@ -226,9 +228,10 @@ theorem Cursor.stageComplete {l : Load .linuxRV} {s : State} {i : Nat} (c : Curs
 def Cursor.advance {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (j : Nat) (after : RAMMachine) (h : Complete after)
     (frame : ProtectedFrame s.footprint s.cpu after)
+    (kept : RetainsRegs s.cpu after)
     (nonreg : {after with regs := s.cpu.regs, mem := s.cpu.mem} = s.cpu) : Cursor l s j :=
   ⟨put after .PC (address l.actualEntry j), read_put _ _ _, h.put _ _ _,
-    frame_trans frame (frame_put _ _ _ _ (by simp [ScratchRegister])), nonreg⟩
+    frame_trans frame (frame_put _ _ _ _ (by simp [ScratchRegister])), kept.set _ _, nonreg⟩
 
 theorem Cursor.step {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (entry : Loaded l s) (hi : i ∈ offsets) (n : Nat) (ins : instruction)
@@ -237,8 +240,9 @@ theorem Cursor.step {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (next : after.regs.get? .nextPC = some (address l.actualEntry j))
     (expanded : expand ins = ins) (h : Complete after)
     (framed : ProtectedFrame s.footprint s.cpu after)
+    (kept : RetainsRegs s.cpu after)
     (nonreg : {after with regs := s.cpu.regs, mem := s.cpu.mem} = s.cpu) :
-    Prefix c (c.advance j after h framed nonreg) [observe c.cpu (address l.actualEntry i) i n] := by
+    Prefix c (c.advance j after h framed kept nonreg) [observe c.cpu (address l.actualEntry i) i n] := by
   have execution := effect
   change (execute ins).run (put c.cpu .nextPC (address l.actualEntry (i+n))) = _ at execution
   rw [← sumOffset] at execution
@@ -246,7 +250,7 @@ theorem Cursor.step {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     siteRetires entry c.frame i hi c.pc n ins decoded execution next expanded
   constructor
   intro _ _ remaining
-  exact Steps.step (s := c.state) (live := (c.advance j after h framed nonreg).cpu) hi c.pc (siteAway entry i hi) fetched retired remaining
+  exact Steps.step (s := c.state) (live := (c.advance j after h framed kept nonreg).cpu) hi c.pc (siteAway entry i hi) fetched retired remaining
 
 
 inductive Imm where
@@ -269,7 +273,8 @@ theorem executeImm (kind : Imm) (a : BitVec 12) (r : Option G) (d : G)
 def Cursor.writeStage {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (n : Nat) (d : G) (v : Word) : Cursor l s (i+n) :=
   c.advance (i+n) (d.set (c.stage n) v)
-    ((c.stageComplete n).put _ _ _) (frame_trans (c.stageFrame n) (d.setFrame _ _ _)) c.nonreg
+    ((c.stageComplete n).put _ _ _) (frame_trans (c.stageFrame n) (d.setFrame _ _ _))
+    ((c.kept.set _ _).set _ _) c.nonreg
 
 theorem Cursor.writeStep {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (entry : Loaded l s) (hi : i ∈ offsets) (n : Nat) (ins : instruction) (d : G) (v : Word)
@@ -300,8 +305,9 @@ def Cursor.branchStage {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s
     (n j : Nat) (taken : Bool) : Cursor l s (if taken then j else i+n) :=
   match taken with
   | true => c.advance j (put (c.stage n) .nextPC (address l.actualEntry j))
-      ((c.stageComplete n).put _ _ _) (nextStageFrame _ _ _ _ (c.stageFrame n)) c.nonreg
-  | false => c.advance (i+n) (c.stage n) (c.stageComplete n) (c.stageFrame n) c.nonreg
+      ((c.stageComplete n).put _ _ _) (nextStageFrame _ _ _ _ (c.stageFrame n))
+      ((c.kept.set _ _).set _ _) c.nonreg
+  | false => c.advance (i+n) (c.stage n) (c.stageComplete n) (c.stageFrame n) (c.kept.set _ _) c.nonreg
 
 theorem Cursor.branch {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (entry : Loaded l s) (hi : i ∈ offsets) (n dest : Nat) (hd : dest ∈ offsets)
@@ -397,7 +403,8 @@ theorem Cursor.jump {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
   have nr := run_read stage .nextPC _ atNext
   have zeroWrite (m : RAMMachine) : (wX_bits (.Regidx 0) (address l.actualEntry (i+n))).run m = .ok () m := rfl
   refine c.step entry hi n _ decoded ?_ (read_put _ _ _) rfl
-    ((c.stageComplete n).put _ _ _) (nextStageFrame _ _ _ _ (c.stageFrame n)) c.nonreg
+    ((c.stageComplete n).put _ _ _) (nextStageFrame _ _ _ _ (c.stageFrame n))
+      ((c.kept.set _ _).set _ _) c.nonreg
   change (execute_JAL a (.Regidx 0)).run stage = _
   simp only [execute_JAL, get_next_pc, run_bind, run_pure, nr, run_read stage .PC _ atPC,
     displacement, target, zeroWrite]
@@ -410,7 +417,7 @@ theorem Cursor.lui {l : Load .linuxRV} {s : State} (c : Cursor l s 10) (entry : 
   rfl
 
 def Cursor.entry {l : Load .linuxRV} {s : State} (h : Loaded l s) : Cursor l s 0 :=
-  ⟨s.cpu, by simpa [address] using h.pc, completeEntry h, frame_refl _ _, rfl⟩
+  ⟨s.cpu, by simpa [address] using h.pc, completeEntry h, frame_refl _ _, .refl _, rfl⟩
 
 @[simp] theorem Cursor.memWrite {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (n : Nat) (g : G) (v : Word) : (c.writeStage n g v).cpu.mem = c.cpu.mem := by
@@ -525,7 +532,8 @@ def Cursor.storeStage {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s 
     Cursor l s (i+n) :=
   c.advance (i+n) (patchWord (c.stage n) p v)
     (by intro g; rw [patchRegs]; exact c.stageComplete n g)
-    (frame_trans (c.stageFrame n) (frame_patchWord _ _ _ _ safe)) c.nonreg
+    (frame_trans (c.stageFrame n) (frame_patchWord _ _ _ _ safe))
+    ((c.kept.set _ _).wordStore _ _) c.nonreg
 
 theorem Cursor.store {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (entry : Loaded l s) (hi : i ∈ offsets) (n : Nat) (a : BitVec 12) (b : G) (r : Option G)

@@ -40,7 +40,7 @@ theorem executeProtocol (e : Loaded l a) (rest : Children RAMMachine) (payload :
     ∃ t, Route engine .linuxRV a.b (decodedChildren a (protocolChildren a rest))
       [.nested .alpn (.inr (.inl (alpnLog a.b payload)))] s t ∧
       t.regs.get? .PC = some (plus a.b.entry (protocolResume .linuxRV)) ∧
-      ControlsAgree s t ∧
+      ControlsAgree s t ∧ RetainsRegs s t ∧
       t.mem = (patchWord s (a.physical (slot .linuxRV a.b 8)) (AlpnLibp2p.reference payload).2).mem := by
   have base := protocolBase e.located
   have back := (protocolAddresses e.located e.link e.incoming.1).2
@@ -68,6 +68,6 @@ theorem executeProtocol (e : Loaded l a) (rest : Children RAMMachine) (payload :
   have store := done.memory
   rw [key] at store
   exact ⟨_,.call .alpn (protocolPresent _) pc jump witness unique,
-    done.returnPC.trans (congrArg some back),done.frame.1,store⟩
+    done.returnPC.trans (congrArg some back),done.frame.1,done.kept,store⟩
 
 end Quic.OnEE.RISCV64

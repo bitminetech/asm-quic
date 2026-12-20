@@ -121,7 +121,7 @@ theorem scanRun {l : Load .linuxRV} {s : State} (h : Loaded l s)
         have frontPath := len.path.trans (cmp.trans (adv.trans jp))
         have result := frontPath.steps suffix
         have empty : rest.drop size.toNat = [] := List.drop_eq_nil_of_le (by omega)
-        refine ⟨t, ?_, facts.status, facts.returnPC, facts.frame, ?_⟩
+        refine ⟨t, ?_, facts.status, facts.returnPC, facts.frame, facts.kept, ?_⟩
         · simpa [scanTrace, zm, le, last, lengthEvents, fitN, sites, List.append_assoc] using result
         · simpa [scan, good, empty, matched, patchWordMem wMem] using facts.memory
       · obtain ⟨v', adv', curV'⟩ := advanced
@@ -135,7 +135,7 @@ theorem scanRun {l : Load .linuxRV} {s : State} (h : Loaded l s)
           simpa [rest, addOffset] using slice_drop r (address p.span (off+1)) n size.toNat
         let frontPath := len.path.trans (cmp.trans adv)
         have result := frontPath.steps suffix
-        refine ⟨t, ?_, facts.status, facts.returnPC, facts.frame, ?_⟩
+        refine ⟨t, ?_, facts.status, facts.returnPC, facts.frame, facts.kept, ?_⟩
         · simpa [scanTrace, zm, le, last, lengthEvents, fitN, sites, List.append_assoc, eq, r, p] using result
         · simpa [scan, good, eq, Option.map_map, Function.comp_def, Bool.or_assoc, matched, r, p] using facts.memory
     · have dest : scanDestination n size = 140 := by simp [scanDestination, valid]
@@ -145,7 +145,7 @@ theorem scanRun {l : Load .linuxRV} {s : State} (h : Loaded l s)
       have mem : stop.cpu.mem = s.cpu.mem := by simpa [stop, dest] using len.memory
       have result := endPath.steps suffix
       have malformed : ¬ (1 ≤ size.toNat ∧ size.toNat ≤ rest.length) := by simpa [le] using valid
-      refine ⟨t, ?_, facts.status, facts.returnPC, facts.frame, ?_⟩
+      refine ⟨t, ?_, facts.status, facts.returnPC, facts.frame, facts.kept, ?_⟩
       · by_cases z : size = 0
         · simpa [scanTrace, lengthEvents, z] using result
         · have pos : 1 ≤ size.toNat := by

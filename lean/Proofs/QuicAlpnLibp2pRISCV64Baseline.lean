@@ -71,7 +71,7 @@ theorem modelExec (l : Load .linuxRV) (s : State) (h : Loaded l s) :
       obtain ⟨t, suffix, facts⟩ := rejects h head.cursor head.input.out
       have schedule := (start.path.trans head.path).steps suffix
       have le : rest.length = p.extent-2 := sliceLength _ _ _
-      refine ⟨t, ?_, facts.status, facts.returnPC, facts.frame, ?_⟩
+      refine ⟨t, ?_, facts.status, facts.returnPC, facts.frame, facts.kept, ?_⟩
       · change Steps l.actualEntry (callReturn l) s (trace p) t
         simpa [trace, lb, ub, bytes, exactLen, le, List.append_assoc, p] using schedule
       · have miss : (reference p.bytes).2 = 0 := by
@@ -83,7 +83,7 @@ theorem modelExec (l : Load .linuxRV) (s : State) (h : Loaded l s) :
   · rw [decide_eq_false good] at start
     obtain ⟨t, suffix, facts⟩ := rejects h start.cursor start.input.out
     have schedule := start.path.steps suffix
-    refine ⟨t, ?_, facts.status, facts.returnPC, facts.frame, ?_⟩
+    refine ⟨t, ?_, facts.status, facts.returnPC, facts.frame, facts.kept, ?_⟩
     · change Steps l.actualEntry (callReturn l) s (trace p) t
       by_cases low : p.extent < 4
       · simpa [trace, low, p] using schedule

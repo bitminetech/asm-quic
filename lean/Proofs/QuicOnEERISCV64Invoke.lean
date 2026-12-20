@@ -75,7 +75,7 @@ theorem one_call (e : Loaded load a) {i : Nat} (h : At (a := a) load s i)
       t.regs.get? .PC = some dest ∧ CallFrame a t ∧
       t.regs.get? .x1 = some (address (buffers a).entry (i+4)) := by
   let st := stage load.actualEntry i s
-  have f := h.frame.trans (stage_frame a load.actualEntry i s)
+  have f := h.frame.next (address load.actualEntry i + BitVec.ofNat 64 (instructionWidth i))
   have pc : st.regs.get? .PC = some (address load.actualEntry i) :=
     (read_put_other _ _ _ _ (by decide)).trans h.pc
   have next : st.regs.get? .nextPC = some (address load.actualEntry (i+4)) := by

@@ -56,7 +56,7 @@ theorem Arrived.execute (h : Arrived a k origin s cur hi lo)
     certifyWord e z k h.frame h.pc h.sp h.arg h.cap h.out h.len h.returning
   have len : Rd16.RISCV64.available d = 2 := by
     rw [Rd16.RISCV64.available,mapped,call];exact h.len
-  obtain ⟨t,route,done,ret,mem⟩ := executeWord e rest k d cert mapped footprint physical
+  obtain ⟨t,route,done,ret,mem,kept⟩ := executeWord e rest k d cert mapped footprint physical
     (by rw [call];rfl) (by rw [call];rfl) (by rw [call];rfl) len (by rw [call];rfl)
   have first : mappedBytes (mapping a s) (slot .linuxRV a.b 0) 1 = hi.toBitVec := by
     rw [readByte,h.args.first]
@@ -84,7 +84,7 @@ theorem Arrived.execute (h : Arrived a k origin s cur hi lo)
     rw [← e.located.entry];exact done
   have status := ret.2.1
   rw [len] at status
-  refine ⟨t,route,⟨pc,h.frame.trans f⟩,preserve (by decide) (by decide) (by decide) h.sp,
+  refine ⟨t,route,⟨pc,h.frame.trans f kept⟩,preserve (by decide) (by decide) (by decide) h.sp,
     status,?_,h.args.reply e.geometry edit⟩
   intro j v ra n10 n11 n12 n13 n14 old
   exact preserve n10 n13 n14 (h.kept ra n10 n11 n12 n14 old)

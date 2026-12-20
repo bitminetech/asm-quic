@@ -144,7 +144,7 @@ theorem one_load1 {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a
   apply one_reg entry h site dec writes _ allow
   unfold executeLeaf
   rw [encoding]
-  have f := CallFrame.trans h.frame (stage_frame a load.actualEntry off s)
+  have f := h.frame.next (address load.actualEntry off + BitVec.ofNat 64 (instructionWidth off))
   subst dest
   exact load_byte entry f imm _ dst v (stage_reads _ _ _ _ known has) writes scope scope.2.1
 
@@ -221,7 +221,7 @@ theorem one_store1 {a : Invocation} {load : Load .linuxRV} (entry : Loaded load 
   apply one_store entry h site dec dest 1 _ scope
   unfold executeLeaf
   rw [encoding]
-  have f := CallFrame.trans h.frame (stage_frame a load.actualEntry off s)
+  have f := h.frame.next (address load.actualEntry off + BitVec.ofNat 64 (instructionWidth off))
   have ex := store1 entry f imm _ _ ptr value
     (stage_reads _ _ _ _ baseKnown hasBase) (stage_reads _ _ _ _ srcKnown hasSrc)
     (addr.symm ▸ scope) (addr.symm ▸ align)
@@ -284,7 +284,7 @@ theorem one_bltu {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
     let next := if decide (x.toNat < y.toNat) then target else off + instructionWidth off
     Runs a [observe (address load.actualEntry off) off s] s t ∧ At (a := a) load t next := by
   let st := stage load.actualEntry off s
-  have f := CallFrame.trans h.frame (stage_frame a load.actualEntry off s)
+  have f := h.frame.next (address load.actualEntry off + BitVec.ofNat 64 (instructionWidth off))
   have compressed := (entry.controls st f).2.1
   have pc : st.regs.get? .PC = some (address load.actualEntry off) :=
     (read_put_other _ _ _ _ (by decide)).trans h.pc

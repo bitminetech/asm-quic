@@ -15,6 +15,7 @@ structure Done (l : Load .linuxRV) (s : State) (m : RAMMachine) (t : State) (v :
   status : reg t.cpu .x10 = 0
   returnPC : t.cpu.regs.get? .PC = some (callReturn l)
   frame : Frame s t
+  kept : RetainsRegs s.cpu t.cpu
   memory : t.cpu.mem = (patchWord m (s.physical (key l s).output) v).mem
 
 theorem finishes {l : Load .linuxRV} {s : State} (h : Loaded l s) (c : Cursor l s 142) (v : Word)
@@ -42,7 +43,7 @@ theorem finishes {l : Load .linuxRV} {s : State} (h : Loaded l s) (c : Cursor l 
     rw [show reg q .x10 = G.a0.get q from regG .a0 _]
     simp [q, G.getPC, G.getNextPC, c148]
   refine ⟨{s with cpu := q}, (storePath.trans zeroPath).steps suffix, eq0, read_put _ _ _,
-    ⟨frame.1, c148.nonreg, rfl⟩, rfl⟩
+    ⟨frame.1, c148.nonreg, rfl⟩, (((c148.kept.set _ _).set _ _).set _ _), rfl⟩
 
 theorem rejects {l : Load .linuxRV} {s : State} (h : Loaded l s) (c : Cursor l s 140)
     (out : G.a2.get c.cpu = (key l s).output) :
@@ -52,7 +53,7 @@ theorem rejects {l : Load .linuxRV} {s : State} (h : Loaded l s) (c : Cursor l s
     Cursor.imm c h (by decide +kernel) 2 .add 0 none .a7 rfl
   obtain ⟨t, suffix, facts⟩ := finishes h c142 0 (by simpa [c142] using out)
     (Cursor.getWriteSelf _ _ _ _)
-  exact ⟨t, pref.steps suffix, facts.status, facts.returnPC, facts.frame, facts.memory⟩
+  exact ⟨t, pref.steps suffix, facts.status, facts.returnPC, facts.frame, facts.kept, facts.memory⟩
 
 theorem deterministic {base ret : Word} {s t u : State} {events other : List Access}
     (one : Steps base ret s events t) (two : Steps base ret s other u) :

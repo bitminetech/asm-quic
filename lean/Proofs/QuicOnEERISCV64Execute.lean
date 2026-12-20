@@ -34,7 +34,7 @@ theorem executeWord (e : Loaded l a) (rest : Children RAMMachine) (k : Field)
     ∃ t, Route engine .linuxRV a.b (decodedChildren a rest)
       [.nested .rd16 (.inl (wordLog a.b))] s t ∧
       t.regs.get? .PC = some (resume k a.b) ∧ Quic.Rd16.RISCV64.NormalReturn c t ∧
-      t.mem = Quic.Rd16.RISCV64.referenceMemory c := by
+      t.mem = Quic.Rd16.RISCV64.referenceMemory c ∧ RetainsRegs s t := by
   have base : c.p.base = a.b.child .rd16 := cert.atEntry.trans (childBase e k).symm
   have initial : c.p.entry = s := cert.initial.symm
   have pc : s.regs.get? .PC = some (a.b.child .rd16) := by rw [← initial,← base,c.pc]
@@ -42,9 +42,9 @@ theorem executeWord (e : Loaded l a) (rest : Children RAMMachine) (k : Field)
   have trace : Quic.Rd16.RISCV64.expectedTrace c = wordLog a.b := by
     rw [Quic.Rd16.RISCV64.expectedTrace,base,input,capacity,output,size]
     rfl
-  obtain ⟨t,fetch,mem,ret,bound⟩ := Quic.Rd16.RISCV64.quic_rd16.equal.referenceStatus c
+  obtain ⟨t,fetch,mem,ret,bound,kept⟩ := Quic.Rd16.RISCV64.replayCase c (Classical.em _)
   rw [trace] at fetch bound
-  rw [initial] at fetch
+  rw [initial] at fetch kept
   have run := fetch
   rw [base] at run
   have done := ret.1.trans (congrArg some returning)
@@ -57,6 +57,6 @@ theorem executeWord (e : Loaded l a) (rest : Children RAMMachine) (k : Field)
   have witness : decoderWitness a s t (wordLog a.b) := by
     have kind : (callSite (decoderSite k)).kind = .rd16 := by cases k <;> rfl
     exact ⟨decoderSite k,kind,c,initial,mapped,footprint,physical,cert,trace.symm,fetch,ret,mem,bound⟩
-  exact ⟨t,.call .rd16 decoderPresent pc jump witness unique,done,ret,mem⟩
+  exact ⟨t,.call .rd16 decoderPresent pc jump witness unique,done,ret,mem,kept⟩
 
 end Quic.OnEE.RISCV64

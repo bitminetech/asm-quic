@@ -9,8 +9,13 @@ open Quic.OnEE.Registered
 open Quic.Put24.Contract (Load)
 open Quic.AlpnLibp2p (Access Public reference)
 
+/-- During this leaf only the result word may change. In particular, protect
+    the staged count and ALPN bytes, which are mutable in the caller. -/
+def protocolFootprint (a : Invocation) (i : Nat) : Prop :=
+  ∀ j < 8, i ≠ (a.physical (a.b.fp .linuxRV + 120) + BitVec.ofNat 64 j).toNat
+
 def protocolState (a : Invocation) (s : RAMMachine) : Quic.AlpnLibp2p.RISCV64.State :=
-  ⟨s,a.physical,a.executable,a.readable,a.footprint⟩
+  ⟨s,a.physical,a.executable,a.readable,protocolFootprint a⟩
 
 def protocolReturn (a : Invocation) (s t : RAMMachine) : Prop :=
   ∃ dest, s.regs.get? .x1 = some dest ∧
