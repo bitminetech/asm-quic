@@ -62,6 +62,7 @@ REGISTERED = {
     "V3": (packets, "packets", False),
     "TPInt": (nested, "tls", False),
     "TPWrite": (nested, "tls", False),
+    "TPRead": (nested, "tls", False),
     "SetLossTimer": (nested, "recovery", False),
     "StateSize": (nested, "node", False),
     "RangesAdd": (transport, "streams", False),

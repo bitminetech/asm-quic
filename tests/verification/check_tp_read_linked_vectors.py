@@ -14,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from tp_linked_core import extract, stage
 from ci_modules import require
+from ci_replay import image_digest
 
 
 def main():
@@ -28,6 +29,12 @@ def main():
     llvm = args.llvm.resolve()
     payload, delta, image = extract(llvm / "llvm-objdump", args.runner.resolve(), args.target,
                                     "quic_copy", "quic_tp_read", "quic_client_hello")
+    # The compressed RISC-V return fetch includes the following halfword.
+    size = len(image) + (2 if isa == "riscv64" else 0)
+    fetched = payload[delta:delta + size]
+    require(fetched.startswith(image) and len(fetched) == size and
+            hashlib.sha256(fetched).hexdigest() == image_digest("TPRead", isa, args.target.split("-")[0]),
+            "reader fetch image differs from the registered proof")
     require(args.reference.read_text().startswith("static const struct vector cases[] = {\n"),
             "expected the generated Lean records")
     with tempfile.TemporaryDirectory() as tmp:
@@ -35,7 +42,7 @@ def main():
         stage(path, "quic_tp_read", payload, delta)
         subprocess.run(["sh", HERE / "check_tp_read_linux.sh", isa, path, llvm,
                         "--linked-core", args.reference.resolve(), args.qemu], check=True, cwd=path)
-    print(f"PASS {args.target} quic_tp_read, {len(image)} bytes, SHA-256 {hashlib.sha256(image).hexdigest()}")
+    print(f"PASS {args.target} quic_tp_read, {len(fetched)} fetch bytes, SHA-256 {hashlib.sha256(fetched).hexdigest()}")
 
 
 if __name__ == "__main__":

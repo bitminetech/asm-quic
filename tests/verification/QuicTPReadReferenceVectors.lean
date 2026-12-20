@@ -39,6 +39,11 @@ private def samples (ctx : Context) : List Wire :=
 private def initial : State :=
   ⟨⟨101,102,103,104,105,106,107,108,109⟩,none,77⟩
 
+-- A previously installed token must survive rejection and omission.
+-- The high bit of the existing credit also tests unsigned comparison.
+private def prior : State :=
+  { initial with token := some (List.replicate 16 165), txMax := 2^63 + 1 }
+
 private def bytes (v : Wire) :=
   "{" ++ String.intercalate "," (if v.isEmpty then ["0"] else v.map toString) ++ "}"
 
@@ -49,13 +54,15 @@ def main : IO Unit := do
               Context.mk false true [1,2,3] [10,11] [20]] do
     for wire in samples ctx do
       unless wire.length ≤ 96 do throw (IO.userError "oversized test input")
-      let (status, s) := reference ctx initial wire
-      let l := s.limits
-      let words := [l.idle,l.udp,l.maxData,l.localStream,l.remoteStream,l.streams,
-        l.exponent,l.delay,l.cidLimit,s.txMax]
-      let fields := [toString ctx.server.toNat, toString ctx.retried.toNat,
-        toString wire.length,bytes wire,toString status,
-        "{" ++ String.intercalate "," (words.map fun x => toString x ++ "ULL") ++ "}",
-        toString s.token.isSome.toNat,bytes (s.token.getD [])]
-      IO.println ("{" ++ String.intercalate "," fields ++ "},")
+      for before in [initial, prior] do
+        let (status, s) := reference ctx before wire
+        let l := s.limits
+        let words := [l.idle,l.udp,l.maxData,l.localStream,l.remoteStream,l.streams,
+          l.exponent,l.delay,l.cidLimit,s.txMax]
+        let fields := [toString ctx.server.toNat, toString ctx.retried.toNat,
+          toString wire.length,bytes wire,toString before.token.isSome.toNat,
+          toString before.txMax ++ "ULL",toString status,
+          "{" ++ String.intercalate "," (words.map fun x => toString x ++ "ULL") ++ "}",
+          toString s.token.isSome.toNat,bytes (s.token.getD [])]
+        IO.println ("{" ++ String.intercalate "," fields ++ "},")
   IO.println "};"

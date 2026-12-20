@@ -376,12 +376,47 @@ private def certified (s : RAMMachine)
    ⟨.small 0x6151, decode_6151 s zca⟩,
    ⟨.small 0x8082, decode_8082 s zca⟩]
 
+private def covered (off : Nat) := decide (encoding off ∈ dictionary ∧ off % 2 = 0 ∧
+  off + 4 ≤ (fetchImage .linuxRV).length)
+
+private theorem joinChecks {α : Type} {xs : List α} {test : α → Bool} {i n : Nat}
+    (first : ((xs.drop i).take n).all test = true)
+    (rest : (xs.drop (i+n)).all test = true) :
+    (xs.drop i).all test = true := by
+  have split := List.take_append_drop n (xs.drop i)
+  have both := congrArg (fun ys => ys.all test) split
+  simp only [List.all_append,List.drop_drop,first,rest,Bool.and_self] at both
+  exact both.symm
+
+private theorem covered0 : ((rvSites.drop 0).take 55).all covered = true := by
+  decide +kernel
+
+private theorem covered1 : ((rvSites.drop 55).take 55).all covered = true := by
+  decide +kernel
+
+private theorem covered2 : ((rvSites.drop 110).take 55).all covered = true := by
+  decide +kernel
+
+private theorem covered3 : ((rvSites.drop 165).take 55).all covered = true := by
+  decide +kernel
+
+private theorem covered4 : ((rvSites.drop 220).take 55).all covered = true := by
+  decide +kernel
+
+private theorem covered5 : ((rvSites.drop 275).take 40).all covered = true := by
+  decide +kernel
+
+private theorem covered6 : ((rvSites.drop 315).take 40).all covered = true := by
+  decide +kernel
+
+private theorem covered7 : (rvSites.drop 355).all covered = true := by
+  decide +kernel
+
 theorem coverage :
     ∀ off ∈ rvSites, encoding off ∈ dictionary ∧ off % 2 = 0 ∧
       off + 4 ≤ (fetchImage .linuxRV).length := by
-  have test : (rvSites.all fun off =>
-      decide (encoding off ∈ dictionary ∧ off % 2 = 0 ∧
-        off + 4 ≤ (fetchImage .linuxRV).length)) = true := by decide +kernel
+  have test : rvSites.all covered = true :=
+    joinChecks covered0 (joinChecks covered1 (joinChecks covered2 (joinChecks covered3 (joinChecks covered4 (joinChecks covered5 (joinChecks covered6 covered7))))))
   intro off h
   exact of_decide_eq_true (List.all_eq_true.mp test off h)
 

@@ -87,8 +87,11 @@ callee registrations from the same build. The last RV64GC instruction
 is a compressed return. Its four-byte fetch includes two padding bytes.
 
 The [vector generator](../../tests/verification/QuicTPReadReferenceVectors.lean)
-provides 247 records, including late errors after limits and reset tokens,
-Retry, both roles and all token alignments. The
+provides 494 records. It runs each of 247 inputs with and without an
+existing reset token. The second initial state also sets the high bit
+of the prior send limit to check unsigned comparison. Cases include late
+errors after limits and reset tokens, Retry, both roles and all token
+alignments. The
 [linked test](../../tests/verification/check_tp_read_linked_vectors.py)
 runs the target's linked core bytes on Linux. It checks the status, the
 entire connection prefix and guard words.
@@ -248,10 +251,34 @@ both runs return status 8 with the same trace and restore the ABI.
 Every byte outside private scratch is unchanged. The first return is
 unique and costs at most 240 instructions per input byte plus 352.
 
-For accepted inputs the paired proofs reach publication with matching
-public decisions and separately staged private bytes. The
-[publication invariant](../../lean/Proofs/QuicTPReadPublication.lean)
-relates each written limit to the corresponding reference bytes.
-The [ARM64 proof](../../lean/Proofs/QuicTPReadARM64Staged.lean)
-covers all nine stores. Whole-function equivalence and the remaining
-two-run traces for successful publication are open.
+## Whole-function equivalence
+
+The [machine contract](../../lean/Expected/QuicTPReadMachine.lean)
+specifies a unique first return, ABI restoration, exact status, every byte
+of the connection prefix and preservation outside the connection and
+scratch space. The input may be malformed. The caller supplies the
+linked images, register and memory setup, permissions and the applicable
+platform guarantees for each child. The RISC-V model also requires
+translation and ordinary RAM access for the mapped code, arguments
+and scratch space.
+
+| Target profiles | Expected statement | Proof |
+| --- | --- | --- |
+| Linux, macOS and Windows x86-64 | [Machine](../../lean/Expected/QuicTPReadX86Machine.lean) | [Equal](../../lean/Proofs/QuicTPReadX86Equal.lean) |
+| Linux, macOS and Windows ARM64 | [Machine](../../lean/Expected/QuicTPReadARM64Machine.lean) | [Equal](../../lean/Proofs/QuicTPReadARM64Equal.lean) |
+| Linux RV64GC | [Machine](../../lean/Expected/QuicTPReadRISCV64Machine.lean) | [Equal](../../lean/Proofs/QuicTPReadRISCV64Equal.lean) |
+
+On success, the [publication invariant](../../lean/Proofs/QuicTPReadPublication.lean)
+relates all nine staged limits to the reference bytes. The reader
+[publishes a received token and sets its flag](../../lean/Proofs/QuicTPReadFlagBytes.lean),
+then [takes the maximum](../../lean/Proofs/QuicTPReadTransmit.lean)
+of the previous send limit and the peer's initial data limit. It
+preserves the old token and flag when ID 2 is absent.
+
+The paired executions share the public layout, role, Retry state, ID
+lengths, parser framing, disclosed field values and comparison results,
+and previous send limit. Their traces include the reader's instruction
+addresses and data accesses and the child traces. Both executions
+return the same status with the same trace. The complete trace costs
+at most 240 instructions per input byte plus 512, including the
+nested calls and return. This is a bound in the ISA models.

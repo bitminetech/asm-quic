@@ -5,13 +5,15 @@ typedef unsigned char byte;
 struct vector {
     unsigned server, retried, size;
     byte wire[96];
+    unsigned prior_token;
+    u64 prior_max;
     unsigned status;
     u64 limits[10];
     unsigned has_token;
     byte token[16];
 };
 #include "tp_read.h"
-_Static_assert(sizeof cases / sizeof *cases == 247, "incomplete Lean records");
+_Static_assert(sizeof cases / sizeof *cases == 494, "incomplete Lean records");
 extern u64 read_params(const byte *, const byte *, u64 *);
 static u64 region[268], expected[268];
 
@@ -19,7 +21,7 @@ static int check(const struct vector *v) {
     u64 *c = region + 1, *e = expected + 1;
     for (unsigned i = 0; i < 268; ++i) region[i] = 0xa5a5a5a5a5a5a5a5ULL;
     c[16/8] = v->server;
-    c[72/8] = 512 | (v->retried * 2048);
+    c[72/8] = 512 | (v->retried * 2048) | (v->prior_token * 65536);
     c[232/8] = 3;
     c[240/8] = 0x030201;
     c[264/8] = 2;
@@ -27,7 +29,7 @@ static int check(const struct vector *v) {
     c[296/8] = 1;
     c[304/8] = 20;
     for (unsigned i = 0; i < 9; ++i) c[2040/8 + i] = 101 + i;
-    c[2112/8] = 77;
+    c[2112/8] = v->prior_max;
     for (unsigned i = 0; i < 268; ++i) expected[i] = region[i];
     for (unsigned i = 0; i < 10; ++i) e[2040/8 + i] = v->limits[i];
     if (v->has_token) {

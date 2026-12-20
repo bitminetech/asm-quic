@@ -1282,6 +1282,10 @@ both roles, Retry, truncated fields and errors after valid fields.
 - Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1.
 - Argument order: `p`, `end`.
 
+### Proofs
+
+- The [seven target statements](../formal/quic-tp-read.md#whole-function-equivalence) establish `equal` for accepted and rejected inputs, including exact bytes, rollback and two-run traces.
+
 ## Function `quic_client_hello`
 
 Sends our ClientHello.

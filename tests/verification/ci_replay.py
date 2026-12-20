@@ -35,6 +35,7 @@ import check_shell_close as close_check
 import check_shell_time as time_check
 import check_shell_bind as bind_check
 import check_nested_calls as nested
+import check_tp_read_linked as tp_read
 import check_connection_transitions as transitions
 import check_recv_pn_calls as receiver
 import check_elicit_baseline as elicit
@@ -700,6 +701,11 @@ IMAGES = {
         "riscv64": "4060fd4103a4a19fa049e3741c8095d5879fc7624ea1764f3f2c6ca4bef05771",
         "x86_64": "d5a24cd77b2c1044141f3143264218ea1c4aaab76d5bb2c073a975f1196e265f"
     },
+    "TPRead": {
+        "arm64": "f9f4de1661e570406e6a6a277cb34633cd65996bb3d09db92d113a243566dde8",
+        "riscv64": "4ae1b142a4e2d2797e6f17d1b97bc39e1e5d61b31908b793a78df6ca54e44006",
+        "x86_64": "15dad0c971ec8b2875f9bdca4a77338c241f9edcea8497623c8356d673bf83b0"
+    },
     "TPWrite": {
         "arm64": "0e55d86ca6e1ffe69df733210e961370e20baf7e5b6f1170a4d9c5ea927b8de3",
         "riscv64": "ea31eb180a7fef75d24a59ca57903bc43e7ba311baa76c2635681346a5d90c51",
@@ -938,7 +944,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("TPWrite", "AckFrame", "OnLossTimer"):
+    if name in ("TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
     if name in ("CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Complete"
@@ -1029,7 +1035,7 @@ def expected_module_name(name, suffix):
         return "QuicRecordSent" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "FrameClose":
         return "QuicFrameClose" + suffix.replace("X86_64", "X86") + "Machine"
-    if name in ("TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    if name in ("TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Machine"
     if name == "OnResetStream":
         return "QuicOnResetStream" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1090,7 +1096,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -1171,7 +1177,7 @@ def bind(args, manifest, name, driver, prefix, model, placements=None):
     return records
 
 
-def validate(job, args, manifest, name):
+def validate(job, args, manifest, name, prior=()):
     driver, section, vectors = LEAVES[name]
     isa = args.isa
     suffix, namespace, image_name = model_info(driver, isa)
@@ -1238,6 +1244,13 @@ def validate(job, args, manifest, name):
         inputs.extend(["tests/verification/quic_cert_spki_vectors.c", "tests/verification/check_cert_spki_linux.sh"])
     if name == "CryptoOut":
         inputs.extend(["tests/verification/quic_crypto_out_vectors.c", "tests/verification/check_crypto_out_linux.sh"])
+    if name == "TPRead":
+        inputs.extend(["tests/verification/QuicTPReadReferenceVectors.lean",
+                       "tests/verification/quic_tp_read_vectors.c",
+                       "tests/verification/check_tp_read_linux.sh",
+                       "tests/verification/check_tp_read_linked.py",
+                       "tests/verification/check_tp_read_linked_vectors.py",
+                       "tests/verification/tp_linked_core.py"])
     if name == "TPWrite":
         inputs.extend(["tests/verification/QuicTPWriteReferenceVectors.lean",
                        "tests/verification/quic_tp_write_vectors.c",
@@ -1343,6 +1356,9 @@ def validate(job, args, manifest, name):
         placements = admission.placements(args, manifest, model)
     elif name in ("ShellInit", "ShellAddress", "ShellSockaddr"):
         model, placements = shell.extract_check(job, args, manifest, expected, prefix, name)
+    elif name == "TPRead":
+        model, registrations = tp_read.extract(job, isa)
+        placements = tp_read.check(args, manifest, model, registrations, prior)
     elif name in REGISTERED and driver is not nonce:
         extracted = extract_sites(job, driver, expected, prefix, image_name, isa)
         model = extracted[0]
@@ -1427,7 +1443,7 @@ def main():
                     continue
                 manifest = dict(manifest, artifacts={key: info for key, info in manifest["artifacts"].items()
                                                      if key == target})
-            proof, targets = validate(job, args, manifest, name)
+            proof, targets = validate(job, args, manifest, name, records)
             proofs.append(proof)
             for entry in targets:
                 if name == "ShellBind":
