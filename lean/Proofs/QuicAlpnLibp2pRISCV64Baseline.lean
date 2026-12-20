@@ -27,7 +27,7 @@ private theorem wireOnBoundsFalse (p : Public) (lengthEq : p.bytes.length = p.ex
         exact h (by omega)
       simp [wireOffers, fail]
 
-private theorem modelExec (l : Load .linuxRV) (s : State) (h : Loaded l s) :
+theorem modelExec (l : Load .linuxRV) (s : State) (h : Loaded l s) :
     ∃ t, Steps l.actualEntry (callReturn l) s (trace (key l s)) t ∧
       Done l s s.cpu t (reference (key l s).bytes).2 := by
   let p := key l s
