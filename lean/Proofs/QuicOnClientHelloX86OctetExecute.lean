@@ -31,8 +31,8 @@ theorem executeByte (e : Loaded l a) (rest : Children Cpu) (k : ByteField)
     (stack : s.regs.rsp = a.b.fp os.profile - 8)
     (size : Quic.Rd8.X86_64.available s = 1)
     (returning : s.mem.readSize .q s.regs.rsp = resume k a.b) :
-    ∃ t, Route engine os.profile a.b (decodedChildren a rest)
-      [.nested .rd8 (.inl (wordLog os.profile a.b))] s t ∧
+    ∃ t, Route engine os.profile a.b (Quic.OnClientHello.X86_64.decodedChildren a (decodedChildren a rest))
+      [.nested .rd8 (.inr (.inl (wordLog os.profile a.b)))] s t ∧
       t.rip = resume k a.b ∧ Quic.Rd8.X86_64.NormalReturn s t ∧
       t.mem = Quic.Rd8.X86_64.referenceMemory s := by
   have entry : Quic.Rd8.X86_64.Entry (a.b.child .rd8) s := by

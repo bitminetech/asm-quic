@@ -33,8 +33,8 @@ structure Back (a : Invocation os) (k : ByteField) (origin t : Cpu) (cur : Addre
 theorem Arrived.execute (h : Arrived a k origin s cur hi)
     (e : Loaded l a) (z : DecoderImage a) (rest : Children Cpu)
     (direction : origin.flags.df = false) (value : Rd8.reference 1 hi = some n) :
-    ∃ t, Route engine os.profile a.b (decodedChildren a rest)
-      [.nested .rd8 (.inl (wordLog os.profile a.b))] s t ∧ Back a k origin t cur n := by
+    ∃ t, Route engine os.profile a.b (Quic.OnClientHello.X86_64.decodedChildren a (decodedChildren a rest))
+      [.nested .rd8 (.inr (.inl (wordLog os.profile a.b)))] s t ∧ Back a k origin t cur n := by
   have df : s.flags.df = false := (congrArg Prod.fst h.ambient).trans direction
   have cert := certifyByte e z k h.frame h.pc h.live df h.sp h.arg h.cap h.out h.len h.returning
   obtain ⟨t,route,done,ret,mem⟩ := executeByte e rest k cert h.arg h.cap h.out h.sp h.len h.returning

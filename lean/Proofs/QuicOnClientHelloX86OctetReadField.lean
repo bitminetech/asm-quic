@@ -20,7 +20,7 @@ variable {s : Cpu}
 open Quic.TPRead (Wire)
 
 def fieldLog (k : ByteField) (p : Profile) (b : Buffers) (cur : Address) (α : Type) :
-    List (Observation (Sum (List Quic.Rd8.TraceEvent) α)) :=
+    List (Observation (Sum (List Quic.Rd16.TraceEvent) (Sum (List Quic.Rd8.TraceEvent) α))) :=
   decodeLog k p b cur α ++ (reloadLog k p b).map Observation.step
 
 theorem readField (k : ByteField) (e : Loaded l a) (z : DecoderImage a) (rest : Children Cpu)
@@ -31,10 +31,10 @@ theorem readField (k : ByteField) (e : Loaded l a) (z : DecoderImage a) (rest : 
     (df : s.flags.df = false)
     (input : Span a.b (bytes s.mem) cur (hi::xs))
     {n : Nat} (value : Rd8.reference 1 hi = some n) :
-    ∃ t, Route engine os.profile a.b (decodedChildren a rest)
+    ∃ t, Route engine os.profile a.b (Quic.OnClientHello.X86_64.decodedChildren a (decodedChildren a rest))
       (fieldLog k os.profile a.b cur rest.Log) s t ∧ Reloaded a k s t cur n := by
   obtain ⟨u,pre,back⟩ := decodeByte k e z rest f live sp pc start df input value
-  obtain ⟨t,post,done⟩ := back.reload e (decodedChildren a rest)
+  obtain ⟨t,post,done⟩ := back.reload e (Quic.OnClientHello.X86_64.decodedChildren a (decodedChildren a rest))
   exact ⟨t,pre.append post,done⟩
 
 theorem keptBank {m t : Bytes} (change : DecoderChange os.profile a.b m t)

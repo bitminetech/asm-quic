@@ -31,8 +31,8 @@ theorem executeByte (e : Loaded l a) (rest : Children RAMMachine) (k : ByteField
     (output : c.p.output = slot .linuxRV a.b 16)
     (size : Quic.Rd8.RISCV64.available c = 1)
     (returning : c.p.target = resume k a.b) :
-    ∃ t, Route engine .linuxRV a.b (decodedChildren a rest)
-      [.nested .rd8 (.inl (wordLog a.b))] s t ∧
+    ∃ t, Route engine .linuxRV a.b (Quic.OnClientHello.RISCV64.decodedChildren a (decodedChildren a rest))
+      [.nested .rd8 (.inr (.inl (wordLog a.b)))] s t ∧
       t.regs.get? .PC = some (resume k a.b) ∧ Quic.Rd8.RISCV64.NormalReturn c t ∧
       t.mem = Quic.Rd8.RISCV64.referenceMemory c ∧ RetainsRegs s t := by
   have base : c.p.base = a.b.child .rd8 := cert.atEntry.trans (childBase e k).symm

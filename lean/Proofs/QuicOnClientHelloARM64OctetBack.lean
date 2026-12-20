@@ -32,8 +32,8 @@ structure Back (a : Invocation os) (k : ByteField) (origin t : Arm64.State) (cur
 theorem Arrived.execute (h : Arrived a k origin s cur hi)
     (e : Loaded l a) (z : DecoderImage a) (rest : Children Arm64.State)
     (value : Rd8.reference 1 hi = some n) :
-    ∃ t, Route engine os.profile a.b (decodedChildren a rest)
-      [.nested .rd8 (.inl (wordLog os.profile a.b))] s t ∧ Back a k origin t cur n := by
+    ∃ t, Route engine os.profile a.b (Quic.OnClientHello.ARM64.decodedChildren a (decodedChildren a rest))
+      [.nested .rd8 (.inr (.inl (wordLog os.profile a.b)))] s t ∧ Back a k origin t cur n := by
   have cert := certifyByte e z k h.frame h.pc h.live h.sp h.arg h.cap h.out h.len h.returning
   obtain ⟨t,route,done,ret,mem⟩ := executeByte e rest k cert h.arg h.cap h.out h.len h.returning
   have data (v : Address) (u : UInt8) (eq : bytes s.mem v.toNat = u) :

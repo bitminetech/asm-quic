@@ -50,8 +50,8 @@ theorem decoderStore (e : Loaded l a) (ctrl : ControlsAgree s t) (v : Address)
 theorem Arrived.execute (h : Arrived a k origin s cur hi)
     (e : Loaded l a) (z : DecoderImage a) (rest : Children RAMMachine)
     (value : Rd8.reference 1 hi = some n) :
-    ∃ t, Route engine .linuxRV a.b (decodedChildren a rest)
-      [.nested .rd8 (.inl (wordLog a.b))] s t ∧ Back l a k origin t cur n := by
+    ∃ t, Route engine .linuxRV a.b (Quic.OnClientHello.RISCV64.decodedChildren a (decodedChildren a rest))
+      [.nested .rd8 (.inr (.inl (wordLog a.b)))] s t ∧ Back l a k origin t cur n := by
   obtain ⟨d,call,mapped,footprint,physical,cert⟩ :=
     certifyByte e z k h.frame h.pc h.sp h.arg h.cap h.out h.len h.returning
   have len : Rd8.RISCV64.available d = 1 := by

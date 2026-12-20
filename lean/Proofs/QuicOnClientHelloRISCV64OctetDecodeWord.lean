@@ -20,9 +20,9 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 open Quic.TPRead (Wire)
 
 def decodeLog (k : ByteField) (b : Buffers) (cur : Address) (α : Type) :
-    List (Observation (Sum (List Quic.Rd8.TraceEvent) α)) :=
+    List (Observation (Sum (List Quic.Rd16.TraceEvent) (Sum (List Quic.Rd8.TraceEvent) α))) :=
   (prepareLog k b cur).map Observation.step ++
-  (invokeLog k b).map Observation.step ++ [.nested .rd8 (.inl (wordLog b))]
+  (invokeLog k b).map Observation.step ++ [.nested .rd8 (.inr (.inl (wordLog b)))]
 
 theorem decodeByte (k : ByteField) (e : Loaded l a) (z : DecoderImage a) (rest : Children RAMMachine)
     {cur : Address} {hi : UInt8} {xs : Wire}
@@ -30,10 +30,10 @@ theorem decodeByte (k : ByteField) (e : Loaded l a) (z : DecoderImage a) (rest :
     (start : HasWord s 10 cur)
     (input : Span a.b (bytes a s) cur (hi::xs))
     {n : Nat} (value : Rd8.reference 1 hi = some n) :
-    ∃ t, Route engine .linuxRV a.b (decodedChildren a rest)
+    ∃ t, Route engine .linuxRV a.b (Quic.OnClientHello.RISCV64.decodedChildren a (decodedChildren a rest))
       (decodeLog k a.b cur rest.Log) s t ∧ Back l a k s t cur n := by
   obtain ⟨u,pre,atEntry⟩ :=
-    arrive k e (decodedChildren a rest) p0 sp start input
+    arrive k e (Quic.OnClientHello.RISCV64.decodedChildren a (decodedChildren a rest)) p0 sp start input
   obtain ⟨t,post,back⟩ := atEntry.execute e z rest value
   exact ⟨t,pre.append post,back⟩
 

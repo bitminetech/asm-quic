@@ -20,7 +20,7 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 open Quic.TPRead (Wire)
 
 def fieldLog (k : ByteField) (b : Buffers) (cur : Address) (α : Type) :
-    List (Observation (Sum (List Quic.Rd8.TraceEvent) α)) :=
+    List (Observation (Sum (List Quic.Rd16.TraceEvent) (Sum (List Quic.Rd8.TraceEvent) α))) :=
   decodeLog k b cur α ++ (reloadLog k b).map Observation.step
 
 theorem readField (k : ByteField) (e : Loaded l a) (z : DecoderImage a) (rest : Children RAMMachine)
@@ -29,10 +29,10 @@ theorem readField (k : ByteField) (e : Loaded l a) (z : DecoderImage a) (rest : 
     (start : HasWord s 10 cur)
     (input : Span a.b (bytes a s) cur (hi::xs))
     {n : Nat} (value : Rd8.reference 1 hi = some n) :
-    ∃ t, Route engine .linuxRV a.b (decodedChildren a rest)
+    ∃ t, Route engine .linuxRV a.b (Quic.OnClientHello.RISCV64.decodedChildren a (decodedChildren a rest))
       (fieldLog k a.b cur rest.Log) s t ∧ Reloaded l a k s t cur n := by
   obtain ⟨u,pre,back⟩ := decodeByte k e z rest p0 sp start input value
-  obtain ⟨t,post,done⟩ := back.reload e (decodedChildren a rest)
+  obtain ⟨t,post,done⟩ := back.reload e (Quic.OnClientHello.RISCV64.decodedChildren a (decodedChildren a rest))
   exact ⟨t,pre.append post,done⟩
 
 theorem keptBank {m t : Bytes} (change : DecoderChange .linuxRV a.b m t)
