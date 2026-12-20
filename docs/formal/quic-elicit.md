@@ -56,6 +56,12 @@ loads and stores one eight-byte word, returns through ra and preserves the
 represented registers except PC, staged next PC, a0 and t0. ARM64 FPCR and
 x86-64 x87 control and status are outside their respective state models.
 
+On RV64GC the flags load reads the entry word after the retire loop sets
+the sequential next PC. The caller establishes an ordinary read at that
+specific state. Instruction fetches use the protected code footprint
+throughout the call. The flags can change when the store retires, so the
+contract does not require later loads to return the entry word.
+
 The ARM64 proof uses deterministic modeled fetch, decode and stepping.
 The x86-64 proof uses the restricted decoder and reads a frozen view of
 the leaf's executable bytes. The [LLVM mapping](../../tests/verification/elicit-x86_64-llvm23.json)

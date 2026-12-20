@@ -178,6 +178,7 @@ private theorem landing_disabled (c : Context) {s : RAMMachine}
 
 private theorem input_word (c : Context) (s : RAMMachine)
     (frame : ProtectedFrame c.footprint c.p.entry s)
+    (ram : OrdinaryRead c.mapping s c.p.flags 8 (.Load .Data))
     (pointer : s.regs.get? .x10 = some c.p.flags) :
     (vmem_read (r 10) 0 8 (.Load .Data) false false false).run s =
       .ok (.Ok c.p.prior) s := by
@@ -189,7 +190,6 @@ private theorem input_word (c : Context) (s : RAMMachine)
     (frame.1 .mstatus (by simp [ScratchRegister])).symm.trans atStatus
   have user : s.regs.get? .cur_privilege = some .User :=
     (frame.1 .cur_privilege (by simp [ScratchRegister])).symm.trans c.privilege
-  have ram := c.platform.transport _ _ _ _ _ frame.1 frame.2 c.loadScope c.load
   have unm := c.platform.transformLoad _ _ _ frame.1 c.unmasked
   have zero : c.p.flags + (0 : Address) = c.p.flags := by
     change c.p.flags + 0#64 = c.p.flags
@@ -214,7 +214,7 @@ private theorem step1 (c : Context) :
   let staged := put c.p.entry .nextPC (c.p.pc + 4)
   have pointer : staged.regs.get? .x10 = some c.p.flags := by
     simp [staged, put, Std.ExtDHashMap.get?_insert, c.flagsReg]
-  have read := input_word c staged (frameStage c (frame_refl _ _) _) pointer
+  have read := input_word c staged (frameStage c (frame_refl _ _) _) c.stagedLoad pointer
   apply retire_base executeSite 0x00053283 (.LOAD (0, r 10, r 5, false, 8))
     c.p.pc (c.p.pc + 4) c.pc fetched (decode_load _ (landing_disabled c (frame_refl _ _)))
     (after := put staged .x5 c.p.prior)

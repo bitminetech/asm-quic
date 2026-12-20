@@ -54,7 +54,9 @@ structure Context where
     scope ((p.pc + BitVec.ofNat 64 i) + 2) 2 (.InstructionFetch ())
   code : ∀ i, i ∈ offsets → InitialFetchGranules mapping p.entry (p.pc + BitVec.ofNat 64 i)
     (imageHalf i) (highHalf mapping p.pc i)
-  loadScope : scope p.flags 8 (.Load .Data)
+  /-- The flags are mutable. The load runs before any data write, with
+      only the sequential next PC staged by the retire loop. -/
+  stagedLoad : OrdinaryRead mapping (put p.entry .nextPC (p.pc + 4)) p.flags 8 (.Load .Data)
   load : OrdinaryRead mapping p.entry p.flags 8 (.Load .Data)
   readPhysical : (translateAddr (.Virtaddr p.flags) (.Load .Data)).run p.entry =
     .ok (.Ok (.Physaddr p.physical, .PBMT_PMA, ())) p.entry
