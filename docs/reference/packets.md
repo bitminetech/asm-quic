@@ -1526,7 +1526,7 @@ quic_frames_out(state, request, packet, datagram, advance) -> status
 ### Caller must
 
 - Supply stable, nonwrapping, 8-byte-aligned regions of the declared extents. Keep writable arguments exclusive and disjoint from each other, the request, code, constants and the callee stack, including physical aliases.
-- Supply a live connection. The packet space ID at byte 32 is 0, 1 or 2 and selects the supplied space record in that connection. Start is at most 1,184. Reserve the final 16 datagram bytes for authentication.
+- Supply a live connection. The packet space ID at byte 32 is 0, 1 or 2 and selects the supplied space record in that connection. Start is at most 1,184. The entire 1,200-byte datagram must fit without address wrap. Reserve its final 16 bytes for authentication.
 - Supply valid send and recovery records with at most six references. The close error fits in 62 bits. The CRYPTO cursor is at most the length of the accessible send buffer and its length is below 2^48.
 - Meet the range and timestamp requirements of `quic_ack_frame` for nonempty ranges, and the layout, queue, list and credit requirements of `quic_app_pending` and `quic_app_frames` for the application connection.
 - Treat request, layout, all packet record bytes, timing, lengths and scheduling metadata as public. Protect CRYPTO and stream bytes, challenge data and the datagram. Consume only the reported bytes starting at the requested offset. Uncommitted room may contain provisional stream writes.

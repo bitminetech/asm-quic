@@ -100,6 +100,7 @@ end Buffers
 /-- All extents are supplied independently of the arena contents. -/
 structure Geometry (p : Profile) (b : Buffers) : Prop where
   start : b.start ≤ 1184
+  tag : b.output.toNat + 1200 ≤ 2^64
   space : b.space ≤ 2
   crypto : b.cryptoSent.toNat ≤ b.cryptoSize
   extent : b.cryptoSize ≠ 0 → b.table ≤ b.cryptoOffset ∧ b.cryptoOffset + b.cryptoSize ≤ b.q.arena
