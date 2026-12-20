@@ -8,8 +8,8 @@ namespace Quic.RangesRemove.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 
-private theorem straight (c : RunContext) (plat : Platform c) (s : RAMMachine) (p : ScalarInputs)
-    (off dest : Nat) (live : Live c s) (known : ScalarRegisters p s)
+private theorem straight_partial (c : RunContext) (plat : Platform c) (s : RAMMachine) (p : ScalarInputs)
+    (off dest : Nat) (live : Live c s) (known : ScalarReads off p s)
     (atPC : s.regs.get? .PC = some (c.addr off)) (site : off ∈ scalarSites) (even : off % 2 = 0)
     (evenDest : dest % 2 = 0) (target : scalarNext p (c.addr off) off = c.addr dest) :
     retire.run s = .ok true (put (scalarAfter p (c.addr off)
@@ -17,7 +17,15 @@ private theorem straight (c : RunContext) (plat : Platform c) (s : RAMMachine) (
   have align := addr_aligned c plat dest evenDest
   rw [← target] at align
   rw [← target]
-  exact scalar_step c plat s p off live known atPC site even align
+  exact scalar_partial c plat s p off live known atPC site even align
+
+private theorem straight (c : RunContext) (plat : Platform c) (s : RAMMachine) (p : ScalarInputs)
+    (off dest : Nat) (live : Live c s) (known : ScalarRegisters p s)
+    (atPC : s.regs.get? .PC = some (c.addr off)) (site : off ∈ scalarSites) (even : off % 2 = 0)
+    (evenDest : dest % 2 = 0) (target : scalarNext p (c.addr off) off = c.addr dest) :
+    retire.run s = .ok true (put (scalarAfter p (c.addr off)
+      (put s .nextPC (c.addr off+BitVec.ofNat 64 (expandedAt off).get!.1)) off) .PC (c.addr dest)) := by
+  exact straight_partial c plat s p off dest live (known.reads off) atPC site even evenDest target
 
 private theorem initStage (c : RunContext) (s : RAMMachine) (off width : Nat) :
     put s .nextPC (c.addr off + BitVec.ofNat 64 width) = put s .nextPC (c.addr (off+width)) := by
@@ -83,7 +91,12 @@ private theorem reject (c : RunContext) (plat : Platform c) (s : RAMMachine) (p 
     (trace_cons 66 _ (by decide) r2 (read_put _ _ _) rfl (Traced.nil _))
 
 set_option linter.unusedSimpArgs false in
-theorem exit_traced : ExitTraceExpected := by
+theorem exit_ready :
+    ∀ c p s n, Platform c → LoopReady c p s (n-1) n → 0 < n → n ≤ (capacity c).toNat →
+    ∃ t, Traced c (exitTrace c) s t ∧
+      t.regs.get? .PC = some p.link ∧ t.regs.get? .x10 = some 0 ∧ Live c t ∧
+      (s.regs.get? .x17 = some p.source → Returned c t p.link 0) ∧
+      t.mem = (patchRAM s (c.physical c.space) ((BitVec.ofNat 64 n - 1).truncate 8)).mem := by
   intro c p s n plat before positive small
   let nWord := BitVec.ofNat 64 n
   let p1 := {p with next := nWord}
@@ -107,34 +120,38 @@ theorem exit_traced : ExitTraceExpected := by
   have l4 : Live c s4 := pcLive c (resident_trans (stagedLive c l3 _) (resident_patch _ _ _ _ plat.separatedByte)) _
   have l5 : Live c s5 := advanceLive c l4 _ _ _ (by simp [ScratchRegister])
   have lt : Live c t := pcLive c (stagedLive c (stagedLive c l5 _) _) _
-  have k1 : ScalarRegisters p1 s1 := by
-    obtain ⟨a,b,z,d,e,f,g,h⟩ := before.regs
-    constructor <;> simp [p1,s1,advance,put,Std.ExtDHashMap.get?_insert,a,b,z,d,e,f,g,h]
-  have k2 : ScalarRegisters p1 s2 := jumpPC p1 s1 _ _ k1
-  have k3 : ScalarRegisters p3 s3 := by
-    obtain ⟨a,b,z,d,e,f,g,h⟩ := k2
-    constructor <;> simp [p3,s3,advance,put,Std.ExtDHashMap.get?_insert,a,b,z,d,e,f,g,h]
-  have k4 : ScalarRegisters p3 s4 := by
-    obtain ⟨a,b,z,d,e,f,g,h⟩ := k3
-    constructor <;> simp [s4,patchRAM,put,Std.ExtDHashMap.get?_insert,a,b,z,d,e,f,g,h]
-  have k5 : ScalarRegisters p5 s5 := by
-    obtain ⟨a,b,z,d,e,f,g,h⟩ := k4
-    constructor <;> simp [p5,s5,advance,put,Std.ExtDHashMap.get?_insert,a,b,z,d,e,f,g,h]
-  have kt : ScalarRegisters p5 t := jumpPC p5 s5 _ _ k5
+  have k1 : NextRegs p1 s1 := by
+    obtain ⟨a,b,z,d,e,f⟩ := before.regs
+    constructor <;> simp [p1,s1,advance,put,Std.ExtDHashMap.get?_insert,a,b,z,d,e,f]
+  have k2 : NextRegs p1 s2 := by
+    obtain ⟨a,b,z,d,e,f,g⟩ := k1
+    constructor <;> simp [s2,put,Std.ExtDHashMap.get?_insert,a,b,z,d,e,f,g]
+  have k3 : NextRegs p3 s3 := by
+    obtain ⟨a,b,z,d,e,f,g⟩ := k2
+    constructor <;> simp [p3,s3,advance,put,Std.ExtDHashMap.get?_insert,a,b,z,d,e,f,g]
+  have k4 : NextRegs p3 s4 := by
+    obtain ⟨a,b,z,d,e,f,g⟩ := k3
+    constructor <;> simp [s4,patchRAM,put,Std.ExtDHashMap.get?_insert,a,b,z,d,e,f,g]
+  have k5 : NextRegs p5 s5 := by
+    obtain ⟨a,b,z,d,e,f,g⟩ := k4
+    constructor <;> simp [p5,s5,advance,put,Std.ExtDHashMap.get?_insert,a,b,z,d,e,f,g]
+  have kt : NextRegs p5 t := by
+    obtain ⟨a,b,z,d,e,f,g⟩ := k5
+    constructor <;> simp [t,put,Std.ExtDHashMap.get?_insert,a,b,z,d,e,f,g]
   have r1 : retire.run s = .ok true s1 := by
-    have h := straight c plat s p 20 24 before.live before.regs before.pc
+    have h := straight_partial c plat s p 20 24 before.live before.regs.at20 before.pc
       (by decide) (by decide) (by decide) (addr_add c 20 4)
     rw [show (expandedAt 20).get!.1 = 4 by rfl, initStage, scalarAfter, nextWord] at h
     exact h
   have r2 : retire.run s1 = .ok true s2 := by
     have target : scalarNext p1 (c.addr 24) 24 = c.addr 54 := by
       simp only [scalarNext, if_pos again, show c.addr 24+30 = c.addr 54 from addr_add c 24 30]
-    have h := straight c plat s1 p1 24 54 l1 k1 (read_put _ _ _) (by decide) (by decide) (by decide) target
+    have h := straight_partial c plat s1 p1 24 54 l1 (k1.reads (by decide)) (read_put _ _ _) (by decide) (by decide) (by decide) target
     rw [show (expandedAt 24).get!.1 = 4 by rfl, initStage, scalarAfter, if_pos again,
       show c.addr 24+30 = c.addr 54 from addr_add c 24 30] at h
     exact h
   have r3 : retire.run s2 = .ok true s3 := by
-    have h := straight c plat s2 p1 54 56 l2 k2 (read_put _ _ _) (by decide) (by decide) (by decide) (addr_add c 54 2)
+    have h := straight_partial c plat s2 p1 54 56 l2 (k2.reads (by decide)) (read_put _ _ _) (by decide) (by decide) (by decide) (addr_add c 54 2)
     rw [show (expandedAt 54).get!.1 = 2 by rfl, initStage, scalarAfter] at h
     have old : p1.count = nWord := before.count
     rw [old] at h
@@ -151,12 +168,19 @@ theorem exit_traced : ExitTraceExpected := by
       (plat.writeByte staged (stagedLive c l3 _))
     simpa only [show c.addr 56+4 = c.addr 60 from addr_add c 56 4] using h
   have r5 : retire.run s4 = .ok true s5 := by
-    have h := straight c plat s4 p3 60 62 l4 k4 (read_put _ _ _) (by decide) (by decide) (by decide) (addr_add c 60 2)
+    have h := straight_partial c plat s4 p3 60 62 l4 (k4.reads (by decide)) (read_put _ _ _) (by decide) (by decide) (by decide) (addr_add c 60 2)
     rw [show (expandedAt 60).get!.1 = 2 by rfl, initStage, scalarAfter] at h
     exact h
-  have r6 : retire.run s5 = .ok true t :=
-    returnScalar c plat s5 p5 62 l5 k5 (read_put _ _ _) (Or.inl rfl) before.linkAligned
-  refine ⟨t, ?_, ⟨read_put _ _ _, kt.space, lt, kt.link, ⟨p5,kt⟩⟩, rfl⟩
+  have r6 : retire.run s5 = .ok true t := by
+    have h := scalar_partial c plat s5 p5 62 l5 (k5.reads (by decide)) (read_put _ _ _)
+      (by decide) (by decide) before.linkAligned
+    rw [show (expandedAt 62).get!.1 = 2 by rfl,initStage] at h
+    exact h
+  have complete (source : s.regs.get? .x17 = some p.source) : Returned c t p.link 0 := by
+    refine ⟨read_put _ _ _,kt.space,lt,kt.link,p5,kt.link,kt.space,kt.cap,kt.cursor,kt.count,
+      kt.first,kt.next,?_⟩
+    simp [t,s5,s4,s3,s2,s1,p5,p3,p1,advance,put,patchRAM,Std.ExtDHashMap.get?_insert,source]
+  refine ⟨t,?_,read_put _ _ _,kt.space,lt,complete,rfl⟩
   have selector : s3.regs.get? .x10 = some c.space := by
     rw [k3.space, show p3.space = p.space from rfl, before.space]
   have writeCount : observe c s3 56 = event c 56 (.some (.write c.space 1)) := by
@@ -168,10 +192,75 @@ theorem exit_traced : ExitTraceExpected := by
     (trace_cons 60 _ (by decide) r5 (read_put _ _ _) rfl
     (trace_cons 62 _ (by decide) r6 (read_put _ _ _) rfl (Traced.nil _))))))
 
+theorem exit_traced : ExitTraceExpected := by
+  intro c p s n plat before positive small
+  obtain ⟨t,path,_,_,_,done,mem⟩ := exit_ready c p s n plat before.ready positive small
+  exact ⟨t,path,done before.regs.source,mem⟩
+
 theorem exit : ExitExpected := by
   intro c p s n plat before active small
   obtain ⟨t, trace, after, mem⟩ := exit_traced c p s n plat before active small
   exact ⟨t, traced_steps trace, after, mem⟩
+
+private theorem entry_loads (c : RunContext) (plat : Platform c)
+    (pc : c.initial.regs.get? .PC = some (c.addr 0))
+    (space : c.initial.regs.get? .x10 = some c.space)
+    (arg : c.initial.regs.get? .x11 = some c.indexPtr) :
+    let s1 := advance c.initial (c.addr 4) .x14 (count c)
+    let s2 := advance s1 (c.addr 6) .x12 (index c)
+    let s3 := advance s2 (c.addr 8) .x13 (capacity c)
+    ∀ {t u : RAMMachine} {es : List Event}, retire.run s3 = .ok true t →
+      Traced c es t u → Traced c (entryPrefix c ++ es) c.initial u := by
+  intro s1 s2 s3
+  have live0 : Live c c.initial := resident_refl _ _
+  have l1 : Live c s1 := advanceLive c live0 _ _ _ (by simp [ScratchRegister])
+  have l2 : Live c s2 := advanceLive c l1 _ _ _ (by simp [ScratchRegister])
+  have l3 : Live c s3 := advanceLive c l2 _ _ _ (by simp [ScratchRegister])
+  have source1 : s1.regs.get? .x11 = some c.indexPtr :=
+    (advance_other _ _ _ _ _ (by decide) (by decide) (by decide)).trans arg
+  have source2 : s2.regs.get? .x11 = some c.indexPtr :=
+    (advance_other _ _ _ _ _ (by decide) (by decide) (by decide)).trans source1
+  have r1 : retire.run c.initial = .ok true s1 := by
+    let staged := put c.initial .nextPC (c.addr 0+4)
+    have ls : Live c staged := stagedLive c live0 _
+    obtain ⟨status, atStatus, mp⟩ := plat.status
+    obtain ⟨mode, tm⟩ := plat.translation staged ls
+    have flags : ∃ status mode, staged.regs.get? .mstatus = some status ∧ _get_Mstatus_MPRV status = 0#1 ∧
+        staged.regs.get? .cur_privilege = some .User ∧ (translationMode .User).run staged = .ok mode staged :=
+      ⟨status, mode, (ls.1 .mstatus (by simp [ScratchRegister])).symm.trans atStatus,
+        mp, (ls.1 .cur_privilege (by simp [ScratchRegister])).symm.trans plat.privilege, tm⟩
+    have access := plat.readByte staged ls
+    have avail : c.initial.regs.get? .x10 = some c.space := space
+    have h := read_byte (c.map c.initial) c.initial (c.addr 0) c.space pc
+      (addr_aligned c plat 0 (by decide)) (zca_of_frame live0.protectedFrame plat.misa)
+      (landing_disabled_of_frame live0.protectedFrame plat.misa plat.supervisor plat.machine plat.privilege)
+      (plat.fetch c.initial 0 live0 (by decide))
+      ((read_put_other _ _ _ _ (by decide)).trans avail) access.1 flags access.2
+    simpa only [show c.addr 0+4 = c.addr 4 from addr_add c 0 4] using h
+  have r2 : retire.run s1 = .ok true s2 := by
+    have zero : c.indexPtr + (0 : Address) = c.indexPtr := BitVec.add_zero _
+    have word : wordAt c s1 (c.indexPtr+0) = index c := by
+      unfold s1 advance
+      rw [zero, wordAt_put, wordAt_put, wordAt_put]
+      rfl
+    have h := read_step c plat s1 c.indexPtr 4 2 .x11 .x12 0 rfl rfl l1 (read_put _ _ _)
+      rfl (by decide) (by decide) source1 (by decide) (Or.inl (Or.inl zero))
+    rw [word] at h
+    exact h
+  have r3 : retire.run s2 = .ok true s3 := by
+    exact read_step c plat s2 c.indexPtr 6 2 .x11 .x13 8 rfl rfl l2 (read_put _ _ _)
+      rfl (by decide) (by decide) source2 (by decide) (Or.inl (Or.inr rfl))
+  have readCount : observe c c.initial 0 = event c 0 (.some (.read c.space 1)) := by
+    simp [observe, space]
+  have readIndex : observe c s1 4 = event c 4 (.some (.read c.indexPtr 8)) := by
+    simp [observe, source1]
+  have readCapacity : observe c s2 6 = event c 6 (.some (.read (c.indexPtr+8) 8)) := by
+    simp [observe, source2]
+  intro t u es f tail
+  exact trace_cons 0 _ (by decide) r1 pc readCount
+    (trace_cons 4 _ (by decide) r2 (read_put _ _ _) readIndex
+    (trace_cons 6 _ (by decide) r3 (read_put _ _ _) readCapacity
+    (trace_cons 8 _ (by decide) f (read_put _ _ _) rfl tail)))
 
 set_option linter.unusedSimpArgs false in
 theorem entry_traced : EntryTraceExpected := by
@@ -198,52 +287,9 @@ theorem entry_traced : EntryTraceExpected := by
   have k3 : ScalarRegisters p3 s3 := by
     obtain ⟨a,b,z,d,e,f,g,h⟩ := k2
     constructor <;> simp [p3,s3,advance,put,Std.ExtDHashMap.get?_insert,a,b,z,d,e,f,g,h]
-  have source1 : s1.regs.get? .x11 = some c.indexPtr :=
-    (advance_other _ _ _ _ _ (by decide) (by decide) (by decide)).trans before.indexPtr
-  have source2 : s2.regs.get? .x11 = some c.indexPtr :=
-    (advance_other _ _ _ _ _ (by decide) (by decide) (by decide)).trans source1
-  have r1 : retire.run c.initial = .ok true s1 := by
-    let staged := put c.initial .nextPC (c.addr 0+4)
-    have ls : Live c staged := stagedLive c live0 _
-    obtain ⟨status, atStatus, mp⟩ := plat.status
-    obtain ⟨mode, tm⟩ := plat.translation staged ls
-    have flags : ∃ status mode, staged.regs.get? .mstatus = some status ∧ _get_Mstatus_MPRV status = 0#1 ∧
-        staged.regs.get? .cur_privilege = some .User ∧ (translationMode .User).run staged = .ok mode staged :=
-      ⟨status, mode, (ls.1 .mstatus (by simp [ScratchRegister])).symm.trans atStatus,
-        mp, (ls.1 .cur_privilege (by simp [ScratchRegister])).symm.trans plat.privilege, tm⟩
-    have access := plat.readByte staged ls
-    have avail : c.initial.regs.get? .x10 = some c.space := by rw [before.regs.space, before.space]
-    have h := read_byte (c.map c.initial) c.initial (c.addr 0) c.space before.pc
-      (addr_aligned c plat 0 (by decide)) (zca_of_frame live0.protectedFrame plat.misa)
-      (landing_disabled_of_frame live0.protectedFrame plat.misa plat.supervisor plat.machine plat.privilege)
-      (plat.fetch c.initial 0 live0 (by decide))
-      ((read_put_other _ _ _ _ (by decide)).trans avail) access.1 flags access.2
-    simpa only [show c.addr 0+4 = c.addr 4 from addr_add c 0 4] using h
-  have r2 : retire.run s1 = .ok true s2 := by
-    have zero : c.indexPtr + (0 : Address) = c.indexPtr := BitVec.add_zero _
-    have word : wordAt c s1 (c.indexPtr+0) = index c := by
-      unfold s1 advance
-      rw [zero, wordAt_put, wordAt_put, wordAt_put]
-      rfl
-    have h := read_step c plat s1 c.indexPtr 4 2 .x11 .x12 0 rfl rfl l1 (read_put _ _ _)
-      rfl (by decide) (by decide) source1 (by decide) (Or.inl (Or.inl zero))
-    rw [word] at h
-    exact h
-  have r3 : retire.run s2 = .ok true s3 := by
-    exact read_step c plat s2 c.indexPtr 6 2 .x11 .x13 8 rfl rfl l2 (read_put _ _ _)
-      rfl (by decide) (by decide) source2 (by decide) (Or.inl (Or.inr rfl))
-  have readCount : observe c c.initial 0 = event c 0 (.some (.read c.space 1)) := by
-    simp [observe, before.regs.space, before.space]
-  have readIndex : observe c s1 4 = event c 4 (.some (.read c.indexPtr 8)) := by
-    simp [observe, source1]
-  have readCapacity : observe c s2 6 = event c 6 (.some (.read (c.indexPtr+8) 8)) := by
-    simp [observe, source2]
   have prefixTrace {t u : RAMMachine} {es : List Event} (f : retire.run s3 = .ok true t)
       (tail : Traced c es t u) : Traced c (entryPrefix c ++ es) c.initial u :=
-    trace_cons 0 _ (by decide) r1 before.pc readCount
-      (trace_cons 4 _ (by decide) r2 (read_put _ _ _) readIndex
-      (trace_cons 6 _ (by decide) r3 (read_put _ _ _) readCapacity
-      (trace_cons 8 _ (by decide) f (read_put _ _ _) rfl tail)))
+    entry_loads c plat before.pc (by rw [before.regs.space,before.space]) before.indexPtr f tail
   change (if (capacity c).toNat < n then _ else if n ≤ i then _ else _)
   by_cases oversized : (capacity c).toNat < n
   · rw [if_pos oversized]
@@ -321,6 +367,66 @@ theorem entry_traced : EntryTraceExpected := by
           (trace_cons 16 _ (by decide) r6 (read_put _ _ _) rfl (Traced.nil _)))
       · exact (BitVec.ofNat_toNat 64 (index c)).symm
       · exact (BitVec.ofNat_toNat 64 (count c)).symm
+
+/-- A successful removal initializes its six scratch words itself. -/
+theorem entry_ready (c : RunContext) (link : Address) (plat : Platform c)
+    (pc : c.initial.regs.get? .PC = some (c.addr 0))
+    (ret : c.initial.regs.get? .x1 = some link)
+    (aligned : Sail.BitVec.access link 0 = 0#1)
+    (space : c.initial.regs.get? .x10 = some c.space)
+    (arg : c.initial.regs.get? .x11 = some c.indexPtr)
+    (small : (count c).toNat ≤ (capacity c).toNat) (live : (index c).toNat < (count c).toNat) :
+    ∃ s p, Traced c (entryTrace c) c.initial s ∧ LoopReady c p s (index c).toNat (count c).toNat ∧
+      p.link = link ∧ s.mem = c.initial.mem := by
+  let s1 := advance c.initial (c.addr 4) .x14 (count c)
+  let s2 := advance s1 (c.addr 6) .x12 (index c)
+  let s3 := advance s2 (c.addr 8) .x13 (capacity c)
+  have live0 : Live c c.initial := resident_refl _ _
+  have l1 : Live c s1 := advanceLive c live0 _ _ _ (by simp [ScratchRegister])
+  have l2 : Live c s2 := advanceLive c l1 _ _ _ (by simp [ScratchRegister])
+  have l3 : Live c s3 := advanceLive c l2 _ _ _ (by simp [ScratchRegister])
+  let p : ScalarInputs := ⟨link,c.space,capacity c,index c,count c,c.space+8,0,0⟩
+  let s4 := put (put s3 .nextPC (c.addr 12)) .PC (c.addr 12)
+  let s5 := put (put s4 .nextPC (c.addr 16)) .PC (c.addr 16)
+  let s6 := advance s5 (c.addr 20) .x15 (c.space+8)
+  have l4 : Live c s4 := pcLive c (stagedLive c l3 _) _
+  have l5 : Live c s5 := pcLive c (stagedLive c l4 _) _
+  have l6 : Live c s6 := advanceLive c l5 _ _ _ (by simp [ScratchRegister])
+  have k3 : ScalarReads 8 p s3 := by
+    constructor <;> simp [p,s3,s2,s1,advance,put,Std.ExtDHashMap.get?_insert,ret,space]
+  have k4 : ScalarReads 12 p s4 := by
+    constructor <;> simp [s4,put,Std.ExtDHashMap.get?_insert,k3.link,k3.space,k3.cap,k3.cursor,k3.count]
+  have k5 : ScalarReads 16 p s5 := by
+    constructor <;> simp [s5,put,Std.ExtDHashMap.get?_insert,k4.link,k4.space,k4.cap,k4.cursor,k4.count]
+  have k6 : LoopRegs p s6 := by
+    constructor <;> simp [s6,advance,put,Std.ExtDHashMap.get?_insert,k5.link,k5.space,k5.cap,k5.cursor,k5.count]
+    all_goals rfl
+  have ok : ¬ p.cap.toNat < p.count.toNat := Nat.not_lt.mpr small
+  have good : ¬ p.count.toNat ≤ p.cursor.toNat := Nat.not_le_of_gt live
+  have r4 : retire.run s3 = .ok true s4 := by
+    have tgt : scalarNext p (c.addr 8) 8 = c.addr 12 := by
+      rw [scalarNext,if_neg ok];exact addr_add c 8 4
+    have h := straight_partial c plat s3 p 8 12 l3 k3 (read_put _ _ _) (by decide) (by decide) (by decide) tgt
+    rw [show (expandedAt 8).get!.1 = 4 by rfl,initStage,scalarAfter,if_neg ok] at h
+    exact h
+  have r5 : retire.run s4 = .ok true s5 := by
+    have tgt : scalarNext p (c.addr 12) 12 = c.addr 16 := by
+      rw [scalarNext,if_neg good];exact addr_add c 12 4
+    have h := straight_partial c plat s4 p 12 16 l4 k4 (read_put _ _ _) (by decide) (by decide) (by decide) tgt
+    rw [show (expandedAt 12).get!.1 = 4 by rfl,initStage,scalarAfter,if_neg good] at h
+    exact h
+  have r6 : retire.run s5 = .ok true s6 := by
+    have h := straight_partial c plat s5 p 16 20 l5 k5 (read_put _ _ _) (by decide) (by decide) (by decide)
+      (addr_add c 16 4)
+    rw [show (expandedAt 16).get!.1 = 4 by rfl,initStage,scalarAfter] at h
+    exact h
+  refine ⟨s6,p,?_,⟨read_put _ _ _,l6,k6,aligned,rfl,?_,?_,rfl⟩,rfl,rfl⟩
+  · unfold entryTrace
+    rw [if_neg (Nat.not_lt.mpr small),if_neg (Nat.not_le_of_gt live)]
+    exact entry_loads c plat pc space arg r4 (trace_cons 12 _ (by decide) r5 (read_put _ _ _) rfl
+      (trace_cons 16 _ (by decide) r6 (read_put _ _ _) rfl (Traced.nil _)))
+  · exact (BitVec.ofNat_toNat 64 (index c)).symm
+  · exact (BitVec.ofNat_toNat 64 (count c)).symm
 
 theorem entry : EntryExpected := by
   intro c p before
@@ -520,6 +626,53 @@ theorem callTrace_length (c : RunContext) : (callTrace c).length = callSteps c :
       rw [if_neg large, if_neg past]
       change 6 + 10*(n - 1 - i) + 6 = _
       omega
+
+private theorem loop_ready (c : RunContext) (plat : Platform c) (fuel i n : Nat)
+    (s : RAMMachine) (p : ScalarInputs) (head : LoopReady c p s i n)
+    (small : n ≤ (capacity c).toNat) (finish : i+fuel = n-1) :
+    ∃ t q, Traced c (loopTrace c i fuel) s t ∧ LoopReady c q t (n-1) n ∧
+      q.link = p.link ∧ t.mem = (copyLoop c s i fuel).mem := by
+  induction fuel generalizing i s p with
+  | zero =>
+    have hi : i = n-1 := by omega
+    subst i
+    exact ⟨s,p,Traced.nil _,head,rfl,rfl⟩
+  | succ fuel ih =>
+    obtain ⟨u,q,first,next,link,mem⟩ := iteration_ready c s p i n plat head small (by omega)
+    obtain ⟨t,r,rest,tail,target,contents⟩ := ih (i+1) u q next.ready (by omega)
+    refine ⟨t,r,by rw [loopTrace_succ];exact trace_append first rest,tail,target.trans link,contents.trans ?_⟩
+    rw [copyLoop_succ c s i fuel]
+    exact copyLoop_mem_eq c u (copyState c s i) (i+1) fuel mem
+
+/-- A caller removing a known active slot needs only the ABI inputs.
+    No assumption is made about prior contents of x12 through x17. -/
+theorem call_ready (c : RunContext) (link : Address) (plat : Platform c)
+    (pc : c.initial.regs.get? .PC = some (c.addr 0))
+    (ret : c.initial.regs.get? .x1 = some link)
+    (aligned : Sail.BitVec.access link 0 = 0#1)
+    (space : c.initial.regs.get? .x10 = some c.space)
+    (arg : c.initial.regs.get? .x11 = some c.indexPtr)
+    (small : (count c).toNat ≤ (capacity c).toNat) (live : (index c).toNat < (count c).toNat) :
+    ∃ t, Traced c (callTrace c) c.initial t ∧ t.regs.get? .PC = some link ∧
+      t.regs.get? .x10 = some 0 ∧ Live c t ∧ t.mem = (callRAM c).mem := by
+  let n := (count c).toNat
+  let i := (index c).toNat
+  let fuel : Nat := n - 1 - i
+  have ok : n ≤ (capacity c).toNat ∧ i < n := ⟨small,live⟩
+  obtain ⟨s,p,first,head,link1,initial⟩ := entry_ready c link plat pc ret aligned space arg small live
+  obtain ⟨u,q,middle,next,link2,mem⟩ := loop_ready c plat fuel i n s p head small (by unfold fuel;omega)
+  obtain ⟨t,last,done,code,frame,_,finalMem⟩ := exit_ready c q u n plat next (by omega) small
+  refine ⟨t,?_,by rw [done,link2,link1],code,frame,?_⟩
+  · unfold callTrace
+    rw [if_pos ok]
+    exact trace_append (trace_append first middle) last
+  · unfold callRAM
+    rw [if_pos ok]
+    refine finalMem.trans ?_
+    have nWord : BitVec.ofNat 64 n = count c := BitVec.ofNat_toNat 64 (count c)
+    rw [nWord]
+    have hm := mem.trans (copyLoop_mem_eq c s c.initial i fuel initial)
+    simp [patchRAM,hm,fuel,n,i]
 
 private theorem loop_trace (c : RunContext) (plat : Platform c) (fuel i n : Nat)
     (s : RAMMachine) (p : ScalarInputs) (head : LoopHead c p s i n)

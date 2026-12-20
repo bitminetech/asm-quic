@@ -55,8 +55,8 @@ theorem wordAt_mem_eq (c : RunContext) (s t : RAMMachine) (a : Address)
   have hm : mapping c.physical s = mapping c.physical t := by simp [mapping, h]
   rw [hm]
 
-theorem scalar_step (c : RunContext) (plat : Platform c) (s : RAMMachine) (p : ScalarInputs) (off : Nat)
-    (live : Live c s) (known : ScalarRegisters p s) (atPC : s.regs.get? .PC = some (c.addr off))
+theorem scalar_partial (c : RunContext) (plat : Platform c) (s : RAMMachine) (p : ScalarInputs) (off : Nat)
+    (live : Live c s) (known : ScalarReads off p s) (atPC : s.regs.get? .PC = some (c.addr off))
     (site : off ∈ scalarSites) (even : off % 2 = 0)
     (alignNext : Sail.BitVec.access (scalarNext p (c.addr off) off) 0 = 0#1) :
     let stage := put s .nextPC (c.addr off + BitVec.ofNat 64 (expandedAt off).get!.1)
@@ -68,7 +68,7 @@ theorem scalar_step (c : RunContext) (plat : Platform c) (s : RAMMachine) (p : S
     rcases site with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
       rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
   have staged : Live c stage := putLive c live _ _ (by simp [ScratchRegister])
-  have stagedRegs : ScalarRegisters p stage := by
+  have stagedRegs : ScalarReads off p stage := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     all_goals
       first
@@ -77,14 +77,23 @@ theorem scalar_step (c : RunContext) (plat : Platform c) (s : RAMMachine) (p : S
       | exact (read_put_other _ _ _ _ (by decide)).trans known.cap
       | exact (read_put_other _ _ _ _ (by decide)).trans known.cursor
       | exact (read_put_other _ _ _ _ (by decide)).trans known.count
-      | exact (read_put_other _ _ _ _ (by decide)).trans known.first
-      | exact (read_put_other _ _ _ _ (by decide)).trans known.next
-      | exact (read_put_other _ _ _ _ (by decide)).trans known.source
-  exact scalar (c.map s) s p (c.addr off) off site atPC (addr_aligned c plat off even)
+      | exact fun useAt => (read_put_other _ _ _ _ (by decide)).trans (known.first useAt)
+      | exact fun useAt => (read_put_other _ _ _ _ (by decide)).trans (known.next useAt)
+      | exact fun useAt => (read_put_other _ _ _ _ (by decide)).trans (known.source useAt)
+  exact scalar_reads (c.map s) s p (c.addr off) off site atPC (addr_aligned c plat off even)
     (zca_of_frame live.protectedFrame plat.misa)
     (landing_disabled_of_frame live.protectedFrame plat.misa plat.supervisor plat.machine plat.privilege)
     (plat.fetch s off live inside) stagedRegs (zca_of_frame staged.protectedFrame plat.misa)
     (landing_disabled_of_frame staged.protectedFrame plat.misa plat.supervisor plat.machine plat.privilege) alignNext
+
+theorem scalar_step (c : RunContext) (plat : Platform c) (s : RAMMachine) (p : ScalarInputs) (off : Nat)
+    (live : Live c s) (known : ScalarRegisters p s) (atPC : s.regs.get? .PC = some (c.addr off))
+    (site : off ∈ scalarSites) (even : off % 2 = 0)
+    (alignNext : Sail.BitVec.access (scalarNext p (c.addr off) off) 0 = 0#1) :
+    let stage := put s .nextPC (c.addr off + BitVec.ofNat 64 (expandedAt off).get!.1)
+    retire.run s =
+      .ok true (put (scalarAfter p (c.addr off) stage off) .PC (scalarNext p (c.addr off) off)) := by
+  exact scalar_partial c plat s p off live (known.reads off) atPC site even alignNext
 
 theorem read_step (c : RunContext) (plat : Platform c) (s : RAMMachine) (pointer : Address)
     (off width : Nat) (src dst : Register) (delta : Address)
@@ -203,9 +212,55 @@ theorem rangeWord (c : RunContext) (i : Nat) (small : i < (capacity c).toNat) (h
     (half : h = 0 ∨ h = 8) : SpaceWord (capacity c).toNat c.space (slotAddr c.space i+h) :=
   ⟨i, h, small, half, rfl⟩
 
+/-- At the top of the loop x16 and x17 may be absent. Each is assigned
+    before its first use in an iteration. -/
+structure LoopRegs (p : ScalarInputs) (s : RAMMachine) : Prop where
+  link : s.regs.get? .x1 = some p.link
+  space : s.regs.get? .x10 = some p.space
+  cap : s.regs.get? .x13 = some p.cap
+  cursor : s.regs.get? .x12 = some p.cursor
+  count : s.regs.get? .x14 = some p.count
+  first : s.regs.get? .x15 = some p.first
+
+structure NextRegs (p : ScalarInputs) (s : RAMMachine) : Prop where
+  link : s.regs.get? .x1 = some p.link
+  space : s.regs.get? .x10 = some p.space
+  cap : s.regs.get? .x13 = some p.cap
+  cursor : s.regs.get? .x12 = some p.cursor
+  count : s.regs.get? .x14 = some p.count
+  first : s.regs.get? .x15 = some p.first
+  next : s.regs.get? .x16 = some p.next
+
+structure LoopReady (c : RunContext) (p : ScalarInputs) (s : RAMMachine) (i n : Nat) : Prop where
+  pc : s.regs.get? .PC = some (c.addr 20)
+  live : ResidentFrame c.footprint c.initial s
+  regs : LoopRegs p s
+  linkAligned : Sail.BitVec.access p.link 0 = 0#1
+  space : p.space = c.space
+  cursor : p.cursor = BitVec.ofNat 64 i
+  count : p.count = BitVec.ofNat 64 n
+  first : p.first = c.space+8
+
+theorem LoopHead.ready {c : RunContext} {p : ScalarInputs} {s : RAMMachine} {i n : Nat}
+    (h : LoopHead c p s i n) : LoopReady c p s i n :=
+  ⟨h.pc,h.live,⟨h.regs.link,h.regs.space,h.regs.cap,h.regs.cursor,h.regs.count,h.regs.first⟩,
+    h.linkAligned,h.space,h.cursor,h.count,h.first⟩
+
+theorem LoopRegs.at20 {p : ScalarInputs} {s : RAMMachine} (h : LoopRegs p s) :
+    ScalarReads 20 p s :=
+  ⟨h.link,h.space,h.cap,h.cursor,h.count,fun _ => h.first,
+    fun bad => False.elim (by simp at bad),fun bad => False.elim (by contradiction)⟩
+
+theorem NextRegs.reads {p : ScalarInputs} {s : RAMMachine} (h : NextRegs p s)
+    {off : Nat} (other : off ≠ 32) : ScalarReads off p s :=
+  ⟨h.link,h.space,h.cap,h.cursor,h.count,fun _ => h.first,fun _ => h.next,fun bad => (other bad).elim⟩
+
 set_option maxHeartbeats 2000000 in
 set_option linter.unusedSimpArgs false in
-theorem iteration_traced : IterationTraceExpected := by
+theorem iteration_ready :
+  ∀ c s p i n, Platform c → LoopReady c p s i n → n ≤ (capacity c).toNat → i+1 < n →
+    ∃ t q, Traced c (iterationTrace c i) s t ∧ LoopHead c q t (i+1) n ∧
+      q.link = p.link ∧ t.mem = (copyState c s i).mem := by
   intro c s p i n plat before countSmall active
   have capBound : (capacity c).toNat ≤ 6 := by
     rcases plat.capacitySupported with h | h <;> omega
@@ -262,15 +317,15 @@ theorem iteration_traced : IterationTraceExpected := by
   have l8 : Live c s8 := pcLive c (wordLive c plat (stagedLive c l7 _) (dst+8) high insideDstHi) _
   have l9 : Live c s9 := advanceLive c l8 _ _ _ (by simp [ScratchRegister])
   have l10 : Live c t := pcLive c (stagedLive c (stagedLive c l9 _) _) _
-  have known1 : ScalarRegisters p1 s1 := by
-    obtain ⟨a,b,z,d,e,f,g,h⟩ := before.regs
-    constructor <;> simp [p1, s1, advance, put, Std.ExtDHashMap.get?_insert, a,b,z,d,e,f,g,h]
-  have known2 : ScalarRegisters p1 s2 := by
-    obtain ⟨a,b,z,d,e,f,g,h⟩ := known1
-    constructor <;> simp [s2, put, Std.ExtDHashMap.get?_insert, a,b,z,d,e,f,g,h]
+  have known1 : NextRegs p1 s1 := by
+    obtain ⟨a,b,z,d,e,f⟩ := before.regs
+    constructor <;> simp [p1, s1, advance, put, Std.ExtDHashMap.get?_insert, a,b,z,d,e,f]
+  have known2 : NextRegs p1 s2 := by
+    obtain ⟨a,b,z,d,e,f,g⟩ := known1
+    constructor <;> simp [s2, put, Std.ExtDHashMap.get?_insert, a,b,z,d,e,f,g]
   have known3 : ScalarRegisters p3 s3 := by
-    obtain ⟨a,b,z,d,e,f,g,h⟩ := known2
-    constructor <;> simp [p3, p1, s3, advance, put, Std.ExtDHashMap.get?_insert, a,b,z,d,e,f,g,h]
+    obtain ⟨a,b,z,d,e,f,g⟩ := known2
+    constructor <;> simp [p3, p1, s3, advance, put, Std.ExtDHashMap.get?_insert, a,b,z,d,e,f,g]
   have known4 : ScalarRegisters p4 s4 := by
     obtain ⟨a,b,z,d,e,f,g,h⟩ := known3
     constructor <;> simp [p4, p3, s4, advance, put, Std.ExtDHashMap.get?_insert, a,b,z,d,e,f,g,h]
@@ -291,14 +346,14 @@ theorem iteration_traced : IterationTraceExpected := by
       exact addr_aligned c plat 24 (by decide)
     simpa only [show (expandedAt 20).get!.1 = 4 by rfl, show c.addr 20 + 4#64 = c.addr 24 from addr_add c 20 4, s1, advance, scalarAfter, scalarNext, cursorNext,
       show c.addr 20 + 4 = c.addr 24 from addr_add c 20 4] using
-      scalar_step c plat s p 20 before.live before.regs before.pc (by decide) (by decide) aligned
+      scalar_partial c plat s p 20 before.live before.regs.at20 before.pc (by decide) (by decide) aligned
   have r2 : retire.run s1 = .ok true s2 := by
     have aligned : Sail.BitVec.access (scalarNext p1 (c.addr 24) 24) 0 = 0#1 := by
       simp only [scalarNext, if_neg noExit, show c.addr 24+4 = c.addr 28 from addr_add c 24 4]
       exact addr_aligned c plat 28 (by decide)
     simpa only [show (expandedAt 24).get!.1 = 4 by rfl, show c.addr 24 + 4#64 = c.addr 28 from addr_add c 24 4, s2, scalarAfter, scalarNext, if_neg noExit,
       show c.addr 24+4 = c.addr 28 from addr_add c 24 4] using
-      scalar_step c plat s1 p1 24 l1 known1 (read_put _ _ _) (by decide) (by decide) aligned
+      scalar_partial c plat s1 p1 24 l1 (known1.reads (by decide)) (read_put _ _ _) (by decide) (by decide) aligned
   have r3 : retire.run s2 = .ok true s3 := by
     have aligned : Sail.BitVec.access (scalarNext p1 (c.addr 28) 28) 0 = 0#1 := by
       change Sail.BitVec.access (c.addr 28+4) 0 = 0#1
@@ -306,7 +361,7 @@ theorem iteration_traced : IterationTraceExpected := by
       exact addr_aligned c plat 32 (by decide)
     simpa only [show (expandedAt 28).get!.1 = 4 by rfl, show c.addr 28 + 4#64 = c.addr 32 from addr_add c 28 4, s3, advance, scalarAfter, scalarNext, p1,
       show c.addr 28+4 = c.addr 32 from addr_add c 28 4] using
-      scalar_step c plat s2 p1 28 l2 known2 (read_put _ _ _) (by decide) (by decide) aligned
+      scalar_partial c plat s2 p1 28 l2 (known2.reads (by decide)) (read_put _ _ _) (by decide) (by decide) aligned
   have r4 : retire.run s3 = .ok true s4 := by
     have aligned : Sail.BitVec.access (scalarNext p3 (c.addr 32) 32) 0 = 0#1 := by
       change Sail.BitVec.access (c.addr 32+2) 0 = 0#1
@@ -386,6 +441,10 @@ theorem iteration_traced : IterationTraceExpected := by
       (trace_cons 50 _ (by decide) r9 (read_put _ _ _) rfl
       (trace_cons 52 _ (by decide) r10 (read_put _ _ _) rfl (Traced.nil _))))))))))
   · rfl
+
+theorem iteration_traced : IterationTraceExpected := by
+  intro c s p i n plat before
+  exact iteration_ready c s p i n plat before.ready
 
 theorem iteration : IterationExpected := by
   intro c s p i n plat before small active

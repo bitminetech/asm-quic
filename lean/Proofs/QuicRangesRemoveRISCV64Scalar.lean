@@ -53,8 +53,38 @@ theorem align_delta (pc d : Address) (a : Sail.BitVec.access pc 0 = 0#1)
   rw [align_lowbit] at a b ⊢
   rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2^64), Nat.add_mod, a, b]
 
+/-- The entry loads initialize the scalar arguments. The remaining temporaries
+    are required only at the program points that actually consume them. -/
+structure ScalarReads (off : Nat) (p : ScalarInputs) (s : RAMMachine) : Prop where
+  link : s.regs.get? .x1 = some p.link
+  space : s.regs.get? .x10 = some p.space
+  cap : s.regs.get? .x13 = some p.cap
+  cursor : s.regs.get? .x12 = some p.cursor
+  count : s.regs.get? .x14 = some p.count
+  first : off = 32 → s.regs.get? .x15 = some p.first
+  next : off ∈ [24,28,50] → s.regs.get? .x16 = some p.next
+  source : off = 32 → s.regs.get? .x17 = some p.source
+
+theorem ScalarRegisters.reads {p : ScalarInputs} {s : RAMMachine} (h : ScalarRegisters p s)
+    (off : Nat) : ScalarReads off p s :=
+  ⟨h.link,h.space,h.cap,h.cursor,h.count,fun _ => h.first,fun _ => h.next,fun _ => h.source⟩
+
 set_option linter.unusedSimpArgs false in
-theorem scalar : ScalarExpected := by
+theorem scalar_reads :
+  ∀ (mapping : LinuxMapping) (m : RAMMachine) (p : ScalarInputs) (pc : Address) (off : Nat),
+    off ∈ scalarSites →
+    m.regs.get? .PC = some pc →
+    Sail.BitVec.access pc 0 = 0#1 →
+    (currentlyEnabled .Ext_Zca).run m = .ok true m →
+    (currentlyEnabled .Ext_Zicfilp).run m = .ok false m →
+    InitialFetchGranules mapping m pc (halfword off) (halfword (off + 2)) →
+    let width := (expandedAt off).get!.1
+    let s := put m .nextPC (pc + BitVec.ofNat 64 width)
+    ScalarReads off p s →
+    (currentlyEnabled .Ext_Zca).run s = .ok true s →
+    (currentlyEnabled .Ext_Zicfilp).run s = .ok false s →
+    Sail.BitVec.access (scalarNext p pc off) 0 = 0#1 →
+    retire.run m = .ok true (put (scalarAfter p pc s off) .PC (scalarNext p pc off)) := by
   intro mapping m p pc off site atPC aligned compressed landing grant width s regs compressedStage landingStage alignNext
   have decoded := fetch_decode mapping m pc off (scalarSites_image off site) atPC aligned compressed landing grant
   simp only [scalarSites, List.mem_cons, List.not_mem_nil, or_false] at site
@@ -69,12 +99,6 @@ theorem scalar : ScalarExpected := by
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ regs.cursor]
     have read14 : (rX_bits (r 14)).run s = .ok p.count s := by
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ regs.count]
-    have read15 : (rX_bits (r 15)).run s = .ok p.first s := by
-      simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ regs.first]
-    have read16 : (rX_bits (r 16)).run s = .ok p.next s := by
-      simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ regs.next]
-    have read17 : (rX_bits (r 17)).run s = .ok p.source s := by
-      simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ regs.source]
     have read13 : (rX_bits (r 13)).run s = .ok p.cap s := by
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ regs.cap]
     refine retire_of_fetchDecode _ _ _ _ _ _ atPC decoded ?_ ?_
@@ -92,14 +116,24 @@ theorem scalar : ScalarExpected := by
   · change (execute_ITYPE 1 (r 12) (r 16) .ADDI).run s = _
     simp only [execute_ITYPE, run_bind, read12, run_pure]
     rfl
-  · exact branchGE s pc 30 _ _ _ _ pcStage read16 read14 (align_delta pc 30 aligned (by decide)) compressedStage
-  · change (execute_SHIFTIOP 4 (r 16) (r 17) .SLLI).run s = _
+  · have read16 : (rX_bits (r 16)).run s = .ok p.next s := by
+      simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ (regs.next (by decide))]
+    exact branchGE s pc 30 _ _ _ _ pcStage read16 read14 (align_delta pc 30 aligned (by decide)) compressedStage
+  · have read16 : (rX_bits (r 16)).run s = .ok p.next s := by
+      simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ (regs.next (by decide))]
+    change (execute_SHIFTIOP 4 (r 16) (r 17) .SLLI).run s = _
     simp only [execute_SHIFTIOP, run_bind, read16, run_pure]
     rfl
-  · change (execute_RTYPE (r 15) (r 17) (r 17) .ADD).run s = _
+  · have read15 : (rX_bits (r 15)).run s = .ok p.first s := by
+      simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ (regs.first (by decide))]
+    have read17 : (rX_bits (r 17)).run s = .ok p.source s := by
+      simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ (regs.source (by decide))]
+    change (execute_RTYPE (r 15) (r 17) (r 17) .ADD).run s = _
     simp only [execute_RTYPE, run_bind, read17, read15, run_pure]
     rfl
-  · change (execute_RTYPE (r 16) (r 0) (r 12) .ADD).run s = _
+  · have read16 : (rX_bits (r 16)).run s = .ok p.next s := by
+      simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ (regs.next (by decide))]
+    change (execute_RTYPE (r 16) (r 0) (r 12) .ADD).run s = _
     simp only [execute_RTYPE, run_bind, read0, read16, run_pure, BitVec.zero_add]
     erw [show (0 : Address) + p.next = p.next from BitVec.zero_add _]
     rfl
@@ -125,5 +159,9 @@ theorem scalar : ScalarExpected := by
     simp only [execute_ITYPE, run_bind, read0, run_pure]
     rfl
   · exact run_link_return s _ _ regs.link nextStage alignNext compressedStage landingStage
+
+theorem scalar : ScalarExpected := by
+  intro mapping m p pc off site atPC aligned compressed landing grant width s regs
+  exact scalar_reads mapping m p pc off site atPC aligned compressed landing grant (regs.reads off)
 
 end Quic.RangesRemove.RISCV64
