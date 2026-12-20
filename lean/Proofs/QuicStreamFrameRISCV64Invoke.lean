@@ -46,11 +46,11 @@ theorem callScope (e : Loaded l a) (j : Call) :
   refine Scoped.cons (e.geometry.observed (d := callOffset j)
     (by change callOffset j + _ ≤ 424; omega) fw.1 noAccess) .empty
 
-theorem invokePath (j : Call) (e : Loaded l a) (atCall : At (a := a) l s (callOffset j))
+theorem invokePath {origin : RAMMachine} (j : Call) (e : Loaded l a) (atCall : At (a := a) (origin := origin) l s (callOffset j))
     (dest : (a.b.child j.kind).toNat % 4 = 0) :
     let t := callStep l.actualEntry (callOffset j) (a.b.child j.kind) s
     Path engine .linuxRV a.b [callEvent a.b j] s t ∧
-      t.regs.get? .PC = some (a.b.child j.kind) ∧ CallFrame a t ∧
+      t.regs.get? .PC = some (a.b.child j.kind) ∧ CallFrame a t origin ∧
       t.regs.get? .x1 = some (resume a.b j) := by
   cases j
   · have target : a.b.entry + (-4432) = a.b.child (Call.gate).kind :=

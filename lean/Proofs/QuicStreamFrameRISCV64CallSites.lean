@@ -87,7 +87,7 @@ variable {load : Load .linuxRV}
 def callStep (base : Address) (off : Nat) (dest : Address) (s : RAMMachine) : RAMMachine :=
   put (put (put (stage base off s) .nextPC dest) .x1 (address base (off+4))) .PC dest
 
-theorem one_call (e : Loaded load a) {i : Nat} (h : At (a := a) load s i)
+theorem one_call {origin : RAMMachine} (e : Loaded load a) {i : Nat} (h : At (a := a) (origin := origin) load s i)
     (site : i ∈ rvSites) (width : instructionWidth i = 4)
     {op : instruction} (dec : (decodeAt i).run s = .ok op s)
     (delta : BitVec 21) (encoding : Quic.HeapFree.RISCV64.expand (expand op) =
@@ -96,7 +96,7 @@ theorem one_call (e : Loaded load a) {i : Nat} (h : At (a := a) load s i)
     (align : dest.toNat % 4 = 0) :
     let t := callStep load.actualEntry i dest s
     Runs a [observe (address load.actualEntry i) i s] s t ∧
-      t.regs.get? .PC = some dest ∧ CallFrame a t ∧
+      t.regs.get? .PC = some dest ∧ CallFrame a t origin ∧
       t.regs.get? .x1 = some (address (buffers a).entry (i+4)) := by
   let st := stage load.actualEntry i s
   have f := h.frame.next (address load.actualEntry i + BitVec.ofNat 64 (instructionWidth i))
