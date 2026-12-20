@@ -150,7 +150,7 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   linkCall : l.linkedCall = linkedCall .linuxRV
   pc : s.machine.regs.get? .PC = some l.actualEntry
   link : s.machine.regs.get? .x1 = some (continuation l)
-  registers : ∀ r ∈ [.x2,.x5,.x6,.x7,.x10,.x11,.x12,.x13,.x14,.x15,.x16,.x17],
+  registers : ∀ r ∈ [.x2,.x10,.x11,.x12,.x13,.x14],
     (s.machine.regs.get? r).isSome
   geometry : Geometry .linuxRV (key l s)
   borrowed : Borrowed .linuxRV (key l s) s.outside
