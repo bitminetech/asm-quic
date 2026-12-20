@@ -44,9 +44,9 @@ def incoming : Profile → List Site
      ⟨0x59a1, le 5 0xffffa65ae8, le 5 0x2824448b48⟩,
      ⟨0x5f02, le 5 0xffffa0f9e8, le 8 0x22824848b48⟩,
      ⟨0x61bc, le 5 0xffff9e3fe8, le 5 0x4824448b48⟩,
-     ⟨0x62b1, le 5 0xffff9d4ae8, le 5 0x5824448b48⟩,
-     ⟨0x67ec, le 5 0xffff980fe8, le 8 0x8824848b48⟩,
-     ⟨0x682d, le 5 0xffff97cee8, le 8 0x8824848b48⟩]
+     ⟨0x62ac, le 5 0xffff9d4fe8, le 5 0x5824448b48⟩,
+     ⟨0x6800, le 5 0xffff97fbe8, le 8 0x8824848b48⟩,
+     ⟨0x6841, le 5 0xffff97bae8, le 8 0x8824848b48⟩]
   | .linuxArm | .windowsArm | .macosArm =>
     [⟨0x03c4, le 4 0x97ffff0f, le 4 0xf94033f5⟩,
      ⟨0x091c, le 4 0x97fffdb9, le 4 0xf94023e9⟩,
@@ -68,9 +68,9 @@ def incoming : Profile → List Site
      ⟨0x58dc, le 4 0x97ffe9c9, le 4 0xf94037e0⟩,
      ⟨0x5e18, le 4 0x97ffe87a, le 4 0xf94137e0⟩,
      ⟨0x60b4, le 4 0x97ffe7d3, le 4 0xf94047e0⟩,
-     ⟨0x61d0, le 4 0x97ffe78c, le 4 0xf9404fe0⟩,
-     ⟨0x672c, le 4 0x97ffe635, le 4 0xf94067e0⟩,
-     ⟨0x675c, le 4 0x97ffe629, le 4 0xf94067e0⟩]
+     ⟨0x61cc, le 4 0x97ffe78d, le 4 0xf9404fe0⟩,
+     ⟨0x6744, le 4 0x97ffe62f, le 4 0xf94067e0⟩,
+     ⟨0x6774, le 4 0x97ffe623, le 4 0xf94067e0⟩]
   | .linuxRV =>
     [⟨0x037a, le 4 0xc87ff0ef, le 2 0x79c6⟩,
      ⟨0x0844, le 4 0xfbcff0ef, le 2 0x72c6⟩,
@@ -92,9 +92,9 @@ def incoming : Profile → List Site
      ⟨0x4b0c, le 4 0xcf4fb0ef, le 2 0x7566⟩,
      ⟨0x4f9e, le 4 0x862fb0ef, le 4 0x27813503⟩,
      ⟨0x51f4, le 4 0xe0dfa0ef, le 2 0x656a⟩,
-     ⟨0x52ec, le 4 0xd15fa0ef, le 2 0x752a⟩,
-     ⟨0x57b8, le 4 0x849fa0ef, le 2 0x656e⟩,
-     ⟨0x57da, le 4 0x827fa0ef, le 2 0x656e⟩]
+     ⟨0x52ea, le 4 0xd17fa0ef, le 2 0x752a⟩,
+     ⟨0x57ce, le 4 0x833fa0ef, le 2 0x656e⟩,
+     ⟨0x57f0, le 4 0x811fa0ef, le 2 0x656e⟩]
 
 def LinkedCall (p : Profile) (load : Load p) (byte : Address → BitVec 8)
     (executable : Address → Nat → Prop) (output : Address) : Prop :=

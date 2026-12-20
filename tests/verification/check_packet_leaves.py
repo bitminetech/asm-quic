@@ -8,13 +8,13 @@ from ci_modules import digest, require
 # AddRef and StreamRef quantify over the entry base. Pin each instantiation here.
 POSITIONS = {
     "AddRef": {
-        "linux-arm64": (0x257d70, [0x258134, 0x2586d0, 0x2587d0, 0x258870, 0x258910, 0x259160]),
-        "linux-riscv64": (0x595b0, [0x598dc, 0x59e0a, 0x59eec, 0x59f6c, 0x59fec, 0x5a7c0]),
-        "linux-x86_64": (0x249a60, [0x249e82, 0x24a3d8, 0x24a507, 0x24a5c0, 0x24a679, 0x24af45]),
-        "macos-arm64": (0x100018c90, [0x100019054, 0x1000195f0, 0x1000196f0, 0x100019790, 0x100019830, 0x10001a080]),
-        "macos-x86_64": (0x1000198e0, [0x100019d02, 0x10001a258, 0x10001a387, 0x10001a440, 0x10001a4f9, 0x10001adc5]),
-        "windows-arm64": (0x140022270, [0x140022634, 0x140022bd0, 0x140022cd0, 0x140022d70, 0x140022e10, 0x140023660]),
-        "windows-x86_64": (0x140024130, [0x140024552, 0x140024aa8, 0x140024bd7, 0x140024c90, 0x140024d49, 0x140025615]),
+        "linux-arm64": (0x257d70, [0x25814c, 0x2586d0, 0x2587d0, 0x258870, 0x258910, 0x259160]),
+        "linux-riscv64": (0x595b0, [0x598de, 0x59e0a, 0x59eec, 0x59f6c, 0x59fec, 0x5a7c0]),
+        "linux-x86_64": (0x249a60, [0x249e83, 0x24a3d8, 0x24a507, 0x24a5c0, 0x24a679, 0x24af45]),
+        "macos-arm64": (0x100018c90, [0x10001906c, 0x1000195f0, 0x1000196f0, 0x100019790, 0x100019830, 0x10001a080]),
+        "macos-x86_64": (0x1000198e0, [0x100019d03, 0x10001a258, 0x10001a387, 0x10001a440, 0x10001a4f9, 0x10001adc5]),
+        "windows-arm64": (0x140022270, [0x14002264c, 0x140022bd0, 0x140022cd0, 0x140022d70, 0x140022e10, 0x140023660]),
+        "windows-x86_64": (0x140024130, [0x140024553, 0x140024aa8, 0x140024bd7, 0x140024c90, 0x140024d49, 0x140025615]),
     },
     "StreamRef": {
         "linux-arm64": (0x258f60, [0x258b6c, 0x258c44, 0x258d18]),
@@ -28,9 +28,9 @@ POSITIONS = {
 }
 WINDOWS = {
     "AddRef": {
-        "arm64": "fc9a18605f71ac44fab0f9c87aee3db0ab706cf07c70792ce4437ef890ea2ad9",
-        "x86_64": "35a5b84ef7dbb2195cb65cf80b74d395aefdf798f27b2630752dfd69b74131d3",
-        "riscv64": "636add08772fbdfc8b570378980caa29a5ecbe9714606be5a9d274a7e4d4b515"
+        "arm64": "9c5d149ff7db8d1f2cb65b971a39cfb02b8fb729d5f8ff799fac4bb1178de419",
+        "x86_64": "ab919c19bc6240922243b739d9f66ccd4b38a934027de55c3d146bef3142281b",
+        "riscv64": "f5e7af86cb79a9da656ce3193a496b1e642cfb3146890699dfbb6eae5fd9e4e1"
     },
     "StreamRef": {
         "arm64": "d366a9fbeea4ab368705eca26db4b46f9422a71b93be23a8a0cd21f5b17320b9",
@@ -38,9 +38,9 @@ WINDOWS = {
         "riscv64": "c79f16ca0771c7e54d2f799228af7d5c80db32392a65018cce8e34dbdc4232b0"
     },
     "AppPending": {
-        "arm64": "4522e8cd69dad18be90c9453bad9067f337f9f03c64e911a14506fd22101b7af",
-        "x86_64": "1b9333f978a3648cf8339a9bc9d2ff72b81cc2f3d04206f39e64cb4256f5cb91",
-        "riscv64": "9eae1f811a9fc0504d2b9ae2c69ff07cd4290ee5db32436397e5db9a8dbc4205"
+        "arm64": "baf4d0b1cb3bb71b28e93edb1aaee14c6665c7d82da2c2005348db76fd90ad28",
+        "x86_64": "da3928a817a9123fc9c8138787aaea3ced659dd7304759177ab13e38318fbf5a",
+        "riscv64": "85309e4f6722b2a0ff9c05c175d1670ed40987d78329a5293cfe27f7daaf5702"
     }
 }
 
