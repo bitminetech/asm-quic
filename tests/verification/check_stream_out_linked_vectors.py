@@ -14,12 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from tp_linked_core import extract, stage
 from ci_modules import require
-
-FETCH = {
-    "x86_64": "364cc06adb820746b5db3e606f455e52b958c8d3799abad2dbcf0817e00c1c6c",
-    "arm64": "c173d2f895ab6f5525fcbf6c3ae56fcffd86e039b8800633b5c09300844dbee6",
-    "riscv64": "3e65ce44a369688d870449b40d8f3a123df348830ced21c152eea3e1722fb877",
-}
+from ci_replay import image_digest
 
 
 def main():
@@ -38,7 +33,7 @@ def main():
     size = len(image) + (2 if isa == "riscv64" and len(image) % 4 == 2 else 0)
     fetched = payload[delta:delta + size]
     require(fetched.startswith(image) and len(fetched) == size and
-            hashlib.sha256(fetched).hexdigest() == FETCH[isa],
+            hashlib.sha256(fetched).hexdigest() == image_digest("StreamOut", isa, args.target.split("-")[0]),
             "stream output fetch image changed")
     require(args.reference.read_text().startswith("static const struct vector cases[] = {\n"),
             "expected the generated Lean records")

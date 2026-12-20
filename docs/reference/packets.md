@@ -1732,7 +1732,7 @@ The cursor starts at `output + skip`.
 - Provide the actual arena size and a valid stream table, assigned stream slot and owning connection. Use a skip below eight and at most 1,200 bytes of room.
 - Provide stream ID, application error code, receive limit and send offsets below 2^62. The first-send position must be at most the number of bytes written. Supply at most four nonempty ordered lost ranges within the retained, previously sent interval.
 - Satisfy the queue ownership and disclosure conditions of `quic_stream_read` and the packet and admission conditions of `quic_stream_frame`. Keep the packet reference count at most six.
-- Treat the request, addresses, control fields, range and queue metadata, status and lengths as public. Keep stream payloads private and protect the completed packet before transmission.
+- Treat the request, addresses, control fields, 160-byte packet record, range and queue metadata, status and lengths as public. Keep stream payloads private and protect the completed packet before transmission.
 - Consume only the reported bytes from the cursor. A rejected queue may leave provisional payload bytes in the unused part of the output.
 
 ### Function does
@@ -1761,6 +1761,10 @@ The cursor starts at `output + skip`.
 ### Reference
 
 - [Stream output and recovery accounting](../../lean/Reference/QuicStreamOut.lean).
+
+### Proofs
+
+- The `equal` statements cover all seven linked profiles. [ARM64](../../lean/Expected/QuicStreamOutARM64Machine.lean) · [x86-64](../../lean/Expected/QuicStreamOutX86Machine.lean) · [RV64](../../lean/Expected/QuicStreamOutRISCV64Machine.lean) · [Development evidence](../formal/quic-stream-out.md)
 
 ## Function `quic_stream_ref`
 
