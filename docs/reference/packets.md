@@ -1852,6 +1852,7 @@ The request gives the stream offset, FIN bit, requested byte count, stream slot,
 
 - Stack of its own: 192 bytes on x86-64 (return address included), 224 bytes on ARM64, 240 bytes on RISC-V.
 - A packet holds at most six references. A starting offset of 2^48 or more cannot be packed into the recovery record.
+- The header occupies 5 through 19 bytes. An admitted nonempty request needs one additional byte to make progress. With 20 bytes of room no capacity error is possible. At most 1,195 payload bytes fit in one frame.
 
 ### ABI
 
