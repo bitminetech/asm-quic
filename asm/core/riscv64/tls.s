@@ -2377,14 +2377,12 @@ LOCAL_FUNCTION quic_server_flight
     bnez    a0, 9f
     call    quic_handshake_keys
     /* EncryptedExtensions: ALPN libp2p and the transport parameters. */
-    li      s3, SC_TLS
-    add     s3, s3, s10
+    SCR     s3, SC_TLS
     li      t0, 8
     sb      t0, 0(s3)
     addi    a0, s3, 6
     lla     a1, 616f
-    li      a2, 13
-    MOVE_BYTES_FORWARD
+    MOVE_BYTES_FORWARD 13
     mv      s4, a0
     li      a1, 0x0039
     TLS_PUT16

@@ -2407,18 +2407,7 @@ LOCAL_FUNCTION quic_server_flight
     strb    w9, [x21]
     add     x0, x21, #6
     adr     x1, 616f
-    mov     x2, #13
-    /* Copy the fixed ALPN extension, one word and five trailing bytes. */
-9371: cmp    x2, #8
-    b.lo    9372f
-    ldr     x3, [x1], #8
-    str     x3, [x0], #8
-    sub     x2, x2, #8
-    b       9371b
-9372: ldrb   w3, [x1], #1
-    strb    w3, [x0], #1
-    subs    x2, x2, #1
-    b.ne    9372b
+    MOVE_BYTES_FORWARD 13
     mov     x22, x0
     mov     x1, #0x0039
     TLS_PUT16

@@ -183,7 +183,11 @@
 .endm
 
 /* Copy forward. Within one buffer, the destination must precede the source. */
-.macro MOVE_BYTES_FORWARD
+/* A fixed nonmultiple of eight always reaches the byte loop with data. */
+.macro MOVE_BYTES_FORWARD fixed=0
+    .if \fixed
+    mov     x2, #\fixed
+    .endif
 9371:
     cmp     x2, #8
     b.lo    9372f
@@ -192,11 +196,18 @@
     sub     x2, x2, #8
     b       9371b
 9372:
+    .if (\fixed & 7) == 0
     cbz     x2, 9373f
+    .endif
     ldrb    w3, [x1], #1
     strb    w3, [x0], #1
+    .if (\fixed & 7)
+    subs    x2, x2, #1
+    b.ne    9372b
+    .else
     sub     x2, x2, #1
     b       9372b
+    .endif
 9373:
 .endm
 
