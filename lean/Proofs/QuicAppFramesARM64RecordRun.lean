@@ -1,0 +1,100 @@
+import Proofs.QuicAppFramesRecordEffect
+import Proofs.QuicAppFramesARM64PutReturn
+import Proofs.QuicAddRefARM64Equal
+import Proofs.QuicAppFramesGateProtect
+import Expected.QuicAppFramesARM64GateImage
+import Proofs.QuicAppFramesARM64RecordGrant
+
+namespace Quic.AppFrames.ARM64
+open Quic.Baseline Quic.AppFrames.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+open Quic.HeapAlloc (Bytes)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 5000000
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os}
+
+variable {s : Arm64.State}
+open Quic.HeapFree.Registered (inside)
+open Quic.HeapAlloc.Registered (inside_offset offset_in)
+open Quic.StreamFree.Registered (subvalid subinside submem)
+variable {ring : Load os.profile}
+
+variable {m : Bytes} {c : Recorded} {count : UInt64} {t : Arm64.State}
+
+def recordOS : OS → AddRef.ARM64.OS
+  | .linux => .linux
+  | .windows => .windows
+  | .macos => .macos
+
+theorem recordVerified (os : OS) : Quic.Baseline.Equal (AddRef.ARM64.contract (recordOS os)) := by
+  cases os
+  · exact AddRef.ARM64.linux_equal
+  · exact AddRef.ARM64.windows_equal
+  · exact AddRef.ARM64.macos_equal
+
+def recordLog (p : Profile) (b : Buffers) (count : UInt64) : RecordLog :=
+  let base := b.child .record
+  [(base, some (b.packet + 48, 8), none), (base + 4, none, none),
+   (base + 8, none, none), (base + 12, some (refKind p b, 8), none),
+   (base + 16, some (refKind p b + 8, 8), none), (base + 20, none, some (refAddress b count, 8)),
+   (base + 24, none, some (refAddress b count + 8, 8)), (base + 28, none, none),
+   (base + 32, none, some (b.packet + 48, 8)), (base + 36, none, none),
+   (base + 40, none, none)]
+
+theorem AtRecord.trace (h : AtRecord a m c s) (e : Loaded l a) (z : RecordImage a)
+    (data : RecordData a.b m count)
+    (run : AddRef.ARM64.Run (a.b.child .record) s t) :
+    AddRef.ARM64.trace (a.b.child .record) s = recordLog os.profile a.b count := by
+  have bounds : AddRef.ARM64.footprint := (recordVerified os).memoryBounds
+  rw [(bounds _ _ _ (h.granted e z data) run).1,AddRef.ARM64.publicTrace,h.location e data,
+    show AddRef.ARM64.packet s = a.b.packet from h.packet,
+    show AddRef.ARM64.input s = refKind os.profile a.b from h.kind]
+  rfl
+
+theorem AtRecord.run (h : AtRecord a m c s) (e : Loaded l a) (z : RecordImage a)
+    (data : RecordData a.b m count) (rest : Children Arm64.State) :
+    ∃ u, AddRef.ARM64.Run (a.b.child .record) s u ∧
+      (recordChildren a rest).witness .record s u (.inl (recordLog os.profile a.b count)) ∧
+      ∀ v, AddRef.ARM64.Run (a.b.child .record) s v → u = v := by
+  have grant := h.granted e z data
+  have exec : AddRef.ARM64.execution := (recordVerified os).terminationAndBounds
+  obtain ⟨u,ran⟩ := exec _ _ grant
+  have bounds : AddRef.ARM64.footprint := (recordVerified os).memoryBounds
+  have scope := (bounds _ _ _ grant ran).2.2
+  have eq := h.trace e z data ran
+  rw [eq] at scope
+  refine ⟨u,ran,⟨grant,ran,eq.symm,scope⟩,?_⟩
+  intro v alt
+  exact ran.unique alt
+
+theorem recordPacket (m : Arm64.Memory) (b : Buffers) (i : Nat) :
+    packetAt b (byteView (bytes m)) i = m.read8 (b.packet + BitVec.ofNat 64 i) := by
+  rw [packetAt,byteView,byteAtAddress]
+  rfl
+
+theorem AtRecord.effect (h : AtRecord a m c s) (e : Loaded l a) (z : RecordImage a)
+    (data : RecordData a.b m count)
+    (run : AddRef.ARM64.Run (a.b.child .record) s t) :
+    Appended a.b c.control count (bytes s.mem) (bytes t.mem) ∧ RecordOnly a.b (bytes s.mem) (bytes t.mem) := by
+  have grant := h.granted e z data
+  have out : AddRef.ARM64.output := (recordVerified os).referenceOutput
+  have bounds : AddRef.ARM64.footprint := (recordVerified os).memoryBounds
+  have packet : AddRef.ARM64.packet s = a.b.packet := h.packet
+  constructor
+  · have result : AddRef.ARM64.referenceBytes s t := out _ _ _ grant run
+    unfold AddRef.ARM64.referenceBytes at result
+    rw [packet,h.countWord e data,h.value e data] at result
+    intro i hi
+    rw [recordPacket,show packetAt a.b (byteView (bytes s.mem)) = _ from funext (recordPacket s.mem a.b)]
+    exact result i hi
+  · have keep := (bounds _ _ _ grant run).2.1
+    intro v away
+    have miss : AddRef.ARM64.ByteOutside s v := by
+      rw [AddRef.ARM64.ByteOutside,h.location e data,packet]
+      exact e.geometry.notWritten data.space away
+    rw [byteAtAddress,byteAtAddress,keep v miss]
+
+end Quic.AppFrames.ARM64
