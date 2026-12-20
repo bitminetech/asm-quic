@@ -474,7 +474,7 @@ LOCAL_FUNCTION quic_ref_lost
     beq     t0, t2, 7f
     li      t2, FR_RETIRE
     bne     t0, t2, 3f
-    lwu     t1, 4(s0)
+    ld      t1, 8(s0)
     sd      t1, C_RETIRE_SEQ(s2)
     j       9f
 3:  li      s3, SF_MSD

@@ -50,7 +50,7 @@ def instructions : List Instr :=
    .bCond .EQ 144,
    .addSubImm .W32 .SUBS .xzr (x 9) 9 false,
    .bCond .NE 16,
-   .ldr .W32 .W32 false (x 10) (offset (x 20) 4),
+   .ldr .W64 .W64 false (x 10) (offset (x 20) 8),
    .str .X64 (x 10) (offset (x 21) 224),
    .b 136,
    .moveWide .W64 .MOVZ (x 22) 4096 0,

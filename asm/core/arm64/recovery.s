@@ -459,7 +459,7 @@ LOCAL_FUNCTION quic_ref_lost
     b.eq    7f
     cmp     w9, #FR_RETIRE
     b.ne    3f
-    ldr     w10, [x20, #4]
+    ldr     x10, [x20, #8]
     str     x10, [x21, #C_RETIRE_SEQ]
     b       9f
 3:  mov     x22, #SF_MSD

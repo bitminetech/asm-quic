@@ -29,13 +29,13 @@ variable {read : Address → BitVec 8}
 
 
 def Field.incoming : Field → Nat
-  | .resetID => 16
-  | .resetCode => 17
-  | .resetFinal => 18
-  | .stopID => 19
-  | .stopCode => 20
-  | .creditID => 21
-  | .creditValue => 22
+  | .resetID => 15
+  | .resetCode => 16
+  | .resetFinal => 17
+  | .stopID => 18
+  | .stopCode => 19
+  | .creditID => 20
+  | .creditValue => 21
 
 def putSite (p : Profile) (k : Field) :=
   (Vput.Registered.incoming p)[k.incoming]?.getD ⟨0,[],[]⟩

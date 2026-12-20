@@ -1675,28 +1675,64 @@ The `equal` statements cover all seven targets across
 
 ## Function `quic_app_frames`
 
-Writes the Application frames other than ACK, CRYPTO and PING.
+Writes pending application controls and visits the connection’s streams in list order.
 
 ### Signature
 
 ```
-quic_app_frames() -> next
+quic_app_frames(state, request, packet, output, advance) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | in/out | State arena containing the connection, stream table and send queues |
+| `request` | input | Four little-endian u64 words |
+| `packet` | in/out | 160-byte packet record |
+| `output` | output | Byte buffer of extent `skip + room` |
+| `advance` | output | Little-endian u64 count of committed wire bytes |
+
+The request holds the connection byte offset from the state base, packet
+space flags, available room and leading skip, in that order.
+
+### Returns
+
+- Returns `QUIC_OK` and stores the total committed length, including zero when nothing fits.
+
+### Caller must
+
+- Use stable, nonwrapping extents with 8-byte-aligned bases. Keep writable arguments exclusive and disjoint from each other, all inputs, code, constants and stack storage, including physical aliases.
+- Supply a live connection in a correctly sized arena. Its stream chain must be finite, end in `NONE` and contain distinct valid indices. Each assigned stream must meet the queue, range, ownership and flow-control conditions of `quic_stream_out`.
+- Set `skip` below eight and `room` at most 1,200. Supply a valid admission state and at most six packet references. The receive limit, peer stream limit and any pending retirement sequence must fit in 62 bits.
+- Treat layout, request words, packet metadata, stream and control metadata, status and lengths as public. Keep challenge bytes and stream payloads private and protect the packet before transmission.
+- Consume only the reported bytes starting at `output + skip`. Stream writes may leave provisional bytes beyond this interval within the supplied room.
+
+### Function does
+
+- Tries HANDSHAKE_DONE, PATH_RESPONSE, RETIRE_CONNECTION_ID, MAX_DATA and MAX_STREAMS in that order. Requires one byte of room for HANDSHAKE_DONE and nine for each other control. Leaves deferred controls pending.
+- Marks the packet ack-eliciting for each committed control. PATH_RESPONSE echoes all eight challenge bytes without consuming a recovery slot. Each other control records one reference. RETIRE_CONNECTION_ID preserves the complete sequence number in the second word.
+- Skips unassigned streams. Passes the remaining room and current connection credit to each assigned stream. Advances by the committed length returned by `quic_stream_out`.
 
 ### Function never
 
-- Makes an OS call.
+- Reads the previous output, retains borrowed pointers, allocates memory or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 208 bytes on RISC-V.
+- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_app_frames`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1; the position in x21, r12, s3; the end of the room in x22, r13, s4; the packet being built in x23, the SC_PACKET scratch word, s5; its space record in x26, the SC_SPREC scratch word, s8.
+- Argument order: `state`, `request`, `packet`, `output`, `advance`.
+- Returns the unsigned 64-bit status in RAX, x0 or a0.
+
+### Reference
+
+- [Application frame selection and accounting](../../lean/Reference/QuicAppFrames.lean).
 
 ## Function `quic_stream_out`
 

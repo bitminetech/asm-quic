@@ -60,7 +60,7 @@ def action (m : Bytes) (r : Request) : Action :=
   | 6 => setFlag m flags 64
   | 7 => if slot = 0 then .ignore else setFlag m (slot.toNat+48) 512
   | 8 => if slot = 0 then .ignore else setFlag m (slot.toNat+48) 1024
-  | 9 => .word (r.conn.toNat+224) (BitVec.ofNat 64 (readLE m (ref+4) 4))
+  | 9 => .word (r.conn.toNat+224) (BitVec.ofNat 64 (readLE m (ref+8) 8))
   | _ => .ignore
 
 def update (m : Bytes) (r : Request) : Bytes :=

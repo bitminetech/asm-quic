@@ -9,7 +9,7 @@ open Quic.RefAcked (lookup)
 
 def perform (m : Bytes) (r : Request) : Route → Action
   | .ignore => .ignore
-  | .retire => .word (r.conn.toNat+224) (BitVec.ofNat 64 (readLE m (r.ref.toNat+4) 4))
+  | .retire => .word (r.conn.toNat+224) (BitVec.ofNat 64 (readLE m (r.ref.toNat+8) 8))
   | .advertise mask => setFlag m (r.conn.toNat+72) mask
   | .lookup mask =>
     let slot := lookup m r.ref.toNat

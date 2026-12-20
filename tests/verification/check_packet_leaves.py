@@ -8,13 +8,13 @@ from ci_modules import digest, require
 # AddRef and StreamRef quantify over the entry base. Pin each instantiation here.
 POSITIONS = {
     "AddRef": {
-        "linux-arm64": (0x257d70, [0x258184, 0x2586a0, 0x2587c8, 0x25888c, 0x258950, 0x259160]),
-        "linux-riscv64": (0x595b0, [0x59928, 0x59de8, 0x59f34, 0x59fe6, 0x5a098, 0x5a7c0]),
-        "linux-x86_64": (0x249a60, [0x249ec8, 0x24a3a7, 0x24a50c, 0x24a5ed, 0x24a6ce, 0x24af45]),
-        "macos-arm64": (0x100018c90, [0x1000190a4, 0x1000195c0, 0x1000196e8, 0x1000197ac, 0x100019870, 0x10001a080]),
-        "macos-x86_64": (0x1000198e0, [0x100019d48, 0x10001a227, 0x10001a38c, 0x10001a46d, 0x10001a54e, 0x10001adc5]),
-        "windows-arm64": (0x140022270, [0x140022684, 0x140022ba0, 0x140022cc8, 0x140022d8c, 0x140022e50, 0x140023660]),
-        "windows-x86_64": (0x140024130, [0x140024598, 0x140024a77, 0x140024bdc, 0x140024cbd, 0x140024d9e, 0x140025615]),
+        "linux-arm64": (0x257d70, [0x258134, 0x2586d0, 0x2587d0, 0x258870, 0x258910, 0x259160]),
+        "linux-riscv64": (0x595b0, [0x598dc, 0x59e0a, 0x59eec, 0x59f6c, 0x59fec, 0x5a7c0]),
+        "linux-x86_64": (0x249a60, [0x249e82, 0x24a3d8, 0x24a507, 0x24a5c0, 0x24a679, 0x24af45]),
+        "macos-arm64": (0x100018c90, [0x100019054, 0x1000195f0, 0x1000196f0, 0x100019790, 0x100019830, 0x10001a080]),
+        "macos-x86_64": (0x1000198e0, [0x100019d02, 0x10001a258, 0x10001a387, 0x10001a440, 0x10001a4f9, 0x10001adc5]),
+        "windows-arm64": (0x140022270, [0x140022634, 0x140022bd0, 0x140022cd0, 0x140022d70, 0x140022e10, 0x140023660]),
+        "windows-x86_64": (0x140024130, [0x140024552, 0x140024aa8, 0x140024bd7, 0x140024c90, 0x140024d49, 0x140025615]),
     },
     "StreamRef": {
         "linux-arm64": (0x258f60, [0x258b6c, 0x258c44, 0x258d18]),
@@ -28,9 +28,9 @@ POSITIONS = {
 }
 WINDOWS = {
     "AddRef": {
-        "arm64": "e9124f03eb10d8726cc79967ba42c35220ba1089958d97a1f67faf05d755520e",
-        "x86_64": "cdd432d739656535d744ad91385335d5724db3f33f837657735074ca7e257080",
-        "riscv64": "cbd8b0a6a01a1ad88fc548997084531ea46e80c2abe94da92d8fc58fca6a94b1"
+        "arm64": "fc9a18605f71ac44fab0f9c87aee3db0ab706cf07c70792ce4437ef890ea2ad9",
+        "x86_64": "35a5b84ef7dbb2195cb65cf80b74d395aefdf798f27b2630752dfd69b74131d3",
+        "riscv64": "636add08772fbdfc8b570378980caa29a5ecbe9714606be5a9d274a7e4d4b515"
     },
     "StreamRef": {
         "arm64": "d366a9fbeea4ab368705eca26db4b46f9422a71b93be23a8a0cd21f5b17320b9",

@@ -67,7 +67,7 @@ def check_adapters(incoming, isa, instructions, protected):
         by_caller[edge["caller"]].append(edge)
     for caller, edges in by_caller.items():
         frame, flags = FRAMES[caller]
-        if caller == "quic_stream_out" and isa == "x86_64":
+        if caller in ("quic_stream_out", "quic_app_frames") and isa == "x86_64":
             frame = "out"
         setup, load = ADAPTERS[isa][frame]
         for edge, flag in zip(sorted(edges, key=lambda edge: int(edge["site"], 16)), flags):

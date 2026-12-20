@@ -28,7 +28,7 @@ variable {read : Address → BitVec 8}
 
 
 def putSite (p : Profile) (k : Fin 6) :=
-  (Vput.Registered.incoming p)[7+k.val]?.getD ⟨0,[],[]⟩
+  (Vput.Registered.incoming p)[6+k.val]?.getD ⟨0,[],[]⟩
 
 def putBlock (p : Profile) (k : Fin 6) : Address × List UInt8 :=
   let q := putSite p k
@@ -42,8 +42,8 @@ theorem putFacts (pr : Profile) (k : Fin 6) :
     putSite pr k ∈ Vput.Registered.incoming pr ∧
     (putBlock pr k).2.length = Vput.Registered.callExtent pr ∧
     partOf pr (putBlock pr k) = true := by
-  have idx : 7 + k.val < (Vput.Registered.incoming pr).length := by
-    have size : (Vput.Registered.incoming pr).length ≥ 13 := by cases pr <;> decide
+  have idx : 6 + k.val < (Vput.Registered.incoming pr).length := by
+    have size : (Vput.Registered.incoming pr).length ≥ 12 := by cases pr <;> decide
     omega
   have mem : putSite pr k ∈ Vput.Registered.incoming pr := by
     rw [putSite,List.getElem?_eq_getElem idx]

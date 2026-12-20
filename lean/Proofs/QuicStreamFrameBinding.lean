@@ -29,7 +29,7 @@ variable {read : Address → BitVec 8}
 
 
 def putSite (p : Profile) (k : Field) :=
-  (Vput.Registered.incoming p)[match k with | .streamID => 23 | .streamOffset => 24]?.getD ⟨0,[],[]⟩
+  (Vput.Registered.incoming p)[match k with | .streamID => 22 | .streamOffset => 23]?.getD ⟨0,[],[]⟩
 
 def putBlock (p : Profile) (k : Field) : Address × List UInt8 :=
   let q := putSite p k
@@ -43,7 +43,7 @@ theorem putFacts (pr : Profile) (k : Field) :
     putSite pr k ∈ Vput.Registered.incoming pr ∧
     (putBlock pr k).2.length = Vput.Registered.callExtent pr ∧
     partOf pr (putBlock pr k) = true := by
-  have idx : (match k with | .streamID => 23 | .streamOffset => 24) <
+  have idx : (match k with | .streamID => 22 | .streamOffset => 23) <
       (Vput.Registered.incoming pr).length := by cases k <;> cases pr <;> decide
   have mem : putSite pr k ∈ Vput.Registered.incoming pr := by
     unfold putSite

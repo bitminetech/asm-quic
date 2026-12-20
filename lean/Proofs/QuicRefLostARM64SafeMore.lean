@@ -269,7 +269,7 @@ theorem retireTraceSafe (e : Loaded l a) :
   rcases hit with rfl|rfl
   · apply siteBound g 164 (by decide)
     simp only [List.forall_mem_singleton,accessOK]
-    exact Or.inl (ref_scope e 4 4 (by decide) (by decide))
+    exact Or.inl (ref_scope e 8 8 (by decide) (by decide))
   · apply siteBound g 168 (by decide)
     simp only [List.forall_mem_singleton,accessOK]
     exact Or.inl ((a.input.field 224 (by decide) (by decide)).area g)

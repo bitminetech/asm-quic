@@ -907,7 +907,8 @@ quic_ref_lost(state, request) -> status
   smaller of its old value and the 48-bit start in the reference.
 - For MAX_DATA, MAX_STREAMS or HANDSHAKE_DONE, set `CF_MAX_DATA`,
   `CF_MAX_STREAMS` or `CF_DONE_FRAME` respectively. For RETIRE_CONNECTION_ID,
-  write the zero-extended 32-bit sequence number to `C_RETIRE_SEQ`.
+  restore the full sequence number from the little-endian u64 at byte
+  offset 8 of the frame reference to `C_RETIRE_SEQ`.
 - For STREAM, MAX_STREAM_DATA, RESET_STREAM or STOP_SENDING, look up
   the live slot once with `quic_ref_stream`. Ignore unsuccessful lookups.
   For STREAM, pass the 48-bit start, start plus the 16-bit length, and

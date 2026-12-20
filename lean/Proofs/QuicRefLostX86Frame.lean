@@ -54,12 +54,12 @@ def scalar (base : Address) (s : Cpu) : Nat → Cpu
   | 129 => atPC base 134 (write s .rcx 256)
   | 134 => atPC base 136 (cmp s .b (s.regs.rax &&& 255) 5)
   | 136 => atPC base (if s.flags.zf then 277 else 142) s
-  | 142 => atPC base 147 (write s .rcx 64)
-  | 147 => atPC base 149 (cmp s .b (s.regs.rax &&& 255) 6)
-  | 149 => atPC base (if s.flags.zf then 277 else 151) s
-  | 151 => atPC base 153 (cmp s .b (s.regs.rax &&& 255) 9)
-  | 153 => atPC base (if !s.flags.zf then 168 else 155) s
-  | 155 => atPC base 158 (write s .rcx (s.mem.readSize .d (s.regs.rbp + 4) &&& 0xffffffff))
+  | 142 => atPC base 146 (write s .rcx (Value.writeView .w s.regs.rcx 64))
+  | 146 => atPC base 148 (cmp s .b (s.regs.rax &&& 255) 6)
+  | 148 => atPC base (if s.flags.zf then 277 else 150) s
+  | 150 => atPC base 152 (cmp s .b (s.regs.rax &&& 255) 9)
+  | 152 => atPC base (if !s.flags.zf then 168 else 154) s
+  | 154 => atPC base 158 (write s .rcx (s.mem.readSize .q (s.regs.rbp + 8)))
   | 158 => atPC base 166 (store s .q (s.regs.r12 + 224) s.regs.rcx)
   | 166 => atPC base 282 s
   | 168 => atPC base 174 (write s .r13 4096)
@@ -149,12 +149,12 @@ private def listedInstr : Nat → Instr
   | 129 => ⟨.mov .d (.reg .rcx) (.imm 256), 5⟩
   | 134 => ⟨.bin .cmp .b (.reg .rax) (.imm 5), 2⟩
   | 136 => ⟨.jcc .e 135, 6⟩
-  | 142 => ⟨.mov .d (.reg .rcx) (.imm 64), 5⟩
-  | 147 => ⟨.bin .cmp .b (.reg .rax) (.imm 6), 2⟩
-  | 149 => ⟨.jcc .e 126, 2⟩
-  | 151 => ⟨.bin .cmp .b (.reg .rax) (.imm 9), 2⟩
-  | 153 => ⟨.jcc .ne 13, 2⟩
-  | 155 => ⟨.mov .d (.reg .rcx) (.mem {base := some .rbp, disp := 4}), 3⟩
+  | 142 => ⟨.mov .w (.reg .rcx) (.imm 64), 4⟩
+  | 146 => ⟨.bin .cmp .b (.reg .rax) (.imm 6), 2⟩
+  | 148 => ⟨.jcc .e 127, 2⟩
+  | 150 => ⟨.bin .cmp .b (.reg .rax) (.imm 9), 2⟩
+  | 152 => ⟨.jcc .ne 14, 2⟩
+  | 154 => ⟨.mov .q (.reg .rcx) (.mem {base := some .rbp, disp := 8}), 4⟩
   | 158 => ⟨.mov .q (.mem {base := some .r12, disp := 224}) (.reg .rcx), 8⟩
   | 166 => ⟨.jmp (.rel 114), 2⟩
   | 168 => ⟨.mov .d (.reg .r13) (.imm 4096), 6⟩
@@ -242,9 +242,9 @@ theorem retire_effect (base : Address) (s : Cpu) (off : Nat) (member : off ∈ x
     unfold Quic.HeapFree.X86_64.addr; bv_omega
   have eq136 : Quic.HeapFree.X86_64.addr base 136 + 141#64 = Quic.HeapFree.X86_64.addr base 277 := by
     unfold Quic.HeapFree.X86_64.addr; bv_omega
-  have eq149 : Quic.HeapFree.X86_64.addr base 149 + 128#64 = Quic.HeapFree.X86_64.addr base 277 := by
+  have eq148 : Quic.HeapFree.X86_64.addr base 148 + 129#64 = Quic.HeapFree.X86_64.addr base 277 := by
     unfold Quic.HeapFree.X86_64.addr; bv_omega
-  have eq153 : Quic.HeapFree.X86_64.addr base 153 + 15#64 = Quic.HeapFree.X86_64.addr base 168 := by
+  have eq152 : Quic.HeapFree.X86_64.addr base 152 + 16#64 = Quic.HeapFree.X86_64.addr base 168 := by
     unfold Quic.HeapFree.X86_64.addr; bv_omega
   have eq166 : Quic.HeapFree.X86_64.addr base 166 + 116#64 = Quic.HeapFree.X86_64.addr base 282 := by
     unfold Quic.HeapFree.X86_64.addr; bv_omega
@@ -274,8 +274,8 @@ theorem retire_effect (base : Address) (s : Cpu) (off : Nat) (member : off ∈ x
       Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.undefBit, Cpu.readMem, Cpu.writeMem,
       Cpu.setRip, Cpu.setRipChecked, Cpu.push, Cpu.popValue, Regs.get, Regs.set, Ea.addr, Ea.offset,
       Value.trunc, Value.zext, Value.writeView, Size.mask, atPC, write, cmp, sum, logic, store,
-      shift16, Flags.shiftCount, Flags.addResult, Flags.subResult, pc, addr, c198, c116, c282, c277, c168, c271, eq36, eq45, eq54, eq73, eq98, eq111, eq123, eq136, eq149, eq153, eq166, eq176, eq186, eq196, eq201, eq213, eq222, eq264, eq269, eq275, toSpace, toFind, toLoss, returning, allOnes, BitVec.and_assoc, BitVec.add_assoc, Scale.toVal, Cc.eval, BitVec.and_self]
-  all_goals try (split <;> simp [c198, c116, c282, c277, c168, c271, eq36, eq45, eq54, eq73, eq98, eq111, eq123, eq136, eq149, eq153, eq166, eq176, eq186, eq196, eq201, eq213, eq222, eq264, eq269, eq275, toSpace, toFind, toLoss])
+      shift16, Flags.shiftCount, Flags.addResult, Flags.subResult, pc, addr, c198, c116, c282, c277, c168, c271, eq36, eq45, eq54, eq73, eq98, eq111, eq123, eq136, eq148, eq152, eq166, eq176, eq186, eq196, eq201, eq213, eq222, eq264, eq269, eq275, toSpace, toFind, toLoss, returning, allOnes, BitVec.and_assoc, BitVec.add_assoc, Scale.toVal, Cc.eval, BitVec.and_self]
+  all_goals try (split <;> simp [c198, c116, c282, c277, c168, c271, eq36, eq45, eq54, eq73, eq98, eq111, eq123, eq136, eq148, eq152, eq166, eq176, eq186, eq196, eq201, eq213, eq222, eq264, eq269, eq275, toSpace, toFind, toLoss])
   all_goals try (simp [Mem.readSize, Mem.readN, Size.bytes, BitVec.and_self])
   all_goals try (simp only [Quic.HeapFree.X86_64.addr, BitVec.add_assoc] at *; bv_omega)
   all_goals try (congr 1; unfold Quic.HeapFree.X86_64.addr; bv_omega)

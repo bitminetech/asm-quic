@@ -89,8 +89,8 @@ manifest `trusted/artifacts-47b5969/runners.json`, SHA-256
 `5666039649970fc9264d1d66b3b736940f4b3e7a62e7ad4c46490fe38a2e7150`.
 It records tool hashes and the exact artifact hash and size for each profile.
 
-Each image has 25 direct calls. The registration covers three sites in
-`quic_tp_int`, one in `quic_packet_build`, three in `quic_frames_out`, six
+Each image has 24 direct calls. The registration covers three sites in
+`quic_tp_int`, one in `quic_packet_build`, two in `quic_frames_out`, six
 in `quic_ack_frame`, three in `quic_app_frames`, seven in `quic_stream_out`
 and two in `quic_stream_frame`. Leaf and continuation bytes agree with the
 earlier `fd795d2` runners. The registered relative calls use the

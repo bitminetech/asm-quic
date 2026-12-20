@@ -125,51 +125,53 @@ theorem probe5 (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing a s
   by_cases eq : tag a = 5 <;> simp [eq,p]
 
 def probe6Trace (p : Buffers) : List Event :=
-  [⟨addr p.entry 142,5,[]⟩,⟨addr p.entry 147,2,[]⟩,⟨addr p.entry 149,2,[]⟩]
+  [⟨addr p.entry 142,4,[]⟩,⟨addr p.entry 146,2,[]⟩,⟨addr p.entry 148,2,[]⟩]
 
-theorem probe6 (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing a s 142) :
+theorem probe6 (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing a s 142) (prev : s.regs.rcx = 256) :
     ∃ t, Steps (buffers a).entry (probe6Trace (buffers a)) s t ∧
-      Testing a t (if tag a = 6 then 277 else 151) ∧ t.regs.rcx = 64 := by
+      Testing a t (if tag a = 6 then 277 else 150) ∧ t.regs.rcx = 64 := by
   let p := buffers a
   have image := h.image e
   have code := canonical_code e
   let u := scalar p.entry s 142
-  let v := scalar p.entry u 147
+  let v := scalar p.entry u 146
   have path := scalarStep (s := s) 142 (by decide) image h.pc h.running code
         targets.space targets.lookup targets.stream (by intro ne; contradiction)
-      (scalarStep (s := u) 147 (by decide) image rfl h.running code
+      (scalarStep (s := u) 146 (by decide) image rfl h.running code
         targets.space targets.lookup targets.stream (by intro ne; contradiction)
-      (scalarStep (s := v) 149 (by decide) image rfl h.running code
-        targets.space targets.lookup targets.stream (by intro ne; contradiction) (.stop (scalar p.entry v 149))))
+      (scalarStep (s := v) 148 (by decide) image rfl h.running code
+        targets.space targets.lookup targets.stream (by intro ne; contradiction) (.stop (scalar p.entry v 148))))
   have flag : v.flags.zf = decide (tag a = 6) := by
     change (Flags.sub .b (s.regs.rax &&& 255) 6 u.flags).zf = _
     rw [h.value,compare6]
   refine ⟨_,path,⟨⟨⟨h.running,h.sp,h.fixed,h.saved,h.writes⟩,
-    h.state,h.arg,h.base,h.refPtr,h.connPtr,h.stack⟩,?_,h.value⟩,rfl⟩
-  change addr p.entry (if v.flags.zf then 277 else 151) = _
-  rw [flag]
-  by_cases eq : tag a = 6 <;> simp [eq,p]
+    h.state,h.arg,h.base,h.refPtr,h.connPtr,h.stack⟩,?_,h.value⟩,?_⟩
+  · change addr p.entry (if v.flags.zf then 277 else 150) = _
+    rw [flag]
+    by_cases eq : tag a = 6 <;> simp [eq,p]
+  · change Value.writeView .w s.regs.rcx 64 = 64
+    rw [prev]; rfl
 
 def probe9Trace (p : Buffers) : List Event :=
-  [⟨addr p.entry 151,2,[]⟩,⟨addr p.entry 153,2,[]⟩]
+  [⟨addr p.entry 150,2,[]⟩,⟨addr p.entry 152,2,[]⟩]
 
-theorem probe9 (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing a s 151) :
+theorem probe9 (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing a s 150) :
     ∃ t, Steps (buffers a).entry (probe9Trace (buffers a)) s t ∧
-      Testing a t (if tag a = 9 then 155 else 168) ∧ True := by
+      Testing a t (if tag a = 9 then 154 else 168) ∧ True := by
   let p := buffers a
   have image := h.image e
   have code := canonical_code e
-  let v := scalar p.entry s 151
-  have path := scalarStep (s := s) 151 (by decide) image h.pc h.running code
+  let v := scalar p.entry s 150
+  have path := scalarStep (s := s) 150 (by decide) image h.pc h.running code
         targets.space targets.lookup targets.stream (by intro ne; contradiction)
-      (scalarStep (s := v) 153 (by decide) image rfl h.running code
-        targets.space targets.lookup targets.stream (by intro ne; contradiction) (.stop (scalar p.entry v 153)))
+      (scalarStep (s := v) 152 (by decide) image rfl h.running code
+        targets.space targets.lookup targets.stream (by intro ne; contradiction) (.stop (scalar p.entry v 152)))
   have flag : v.flags.zf = decide (tag a = 9) := by
     change (Flags.sub .b (s.regs.rax &&& 255) 9 s.flags).zf = _
     rw [h.value,compare9]
   refine ⟨_,path,⟨⟨⟨h.running,h.sp,h.fixed,h.saved,h.writes⟩,
     h.state,h.arg,h.base,h.refPtr,h.connPtr,h.stack⟩,?_,h.value⟩,trivial⟩
-  change addr p.entry (if !v.flags.zf then 168 else 155) = _
+  change addr p.entry (if !v.flags.zf then 168 else 154) = _
   rw [flag]
   by_cases eq : tag a = 9 <;> simp [eq,p]
 

@@ -22,7 +22,7 @@ def Grant (s : State) : Nat → Prop
   | 23 => s.mem.canRead (r s (g 20) + 8) 8 = true
   | 25 => s.mem.canRead (r s (g 0) + 384) 8 = true
   | 28 => s.mem.canWrite (r s (g 0) + 384) 8 = true
-  | 41 => s.mem.canRead (r s (g 20) + 4) 4 = true
+  | 41 => s.mem.canRead (r s (g 20) + 8) 8 = true
   | 42 => s.mem.canWrite (r s (g 21) + 224) 8 = true
   | 55 => s.spAligned = true ∧ s.mem.canRead (s.sp + 64) 8 = true
   | 59 => s.mem.canRead (r s (g 20) + 8) 8 = true
@@ -86,7 +86,7 @@ def scalar (s : State) (i : Nat) : State :=
   | 38 => (program 0).evalInst (.bCond .EQ 144) s
   | 39 => (program 0).evalInst (.addSubImm .W32 .SUBS .xzr (g 9) 9 false) s
   | 40 => (program 0).evalInst (.bCond .NE 16) s
-  | 41 => write (g 10) ((s.mem.read32 (r s (g 20) + 4)).setWidth 64)
+  | 41 => write (g 10) (s.mem.read64 (r s (g 20) + 8))
   | 42 => (s.setMem (s.mem.write64 (r s (g 21) + 224) (r s (g 10)))).advancePC
   | 43 => s.setPC (s.pc + 136)
   | 44 => write (g 22) 0x1000

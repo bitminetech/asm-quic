@@ -9,7 +9,7 @@ open Quic.Put24.Contract (Profile Load LoadPreserved ExternalAction Timing)
 def callCount : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 94
   | .linuxArm | .windowsArm | .macosArm => 91
-  | .linuxRV => 100
+  | .linuxRV => 99
 
 def imageSize : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 11

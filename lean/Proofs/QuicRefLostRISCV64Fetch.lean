@@ -70,7 +70,7 @@ def instructionAt : Nat → instruction
   | 128 => .BTYPE (106, r 7, r 5, .BEQ)
   | 132 => .C_LI (9, r 7)
   | 134 => .BTYPE (14, r 7, r 5, .BNE)
-  | 138 => .LOAD (4, r 8, r 6, true, 4)
+  | 138 => .LOAD (8, r 8, r 6, false, 8)
   | 142 => .STORE (224, r 6, r 18, 8)
   | 146 => .C_J 50
   | 148 => .C_LUI (1, r 19)

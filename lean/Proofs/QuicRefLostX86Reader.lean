@@ -83,26 +83,16 @@ theorem state_read64 (h : View (buffers a) (arena a s) (arena a a.initial)) (e :
   simp
 
 def retireIndex (a : Invocation os) :=
-  BitVec.ofNat 64 (readLE (arena a a.initial) ((input a).toNat+4) 4)
+  BitVec.ofNat 64 (readLE (arena a a.initial) ((input a).toNat+8) 8)
 
 theorem retire_read (e : Loaded l a) (h : Gate a s) :
-    s.mem.readSize .d (frameRef a + 4) &&& 0xffffffff = retireIndex a := by
+    s.mem.readSize .q (frameRef a + 8) = retireIndex a := by
   have fit := ref_fit a
-  have eq := state_read32 (i := (input a).toNat+4) (h.view e) e (by omega)
-  have pos : (buffers a).state + BitVec.ofNat 64 ((input a).toNat+4) = frameRef a + 4 := by
+  have eq := state_read64 (i := (input a).toNat+8) (h.view e) e (by omega)
+  have pos : (buffers a).state + BitVec.ofNat 64 ((input a).toNat+8) = frameRef a + 8 := by
     simp [frameRef,BitVec.ofNat_add,BitVec.add_assoc]
   dsimp only at eq
   rw [pos] at eq
-  have bound := StreamDropRx.readLE_bound (arena a a.initial) ((input a).toNat+4) 4
-  change _ < 2^32 at bound
-  have low (w : BitVec 64) : w &&& 0xffffffff = (w.setWidth 32).setWidth 64 := by
-    apply BitVec.eq_of_toNat_eq
-    rw [BitVec.toNat_and,BitVec.toNat_setWidth,BitVec.toNat_setWidth]
-    change w.toNat &&& (2^32-1) = _
-    rw [Nat.and_two_pow_sub_one_eq_mod]
-    omega
-  rw [low,eq]
-  apply BitVec.eq_of_toNat_eq
-  simp only [retireIndex,BitVec.toNat_setWidth,BitVec.toNat_ofNat,Nat.mod_eq_of_lt bound]
+  exact eq
 
 end Quic.RefLost.X86_64

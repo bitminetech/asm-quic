@@ -26,7 +26,7 @@ variable {a : Invocation} {l : Load .linuxRV} {s t : RAMMachine} {p : Buffers}
 
 
 def retireTrace (p : Buffers) (ref conn : Address) : List Event :=
-  [event p 138 [(.read,ref + 4,4)], event p 142 [(.write,conn + 224,8)]]
+  [event p 138 [(.read,ref + 8,8)], event p 142 [(.write,conn + 224,8)]]
 
 theorem retire_store (e : Loaded l a) (h : Testing a s 138) :
     let p := buffers a
@@ -40,17 +40,17 @@ theorem retire_store (e : Loaded l a) (h : Testing a s 138) :
   have read := retire_read e h.toGate
   have base : p.entry = l.actualEntry := buffer_entry e
   have pc : At (a := a) l s 138 := ⟨by rw [← base];exact h.pc,h.fixed⟩
-  have scope : canRead p (frameRef a + 4) 4 := by
-    refine ⟨by decide,?_,.inl (ref_scope e 4 4 (by decide) (by decide))⟩
+  have scope : canRead p (frameRef a + 8) 8 := by
+    refine ⟨by decide,?_,.inl (ref_scope e 8 8 (by decide) (by decide))⟩
     have align := e.geometry.aligned.1
     have off : (input a).toNat % 8 = 0 := a.input.layout.refAligned
     rw [BitVec.toNat_add,ref_nat e]
-    change (_ + 4) % (2^64) % 4 = 0
+    change (_ + 8) % (2^64) % 8 = 0
     omega
   have grant : canWrite p (connection a + 224) 8 :=
     ⟨by decide,f.aligned e.geometry,.inl (f.area e.geometry)⟩
-  have rd := one_load_u4 (src := 8) (dst := 6) e pc (by decide) (by decide) (by decide)
-    (frameRef a) h.refPtr 4 rfl (frameRef a + 4) rfl scope
+  have rd := one_load8 (src := 8) (dst := 6) e pc (by decide) (by decide) (by decide)
+    (frameRef a) h.refPtr 8 rfl (frameRef a + 8) rfl scope
   dsimp only at rd
   rw [read] at rd
   let u := regStep l.actualEntry 138 s 6 (retireIndex a)

@@ -202,9 +202,9 @@ theorem probe6TraceSafe (e : Loaded l a) :
   intro ev hit
   simp only [probe6Trace,List.mem_cons,List.not_mem_nil,or_false] at hit
   rcases hit with rfl|rfl|rfl
-  · apply siteBound g 142 5 (by decide) (by decide); simp
-  · apply siteBound g 147 2 (by decide) (by decide); simp
-  · apply siteBound g 149 2 (by decide) (by decide); simp
+  · apply siteBound g 142 4 (by decide) (by decide); simp
+  · apply siteBound g 146 2 (by decide) (by decide); simp
+  · apply siteBound g 148 2 (by decide) (by decide); simp
 
 theorem probe9TraceSafe (e : Loaded l a) :
     ∀ ev ∈ probe9Trace (buffers a), allowed os.profile (buffers a) ev := by
@@ -213,8 +213,8 @@ theorem probe9TraceSafe (e : Loaded l a) :
   intro ev hit
   simp only [probe9Trace,List.mem_cons,List.not_mem_nil,or_false] at hit
   rcases hit with rfl|rfl
-  · apply siteBound g 151 2 (by decide) (by decide); simp
-  · apply siteBound g 153 2 (by decide) (by decide); simp
+  · apply siteBound g 150 2 (by decide) (by decide); simp
+  · apply siteBound g 152 2 (by decide) (by decide); simp
 
 theorem probe4TraceSafe (e : Loaded l a) :
     ∀ ev ∈ probe4Trace (buffers a), allowed os.profile (buffers a) ev := by
@@ -268,9 +268,9 @@ theorem retireTraceSafe (e : Loaded l a) :
   intro ev hit
   simp only [retireTrace,List.mem_cons,List.not_mem_nil,or_false] at hit
   rcases hit with rfl|rfl
-  · apply siteBound g 155 3 (by decide) (by decide)
+  · apply siteBound g 154 4 (by decide) (by decide)
     simp only [List.forall_mem_singleton,accessOK]
-    exact Or.inl (ref_scope e 4 4 (by decide) (by decide))
+    exact Or.inl (ref_scope e 8 8 (by decide) (by decide))
   · apply siteBound g 158 8 (by decide) (by decide)
     simp only [List.forall_mem_singleton,accessOK]
     exact Or.inl ((a.input.field 224 (by decide) (by decide)).area g)

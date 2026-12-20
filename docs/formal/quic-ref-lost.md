@@ -9,6 +9,12 @@ a live slot and the decoded byte range and FIN bit to
 word. Unknown tags and stale stream references have no effect.
 Every permitted call returns zero.
 
+RETIRE_CONNECTION_ID stores the sequence number in bytes 8 through 15
+of the recovery reference. The writer and loss handler use the same
+little-endian word. The previous four-byte representation truncated
+sequence numbers above 2^32 − 1. The runner checks both sides of that
+boundary and the maximum 62-bit sequence number.
+
 ## Entry and ownership
 
 The [input contract](../../lean/Expected/QuicRefLostContract.lean)

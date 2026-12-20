@@ -380,7 +380,7 @@
 .set FR_DONE, 6                         /* HANDSHAKE_DONE */
 .set FR_RESET, 7                        /* RESET_STREAM */
 .set FR_STOP, 8                         /* STOP_SENDING */
-.set FR_RETIRE, 9                       /* RETIRE_CONNECTION_ID: the value is the sequence number */
+.set FR_RETIRE, 9                       /* RETIRE_CONNECTION_ID: bytes 8..15 hold the sequence number */
 
 /* ---------------------------------------------------------------- Streams */
 

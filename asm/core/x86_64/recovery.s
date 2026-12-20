@@ -486,12 +486,13 @@ LOCAL_FUNCTION quic_ref_lost
     mov     $CF_MAX_STREAMS, %ecx
     cmp     $FR_MAX_STREAMS, %al
     je      7f
-    mov     $CF_DONE_FRAME, %ecx
+    /* The preceding 32-bit assignment zeroes the upper bits. */
+    movw    $CF_DONE_FRAME, %cx
     cmp     $FR_DONE, %al
     je      7f
     cmp     $FR_RETIRE, %al
     jne     3f
-    movl    4(%rbp), %ecx
+    mov     8(%rbp), %rcx
     mov     %rcx, C_RETIRE_SEQ(%r12)
     jmp     9f
 3:  mov     $SF_MSD, %r13d

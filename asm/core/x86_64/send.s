@@ -583,12 +583,14 @@ END_FUNCTION quic_add_ref
 .endm
 
 .macro ADD_SIMPLE_REF kind, value=
-    movq    $\kind, SC_FRAME(%r14)
+    movq    $\kind, 32(%rsp)
     .ifnb \value
-    movl    \value, (SC_FRAME + 4)(%r14)
+    mov     \value, 40(%rsp)
+    .else
+    movq    $0, 40(%rsp)
     .endif
-    movq    $0, (SC_FRAME + 8)(%r14)
-    REF_ARGS
+    mov     %r14, %rdi
+    lea     32(%rsp), %rsi
     call    quic_add_ref
 .endm
 
@@ -662,12 +664,7 @@ LOCAL_FUNCTION quic_frames_out
     cmp     $SPACE_APP, %rbp
     jne     22f
     movb    $0x1D, (%r12)                   /* the application's close */
-    lea     1(%r12), %rdi
-    mov     C_ERROR(%rbx), %rsi
-    QUIC_VPUT_WIRE 64
-    movb    $0, (%rax)
-    lea     1(%rax), %r12
-    jmp     23f
+    jmp     25f
 22: movb    $0x1C, (%r12)                   /* in Initial and Handshake: APPLICATION_ERROR */
     movb    $0x0C, 1(%r12)
     movb    $0, 2(%r12)
@@ -675,12 +672,15 @@ LOCAL_FUNCTION quic_frames_out
     add     $4, %r12
     jmp     23f
 21: movb    $0x1C, (%r12)
-    lea     1(%r12), %rdi
+25: lea     1(%r12), %rdi
     mov     C_ERROR(%rbx), %rsi
     QUIC_VPUT_WIRE 64
     movb    $0, (%rax)
-    movb    $0, 1(%rax)
-    lea     2(%rax), %r12
+    lea     1(%rax), %r12
+    testq   $CF_APP_CLOSE, C_FLAGS(%rbx)
+    jnz     23f
+    movb    $0, (%r12)
+    inc     %r12
 23: cmp     $SPACE_APP, %rbp                /* every space with keys gets one; the flag goes with the last */
     je      24f
     mov     $SPACE_APP, %esi
@@ -764,8 +764,26 @@ LOCAL_FUNCTION quic_frames_out
     jne     80f
     cmpq    $CS_ACTIVE, C_STATE(%rbx)
     jne     80f
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, (%rsp)
+    mov     SC_SPREC(%r14), %rax
+    mov     SP_FLAGS(%rax), %rax
+    mov     %rax, 8(%rsp)
+    mov     %r13, %rax
+    sub     %r12, %rax
+    mov     %rax, 16(%rsp)
+    mov     %r12, %rax
+    and     $7, %eax
+    mov     %rax, 24(%rsp)
+    mov     %r15, %rdi
+    mov     %rsp, %rsi
+    mov     SC_PACKET(%r14), %rdx
+    mov     %r12, %rcx
+    and     $-8, %rcx
+    lea     32(%rsp), %r8
     call    quic_app_frames
-    mov     %rax, %r12
+    add     32(%rsp), %r12
 80: /* PING: a probe, or a keep-alive, with no other ack-eliciting frame */
     mov     SC_PACKET(%r14), %rax
     testq   $SRF_ELICIT, PK_FLAGS(%rax)
@@ -941,27 +959,67 @@ LOCAL_FUNCTION quic_app_pending
     ret
 END_FUNCTION quic_app_pending
 
+.macro OUT_GATE need=1
+    movq    $\need, 48(%rsp)
+    mov     %rbx, %rdi
+    lea     PK_FLAGS(%r14), %rsi
+    lea     112(%rsp), %rdx
+    lea     48(%rsp), %rcx
+    lea     56(%rsp), %r8
+    call    quic_may_elicit
+    mov     56(%rsp), %rax
+.endm
+
+.macro APP_FIELD field
+    mov     \field(%rbx), %rax
+    mov     %rax, (%rsp)
+    mov     %rsp, %rdi
+    lea     8(%rsp), %rsi
+    lea     16(%rsp), %rdx
+    call    quic_vput
+    test    %eax, %eax
+    jz      97f
+    ud2
+97: mov     %r12, %rdi
+    lea     24(%rsp), %rsi
+    mov     16(%rsp), %rcx
+    rep movsb
+    mov     %rdi, %r12
+.endm
+
 /*
- * quic_app_frames() -> the position after the frames of the Application
- * space that are not ACK, CRYPTO or PING. r12 position, r13 end.
- * X23 the sequence to retire, then the next stream.
+ * quic_app_frames(state, request, packet, output, advance) -> QUIC_OK
+ * Request words: connection offset, space flags, room, skip.
+ * Send pending controls, then visit each stream in connection order.
  */
 LOCAL_FUNCTION quic_app_frames
-    ENTER   STREAM_PTR_LOCALS, 64
+    ENTER   0, 80
+    mov     %rdi, %r15
+    mov     %rdx, %r14
+    mov     %r8, 96(%rsp)
+    mov     24(%rsi), %r12
+    add     %rcx, %r12
+    mov     %r12, 104(%rsp)
+    mov     16(%rsi), %r13
+    add     %r12, %r13
+    mov     8(%rsi), %rax
+    mov     %rax, 112(%rsp)
+    mov     (%rsi), %rbx
+    add     %r15, %rbx
+    movq    $8, 8(%rsp)
     /* HANDSHAKE_DONE */
     testq   $CF_DONE_FRAME, C_FLAGS(%rbx)
     jz      1f
     cmp     %r13, %r12
     jae     1f
-    MAY_ELICIT 1, 48
+    OUT_GATE 1
     test    %rax, %rax
     jz      1f
     movb    $0x1E, (%r12)
     inc     %r12
     andq    $~CF_DONE_FRAME, C_FLAGS(%rbx)
     ADD_SIMPLE_REF FR_DONE
-    mov     SC_PACKET(%r14), %rdi
-    add     $PK_FLAGS, %rdi
+    lea     PK_FLAGS(%r14), %rdi
     call    quic_elicit
 1:  /* PATH_RESPONSE */
     testq   $CF_CHALLENGE, C_FLAGS(%rbx)
@@ -970,7 +1028,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     %r12, %rax
     cmp     $9, %rax
     jb      2f
-    MAY_ELICIT 0, 48
+    OUT_GATE 0
     test    %rax, %rax
     jz      2f
     movb    $0x1B, (%r12)
@@ -978,31 +1036,27 @@ LOCAL_FUNCTION quic_app_frames
     mov     %rax, 1(%r12)
     add     $9, %r12
     andq    $~CF_CHALLENGE, C_FLAGS(%rbx)
-    mov     SC_PACKET(%r14), %rdi
-    add     $PK_FLAGS, %rdi
+    lea     PK_FLAGS(%r14), %rdi
     call    quic_elicit
 2:  /* RETIRE_CONNECTION_ID */
     mov     C_RETIRE_SEQ(%rbx), %rax
-    mov     %rax, X23(%rsp)
+    mov     %rax, 64(%rsp)
     cmp     $-1, %rax
     je      3f
     mov     %r13, %rax
     sub     %r12, %rax
     cmp     $9, %rax
     jb      3f
-    MAY_ELICIT 1, 48
+    OUT_GATE 1
     test    %rax, %rax
     jz      3f
     movb    $0x19, (%r12)
-    lea     1(%r12), %rdi
-    mov     X23(%rsp), %rsi
-    QUIC_VPUT_WIRE 32
-    mov     %rax, %r12
+    inc     %r12
+    APP_FIELD C_RETIRE_SEQ
     movq    $NONE, C_RETIRE_SEQ(%rbx)
-    mov     X23(%rsp), %rcx
-    ADD_SIMPLE_REF FR_RETIRE, %ecx
-    mov     SC_PACKET(%r14), %rdi
-    add     $PK_FLAGS, %rdi
+    mov     64(%rsp), %rcx
+    ADD_SIMPLE_REF FR_RETIRE, %rcx
+    lea     PK_FLAGS(%r14), %rdi
     call    quic_elicit
 3:  /* MAX_DATA */
     testq   $CF_MAX_DATA, C_FLAGS(%rbx)
@@ -1011,18 +1065,15 @@ LOCAL_FUNCTION quic_app_frames
     sub     %r12, %rax
     cmp     $9, %rax
     jb      4f
-    MAY_ELICIT 1, 48
+    OUT_GATE 1
     test    %rax, %rax
     jz      4f
     movb    $0x10, (%r12)
-    lea     1(%r12), %rdi
-    mov     C_RX_MAX(%rbx), %rsi
-    QUIC_VPUT_WIRE 32
-    mov     %rax, %r12
+    inc     %r12
+    APP_FIELD C_RX_MAX
     andq    $~CF_MAX_DATA, C_FLAGS(%rbx)
     ADD_SIMPLE_REF FR_MAX_DATA
-    mov     SC_PACKET(%r14), %rdi
-    add     $PK_FLAGS, %rdi
+    lea     PK_FLAGS(%r14), %rdi
     call    quic_elicit
 4:  /* MAX_STREAMS */
     testq   $CF_MAX_STREAMS, C_FLAGS(%rbx)
@@ -1031,28 +1082,25 @@ LOCAL_FUNCTION quic_app_frames
     sub     %r12, %rax
     cmp     $9, %rax
     jb      5f
-    MAY_ELICIT 1, 48
+    OUT_GATE 1
     test    %rax, %rax
     jz      5f
     movb    $0x12, (%r12)
-    lea     1(%r12), %rdi
-    mov     C_PEER_MAX(%rbx), %rsi
-    QUIC_VPUT_WIRE 32
-    mov     %rax, %r12
+    inc     %r12
+    APP_FIELD C_PEER_MAX
     andq    $~CF_MAX_STREAMS, C_FLAGS(%rbx)
     ADD_SIMPLE_REF FR_MAX_STREAMS
-    mov     SC_PACKET(%r14), %rdi
-    add     $PK_FLAGS, %rdi
+    lea     PK_FLAGS(%r14), %rdi
     call    quic_elicit
 5:  /* The streams, in list order. */
     mov     C_STREAM_HEAD(%rbx), %rax
-    mov     %rax, X23(%rsp)
-6:  mov     X23(%rsp), %rdi
+    mov     %rax, 64(%rsp)
+6:  mov     64(%rsp), %rdi
     cmp     $-1, %rdi
     je      9f
-    STREAM_PTR 0, 64
+    STREAM_PTR 0, 48
     mov     S_NEXT(%rax), %rcx
-    mov     %rcx, X23(%rsp)
+    mov     %rcx, 64(%rsp)
     cmpq    $-1, S_ID(%rax)
     je      6b
     sub     %r15, %rax
@@ -1060,8 +1108,7 @@ LOCAL_FUNCTION quic_app_frames
     mov     %rbx, %rax
     sub     %r15, %rax
     mov     %rax, 16(%rsp)
-    mov     SC_SPREC(%r14), %rax
-    mov     SP_FLAGS(%rax), %rax
+    mov     112(%rsp), %rax
     mov     %rax, 24(%rsp)
     mov     %r13, %rax
     sub     %r12, %rax
@@ -1071,29 +1118,23 @@ LOCAL_FUNCTION quic_app_frames
     mov     %rax, 40(%rsp)
     mov     %r15, %rdi
     lea     8(%rsp), %rsi
-    mov     SC_PACKET(%r14), %rdx
+    mov     %r14, %rdx
     mov     %r12, %rcx
     and     $-8, %rcx
     lea     48(%rsp), %r8
     call    quic_stream_out
     add     48(%rsp), %r12
     jmp     6b
-9:  mov     %r12, %rax
-    LEAVE   STREAM_PTR_LOCALS, 64
+9:  sub     104(%rsp), %r12
+    mov     96(%rsp), %rax
+    mov     %r12, (%rax)
+    xor     %eax, %eax
+    LEAVE   0, 80
 END_FUNCTION quic_app_frames
+    .space  80, 0  /* Keep following linked helpers at their established addresses. */
 
 /* The gate, varint and control-reference arguments occupy private stack
  * slots. Every varint fits the shared eight-byte staging capacity. */
-.macro OUT_GATE
-    movq    $(1), 48(%rsp)
-    mov     %rbx, %rdi
-    lea     PK_FLAGS(%r14), %rsi
-    lea     112(%rsp), %rdx
-    lea     48(%rsp), %rcx
-    lea     56(%rsp), %r8
-    call    quic_may_elicit
-    mov     56(%rsp), %rax
-.endm
 
 .macro STREAM_REF kind
     movq    $\kind, 40(%rsp)

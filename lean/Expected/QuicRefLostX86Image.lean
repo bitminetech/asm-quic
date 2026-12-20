@@ -97,18 +97,16 @@ def decode : List UInt8 → Option Instr
     some ⟨.bin .cmp .b (.reg .rax) (.imm 5), 2⟩
   | 0x0f :: 0x84 :: 0x87 :: 0x00 :: 0x00 :: 0x00 :: _ =>
     some ⟨.jcc .e 135, 6⟩
-  | 0xb9 :: 0x40 :: 0x00 :: 0x00 :: 0x00 :: _ =>
-    some ⟨.mov .d (.reg .rcx) (.imm 64), 5⟩
+  | 0x66 :: 0xb9 :: 0x40 :: 0x00 :: _ =>
+    some ⟨.mov .w (.reg .rcx) (.imm 64), 4⟩
   | 0x3c :: 0x06 :: _ =>
     some ⟨.bin .cmp .b (.reg .rax) (.imm 6), 2⟩
-  | 0x74 :: 0x7e :: _ =>
-    some ⟨.jcc .e 126, 2⟩
+  | 0x74 :: 0x7f :: _ =>
+    some ⟨.jcc .e 127, 2⟩
   | 0x3c :: 0x09 :: _ =>
     some ⟨.bin .cmp .b (.reg .rax) (.imm 9), 2⟩
-  | 0x75 :: 0x0d :: _ =>
-    some ⟨.jcc .ne 13, 2⟩
-  | 0x8b :: 0x4d :: 0x04 :: _ =>
-    some ⟨.mov .d (.reg .rcx) (.mem {base := some .rbp, disp := 4}), 3⟩
+  | 0x75 :: 0x0e :: _ =>
+    some ⟨.jcc .ne 14, 2⟩
   | 0x49 :: 0x89 :: 0x8c :: 0x24 :: 0xe0 :: 0x00 :: 0x00 :: 0x00 :: _ =>
     some ⟨.mov .q (.mem {base := some .r12, disp := 224}) (.reg .rcx), 8⟩
   | 0xeb :: 0x72 :: _ =>
@@ -202,7 +200,7 @@ def observe (base : Address) (off : Nat) (s : Cpu) : Event :=
     | 79 => [(.read, s.regs.rbp + 8, 8)]
     | 91 => [(.read, s.regs.rax + 384, 8)]
     | 104 => [(.write, s.regs.rax + 384, 8)]
-    | 155 => [(.read, s.regs.rbp + 4, 4)]
+    | 154 => [(.read, s.regs.rbp + 8, 8)]
     | 158 => [(.write, s.regs.r12 + 224, 8)]
     | 201 => [(.write, s.regs.rsp - 8, 8)]
     | 206 => [(.read, s.regs.rsp, 8)]

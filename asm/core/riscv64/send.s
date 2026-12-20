@@ -613,14 +613,12 @@ END_FUNCTION quic_add_ref
     addi    a1, s10, SC_FRAME
 .endm
 
-.macro ADD_SIMPLE_REF kind, value=
+.macro ADD_SIMPLE_REF kind, value=zero
     li      t0, \kind
-    sd      t0, SC_FRAME(s10)
-    .ifnb \value
-    sw      \value, (SC_FRAME + 4)(s10)
-    .endif
-    sd      zero, (SC_FRAME + 8)(s10)
-    REF_ARGS
+    sd      t0, (FL + 32)(sp)
+    sd      \value, (FL + 40)(sp)
+    mv      a0, s5
+    addi    a1, sp, (FL + 32)
     call    quic_add_ref
 .endm
 
@@ -696,13 +694,7 @@ LOCAL_FUNCTION quic_frames_out
     li      t1, SPACE_APP
     bne     s2, t1, 22f
     li      t0, 0x1D                        # the application's close
-    sb      t0, 0(s3)
-    addi    a0, s3, 1
-    ld      a1, C_ERROR(s1)
-    QUIC_VPUT_WIRE (FL + 32)
-    sb      zero, 0(a0)
-    addi    s3, a0, 1
-    j       23f
+    j       25f
 22: li      t0, 0x1C                        # in Initial and Handshake: APPLICATION_ERROR
     sb      t0, 0(s3)
     li      t0, 0x0C
@@ -712,13 +704,17 @@ LOCAL_FUNCTION quic_frames_out
     addi    s3, s3, 4
     j       23f
 21: li      t0, 0x1C
-    sb      t0, 0(s3)
+25: sb      t0, 0(s3)
     addi    a0, s3, 1
     ld      a1, C_ERROR(s1)
     QUIC_VPUT_WIRE (FL + 32)
     sb      zero, 0(a0)
-    sb      zero, 1(a0)
-    addi    s3, a0, 2
+    addi    s3, a0, 1
+    ld      t0, C_FLAGS(s1)
+    andi    t0, t0, CF_APP_CLOSE
+    bnez    t0, 23f
+    sb      zero, 0(s3)
+    addi    s3, s3, 1
 23: li      t0, SPACE_APP                   # every space with keys gets one; the flag goes with the last
     beq     s2, t0, 24f
     li      a1, SPACE_APP
@@ -800,8 +796,22 @@ LOCAL_FUNCTION quic_frames_out
     ld      t0, C_STATE(s1)
     li      t1, CS_ACTIVE
     bne     t0, t1, 80f
+    sub     t0, s1, s9
+    sd      t0, FL(sp)
+    ld      t0, SP_FLAGS(s8)
+    sd      t0, (FL + 8)(sp)
+    sub     t0, s4, s3
+    sd      t0, (FL + 16)(sp)
+    andi    t0, s3, 7
+    sd      t0, (FL + 24)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    mv      a2, s5
+    andi    a3, s3, -8
+    addi    a4, sp, (FL + 32)
     call    quic_app_frames
-    mv      s3, a0
+    ld      t0, (FL + 32)(sp)
+    add     s3, s3, t0
 80: /* PING: a probe, or a keep-alive, with no other ack-eliciting frame */
     ld      t0, PK_FLAGS(s5)
     andi    t0, t0, SRF_ELICIT
@@ -831,6 +841,7 @@ LOCAL_FUNCTION quic_frames_out
 90: mv      a0, s3
     LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 96
 END_FUNCTION quic_frames_out
+    .space  32, 0  /* Keep following linked helpers at their established addresses. */
 
 /*
  * quic_ack_frame(space, request, packet, next) -> status.
@@ -984,13 +995,43 @@ LOCAL_FUNCTION quic_app_pending
     ret
 END_FUNCTION quic_app_pending
 
+.macro APP_FIELD field
+    LDX     t0, s1, \field
+    sd      t0, FL(sp)
+    addi    a0, sp, FL
+    addi    a1, sp, (FL + 8)
+    addi    a2, sp, (FL + 16)
+    call    quic_vput
+    ld      a1, (FL + 16)(sp)
+    addi    a2, sp, (FL + 24)
+97: lbu     a3, 0(a2)
+    sb      a3, 0(s3)
+    addi    a2, a2, 1
+    addi    s3, s3, 1
+    addi    a1, a1, -1
+    bnez    a1, 97b
+.endm
+
 /*
- * quic_app_frames() -> the position after the frames of the Application
- * space that are not ACK, CRYPTO or PING. s2 space, s3 position, s4 end,
- * s5 the packet, s8 the space record.
+ * quic_app_frames(state, request, packet, output, advance) -> QUIC_OK
+ * Request words: connection offset, space flags, room, skip.
+ * Send pending controls, then visit each stream in connection order.
  */
 LOCAL_FUNCTION quic_app_frames
-    ENTER   COPY_LOCALS + STREAM_PTR_LOCALS, 64
+    ENTER   STREAM_PTR_LOCALS, 64
+    mv      s9, a0
+    mv      s5, a2
+    mv      s10, a4
+    addi    s8, a1, 8
+    ld      t0, 0(a1)
+    add     s1, s9, t0
+    ld      t0, 24(a1)
+    add     s3, a3, t0
+    ld      t0, 16(a1)
+    add     s4, s3, t0
+    mv      s11, s3
+    li      t0, 8
+    sd      t0, (FL + 8)(sp)
     /* HANDSHAKE_DONE */
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_DONE_FRAME
@@ -1021,7 +1062,12 @@ LOCAL_FUNCTION quic_app_frames
     addi    a0, s3, 1
     ADDX    a1, s1, C_CHALLENGE
     li      a2, 8
-    COPY_BYTES 0, 64
+26: lbu     a3, 0(a1)
+    sb      a3, 0(a0)
+    addi    a1, a1, 1
+    addi    a0, a0, 1
+    addi    a2, a2, -1
+    bnez    a2, 26b
     mv      s3, a0
     ld      t0, C_FLAGS(s1)
     BICV    t0, CF_CHALLENGE
@@ -1039,10 +1085,8 @@ LOCAL_FUNCTION quic_app_frames
     beqz    a0, 3f
     li      t0, 0x19
     sb      t0, 0(s3)
-    addi    a0, s3, 1
-    mv      a1, s6
-    QUIC_VPUT_WIRE (FL + 0)
-    mv      s3, a0
+    addi    s3, s3, 1
+    APP_FIELD C_RETIRE_SEQ
     li      t0, NONE
     sd      t0, C_RETIRE_SEQ(s1)
     ADD_SIMPLE_REF FR_RETIRE, s6
@@ -1059,10 +1103,8 @@ LOCAL_FUNCTION quic_app_frames
     beqz    a0, 4f
     li      t0, 0x10
     sb      t0, 0(s3)
-    addi    a0, s3, 1
-    LDX     a1, s1, C_RX_MAX
-    QUIC_VPUT_WIRE (FL + 0)
-    mv      s3, a0
+    addi    s3, s3, 1
+    APP_FIELD C_RX_MAX
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, ~CF_MAX_DATA
     sd      t0, C_FLAGS(s1)
@@ -1080,10 +1122,8 @@ LOCAL_FUNCTION quic_app_frames
     beqz    a0, 5f
     li      t0, 0x12
     sb      t0, 0(s3)
-    addi    a0, s3, 1
-    LDX     a1, s1, C_PEER_MAX
-    QUIC_VPUT_WIRE (FL + 0)
-    mv      s3, a0
+    addi    s3, s3, 1
+    APP_FIELD C_PEER_MAX
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, ~CF_MAX_STREAMS
     sd      t0, C_FLAGS(s1)
@@ -1095,7 +1135,7 @@ LOCAL_FUNCTION quic_app_frames
 6:  li      t0, -1
     beq     s6, t0, 9f
     mv      a0, s6
-    STREAM_PTR COPY_LOCALS, 64
+    STREAM_PTR 0, 64
     ld      s6, S_NEXT(a0)
     ld      t0, S_ID(a0)
     li      t1, -1
@@ -1119,9 +1159,12 @@ LOCAL_FUNCTION quic_app_frames
     ld      t0, (FL + 40)(sp)
     add     s3, s3, t0
     j       6b
-9:  mv      a0, s3
-    LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS, 64
+9:  sub     t0, s3, s11
+    sd      t0, 0(s10)
+    li      a0, QUIC_OK
+    LEAVE   STREAM_PTR_LOCALS, 64
 END_FUNCTION quic_app_frames
+    .space  160, 0  /* Keep following linked helpers at their established addresses. */
 
 /* The gate, varint and control-reference arguments occupy private stack
  * slots. Every varint fits the shared eight-byte staging capacity. */

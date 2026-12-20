@@ -139,6 +139,8 @@ static int check_dispatch(unsigned tag, unsigned lookup, unsigned fin, unsigned 
     word offset[] = {~0ULL,ref,~0ULL};
     word request[] = {conn,record,1};
     word index = lookup == 1 ? 2 : lookup == 2 ? 0xffffffffULL : 1;
+    const word sequences[] = {0, 0xffffffffULL, 1ULL << 32, (1ULL << 62)-1, 0x123456789abcdefULL};
+    word sequence = sequences[lookup];
     word start = (1ULL << 48) - 19;
     word length = fin ? 0xffff : 19;
     word stream_request[] = {slot,start,length,fin};
@@ -159,7 +161,7 @@ static int check_dispatch(unsigned tag, unsigned lookup, unsigned fin, unsigned 
     s[record/8+2] = (2ULL << 32) | (7ULL << 24) | (space << 16) | 1240;
     s[ref/8] = (index << 32) | ((lookup == 4 ? 0x1235ULL : 0x1234ULL) << 16)
         | ((0xfeULL | fin) << 8) | tag;
-    s[ref/8+1] = (length << 48) | start;
+    s[ref/8+1] = tag == 9 ? sequence : (length << 48) | start;
     s[ref/8+2] = 1; /* CRYPTO has no ACK action. */
     s[(conn+2224)/8] = fin ? 1280 : 100;
     unsigned counter = (conn+344+space*496+488)/8;
@@ -196,7 +198,7 @@ static int check_dispatch(unsigned tag, unsigned lookup, unsigned fin, unsigned 
     if (tag == 3) want[(conn+72)/8] |= 128;
     if (tag == 5) want[(conn+72)/8] |= 256;
     if (tag == 6) want[(conn+72)/8] |= 64;
-    if (tag == 9) want[(conn+224)/8] = index;
+    if (tag == 9) want[(conn+224)/8] = sequence;
     if (lookup == 0) {
         word range[] = {start,start+length,fin};
         if (tag == 2 && quic_stream_lost(want+slot/8,range)) return 25;

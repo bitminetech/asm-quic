@@ -28,7 +28,7 @@ def Landed (a : Invocation os) (s : Cpu) : Route → Prop
   | .lookup mask => Testing a s 198 ∧ s.regs.r13 = mask
   | .crypto => Testing a s 47
   | .advertise mask => Testing a s 277 ∧ s.regs.rcx = mask
-  | .retire => Testing a s 155
+  | .retire => Testing a s 154
   | .ignore => Testing a s 282
 
 private theorem join_probe (a : Invocation os) (s : Cpu) (q : Prop) [Decidable q] (hit miss : Nat)
@@ -36,7 +36,7 @@ private theorem join_probe (a : Invocation os) (s : Cpu) (q : Prop) [Decidable q
     (step : ∃ t, Steps (buffers a).entry first s t ∧
       Testing a t (if q then hit else miss) ∧ flags t)
     (yes : ∀ t, Testing a t hit → flags t → Landed a t left)
-    (no : ∀ t, Testing a t miss →
+    (no : ∀ t, Testing a t miss → flags t →
       ∃ u, Steps (buffers a).entry rest t u ∧ Landed a u right) :
     ∃ t, Steps (buffers a).entry (first ++ if q then [] else rest) s t ∧
       Landed a t (if q then left else right) := by
@@ -47,7 +47,7 @@ private theorem join_probe (a : Invocation os) (s : Cpu) (q : Prop) [Decidable q
     exact ⟨u,path,yes u arrived mask⟩
   rw [if_neg test] at arrived
   rw [if_neg test,if_neg test]
-  obtain ⟨t,later,done⟩ := no u arrived
+  obtain ⟨t,later,done⟩ := no u arrived mask
   exact ⟨t,path.append later,done⟩
 
 def trail8 (p : Buffers) (v : UInt8) :=
@@ -60,7 +60,7 @@ theorem route8_run (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing
     (.lookup 1024) .ignore (probe8Trace (buffers a)) []
     (probe8 e targets h)
     (fun _ atHit mask => ⟨atHit,mask⟩)
-    (fun t atEnd => ⟨t,.stop t,atEnd⟩)
+    (fun t atEnd _ => ⟨t,.stop t,atEnd⟩)
 
 def trail7 (p : Buffers) (v : UInt8) :=
   probe7Trace p ++ if v = 7 then [] else trail8 p v
@@ -72,7 +72,7 @@ theorem route7_run (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing
     (.lookup 512) (route8 (tag a)) (probe7Trace (buffers a)) (trail8 (buffers a) (tag a))
     (probe7 e targets h)
     (fun _ atHit mask => ⟨atHit,mask⟩)
-    (fun _ atNext => route8_run e targets atNext)
+    (fun _ atNext _ => route8_run e targets atNext)
 
 def trail4 (p : Buffers) (v : UInt8) :=
   probe4Trace p ++ if v = 4 then [] else trail7 p v
@@ -84,31 +84,31 @@ theorem route4_run (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing
     (.lookup 4096) (route7 (tag a)) (probe4Trace (buffers a)) (trail7 (buffers a) (tag a))
     (probe4 e targets h)
     (fun _ atHit mask => ⟨atHit,mask⟩)
-    (fun _ atNext => route7_run e targets atNext)
+    (fun _ atNext _ => route7_run e targets atNext)
 
 def trail9 (p : Buffers) (v : UInt8) :=
   probe9Trace p ++ if v = 9 then [] else trail4 p v
 
-theorem route9_run (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing a s 151) :
+theorem route9_run (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing a s 150) :
     ∃ t, Steps (buffers a).entry (trail9 (buffers a) (tag a)) s t ∧
       Landed a t (route9 (tag a)) :=
-  join_probe a s (tag a = 9) 155 168 (fun _ => True)
+  join_probe a s (tag a = 9) 154 168 (fun _ => True)
     (.retire) (route4 (tag a)) (probe9Trace (buffers a)) (trail4 (buffers a) (tag a))
     (probe9 e targets h)
     (fun _ atHit _ => atHit)
-    (fun _ atNext => route4_run e targets atNext)
+    (fun _ atNext _ => route4_run e targets atNext)
 
 def trail6 (p : Buffers) (v : UInt8) :=
   probe6Trace p ++ if v = 6 then [] else trail9 p v
 
-theorem route6_run (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing a s 142) :
+theorem route6_run (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing a s 142) (prev : s.regs.rcx = 256) :
     ∃ t, Steps (buffers a).entry (trail6 (buffers a) (tag a)) s t ∧
       Landed a t (route6 (tag a)) :=
-  join_probe a s (tag a = 6) 277 151 (fun t => t.regs.rcx = 64)
+  join_probe a s (tag a = 6) 277 150 (fun t => t.regs.rcx = 64)
     (.advertise 64) (route9 (tag a)) (probe6Trace (buffers a)) (trail9 (buffers a) (tag a))
-    (probe6 e targets h)
+    (probe6 e targets h prev)
     (fun _ atHit mask => ⟨atHit,mask⟩)
-    (fun _ atNext => route9_run e targets atNext)
+    (fun _ atNext _ => route9_run e targets atNext)
 
 def trail5 (p : Buffers) (v : UInt8) :=
   probe5Trace p ++ if v = 5 then [] else trail6 p v
@@ -120,7 +120,7 @@ theorem route5_run (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing
     (.advertise 256) (route6 (tag a)) (probe5Trace (buffers a)) (trail6 (buffers a) (tag a))
     (probe5 e targets h)
     (fun _ atHit mask => ⟨atHit,mask⟩)
-    (fun _ atNext => route6_run e targets atNext)
+    (fun _ atNext prev => route6_run e targets atNext prev)
 
 def trail3 (p : Buffers) (v : UInt8) :=
   probe3Trace p ++ if v = 3 then [] else trail5 p v
@@ -132,7 +132,7 @@ theorem route3_run (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing
     (.advertise 128) (route5 (tag a)) (probe3Trace (buffers a)) (trail5 (buffers a) (tag a))
     (probe3 e targets h)
     (fun _ atHit mask => ⟨atHit,mask⟩)
-    (fun _ atNext => route5_run e targets atNext)
+    (fun _ atNext _ => route5_run e targets atNext)
 
 def trail1 (p : Buffers) (v : UInt8) :=
   probe1Trace p ++ if v = 1 then [] else trail3 p v
@@ -144,7 +144,7 @@ theorem route1_run (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing
     (.crypto) (route3 (tag a)) (probe1Trace (buffers a)) (trail3 (buffers a) (tag a))
     (probe1 e targets h)
     (fun _ atHit _ => atHit)
-    (fun _ atNext => route3_run e targets atNext)
+    (fun _ atNext _ => route3_run e targets atNext)
 
 def trail2 (p : Buffers) (v : UInt8) :=
   probe2Trace p ++ if v = 2 then [] else trail1 p v
@@ -156,6 +156,6 @@ theorem route2_run (e : Loaded l a) (targets : Targets (buffers a)) (h : Testing
     (.lookup 0) (route1 (tag a)) (probe2Trace (buffers a)) (trail1 (buffers a) (tag a))
     (probe2 e targets h)
     (fun _ atHit mask => ⟨atHit,mask⟩)
-    (fun _ atNext => route1_run e targets atNext)
+    (fun _ atNext _ => route1_run e targets atNext)
 
 end Quic.RefLost.X86_64

@@ -23,7 +23,7 @@ variable {os : OS} {a : Invocation os} {l : Load os.profile} {s t : State} {p : 
 
 
 def retireTrace (p : Buffers) (ref conn : Address) : List Event :=
-  [⟨p.entry + 164,4,[(.read,ref + 4,4)]⟩,⟨p.entry + 168,4,[(.write,conn + 224,8)]⟩]
+  [⟨p.entry + 164,4,[(.read,ref + 8,8)]⟩,⟨p.entry + 168,4,[(.write,conn + 224,8)]⟩]
 
 theorem retire_store (e : Loaded l a) (h : Testing a s 164) :
     let p := buffers a
@@ -41,9 +41,9 @@ theorem retire_store (e : Loaded l a) (h : Testing a s 164) :
     change s.pc + 4 = _
     rw [h.pc,BitVec.add_assoc]; rfl
   have rd : Grant s 41 := by
-    change s.mem.canRead (reg s 20 + 4) 4 = true
+    change s.mem.canRead (reg s 20 + 8) 8 = true
     rw [h.refPtr]
-    exact h.writes.readable _ _ (e.readable _ _ (Or.inl (ref_scope e 4 4 (by decide) (by decide))))
+    exact h.writes.readable _ _ (e.readable _ _ (Or.inl (ref_scope e 8 8 (by decide) (by decide))))
   have wr : Grant u 42 := by
     change s.mem.canWrite (reg s 21 + 224) 8 = true
     rw [h.connPtr,h.writes.writeable]
@@ -51,14 +51,14 @@ theorem retire_store (e : Loaded l a) (h : Testing a s 164) :
   have path := scalarStep (s := s) ⟨41,by decide⟩ (h.image e) h.running h.pc rd
     (scalarStep (s := u) ⟨42,by decide⟩ (h.image e) h.running pc wr (.stop t))
   have mem : t.mem = s.mem.write64 (connection a + 224) (retireIndex a) := by
-    change s.mem.write64 (reg s 21 + 224) ((s.mem.read32 (reg s 20 + 4)).setWidth 64) = _
+    change s.mem.write64 (reg s 21 + 224) (s.mem.read64 (reg s 20 + 8)) = _
     rw [h.connPtr,h.refPtr,read]
   have fx : Fixed a t := by
     refine ⟨h.fixed.1,?_⟩
     intro i bound n19 n20 n21 n22 n23 n24 n29 n30
     have ne : i ≠ 10#5 := by intro eq;subst i;contradiction
     rw [← h.fixed.2 i bound n19 n20 n21 n22 n23 n24 n29 n30]
-    change (s.regs.write 10 ((s.mem.read32 (reg s 20 + 4)).setWidth 64)).read i = _
+    change (s.regs.write 10 (s.mem.read64 (reg s 20 + 8))).read i = _
     simp [RegFile.read,RegFile.write,ne]
   have done := h.toControl.store (t := t) e (h.view e) f _ mem h.running h.sp fx
   have conn : reg u 21 = connection a := h.connPtr
