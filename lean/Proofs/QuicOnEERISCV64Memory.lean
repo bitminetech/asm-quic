@@ -22,8 +22,10 @@ set_option linter.unusedSimpArgs false
 
 open Sail.ConcurrencyInterfaceV1.PreSail
 
+variable {origin : RAMMachine}
+
 theorem Loaded.controls {load : Load .linuxRV} {a : Invocation} (e : Loaded load a)
-    (s : RAMMachine) (f : CallFrame a s) :
+    (s : RAMMachine) (f : CallFrame a s origin) :
     s.regs.get? .cur_privilege = some .User ∧
     (currentlyEnabled .Ext_Zca).run s = .ok true s ∧
     (currentlyEnabled .Ext_Zicfilp).run s = .ok false s := by
@@ -31,7 +33,7 @@ theorem Loaded.controls {load : Load .linuxRV} {a : Invocation} (e : Loaded load
   exact ⟨user,zca,cfi⟩
 
 theorem load_word {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
-    (entry : Loaded load a) (frame : CallFrame a s)
+    (entry : Loaded load a) (frame : CallFrame a s origin)
     (imm : BitVec 12) (rs : regidx) (rd : Nat) (pointer : Address)
     (source : (rX_bits rs).run s = .ok pointer s)
     (known : ValidReg rd)
@@ -92,7 +94,7 @@ theorem patch_frame {a : Invocation} {load : Load .linuxRV} (entry : Loaded load
 
 set_option maxHeartbeats 4000000 in
 theorem virtual_write8 {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
-    (entry : Loaded load a) (frame : CallFrame a s)
+    (entry : Loaded load a) (frame : CallFrame a s origin)
     (address : Address) (scope : canWrite (buffers a) address 8)
     (aligned : address.toNat % 8 = 0) (value : BitVec 64) :
     (vmem_write_addr (.Virtaddr address) 8 value (.Store .Data) false false false).run s =
@@ -120,7 +122,7 @@ theorem virtual_write8 {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
     is_store_conditional]
 
 theorem store8 {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
-    (entry : Loaded load a) (frame : CallFrame a s)
+    (entry : Loaded load a) (frame : CallFrame a s origin)
     (imm : BitVec 12) (base src : regidx) (pointer value : Address)
     (ptr : (rX_bits base).run s = .ok pointer s) (readSrc : (rX_bits src).run s = .ok value s)
     (scope : canWrite (buffers a) (pointer+sign_extend (m := 64) imm) 8)

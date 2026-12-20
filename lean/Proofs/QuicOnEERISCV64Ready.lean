@@ -21,8 +21,8 @@ set_option maxHeartbeats 7000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 
-structure Ready (l : Load .linuxRV) (a : Invocation) (s : RAMMachine) : Prop where
-  pc : At (a := a) l s 356
+structure Ready (l : Load .linuxRV) (a : Invocation) (s : RAMMachine) (origin : RAMMachine := a.initial) : Prop where
+  pc : At (origin := origin) (a := a) l s 356
   sp : HasWord s 2 (a.b.fp .linuxRV)
   bank : Saved .linuxRV a.b (bytes a s) (saved a.initial)
 

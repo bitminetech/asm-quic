@@ -21,7 +21,7 @@ theorem HasWord.jump {k off : Nat} {base v : Address} {dest : Address} (h : HasW
     HasWord (jumpStep base off s dest) k v :=
   jump_keeps h (by unfold xreg; split <;> decide) (by unfold xreg; split <;> decide)
 
-theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
+theorem epilogue {origin : RAMMachine} (e : Loaded l a) (h : Ready (origin := origin) l a s) (c : Children RAMMachine)
     {status : Address} (result : HasWord s 10 status) :
     ∃ t, Route engine .linuxRV a.b c ((restoreLog a.b).map Observation.step) s t ∧
       restores a t ∧ HasWord t 10 status ∧ bytes a t = bytes a s := by
@@ -44,7 +44,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m0];exact init0))
   rw [m0] at r0 p1
   let u1 := regStep l.actualEntry 356 s 1 (reg a.initial .x1)
-  change At (a := a) l u1 358 at p1
+  change At (origin := origin) (a := a) l u1 358 at p1
   have sp1 : HasWord u1 2 (a.b.fp .linuxRV) := sp0.regKeep (by decide)
   have m1 : mappedBytes (mapping a u1) (cell .linuxRV a.b 8) 8 = reg a.initial .x8 := by
     rw [mappedWord (g.frameFit (d := 8) (by decide)) (show bytes a u1 = bytes a s from bytes_mem_congr rfl)]
@@ -62,7 +62,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m1];exact init1))
   rw [m1] at r1 p2
   let u2 := regStep l.actualEntry 358 u1 8 (reg a.initial .x8)
-  change At (a := a) l u2 360 at p2
+  change At (origin := origin) (a := a) l u2 360 at p2
   have sp2 : HasWord u2 2 (a.b.fp .linuxRV) := sp1.regKeep (by decide)
   have m2 : mappedBytes (mapping a u2) (cell .linuxRV a.b 16) 8 = reg a.initial .x9 := by
     rw [mappedWord (g.frameFit (d := 16) (by decide)) (show bytes a u2 = bytes a s from bytes_mem_congr rfl)]
@@ -80,7 +80,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m2];exact init2))
   rw [m2] at r2 p3
   let u3 := regStep l.actualEntry 360 u2 9 (reg a.initial .x9)
-  change At (a := a) l u3 362 at p3
+  change At (origin := origin) (a := a) l u3 362 at p3
   have sp3 : HasWord u3 2 (a.b.fp .linuxRV) := sp2.regKeep (by decide)
   have m3 : mappedBytes (mapping a u3) (cell .linuxRV a.b 24) 8 = reg a.initial .x18 := by
     rw [mappedWord (g.frameFit (d := 24) (by decide)) (show bytes a u3 = bytes a s from bytes_mem_congr rfl)]
@@ -98,7 +98,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m3];exact init3))
   rw [m3] at r3 p4
   let u4 := regStep l.actualEntry 362 u3 18 (reg a.initial .x18)
-  change At (a := a) l u4 364 at p4
+  change At (origin := origin) (a := a) l u4 364 at p4
   have sp4 : HasWord u4 2 (a.b.fp .linuxRV) := sp3.regKeep (by decide)
   have m4 : mappedBytes (mapping a u4) (cell .linuxRV a.b 32) 8 = reg a.initial .x19 := by
     rw [mappedWord (g.frameFit (d := 32) (by decide)) (show bytes a u4 = bytes a s from bytes_mem_congr rfl)]
@@ -116,7 +116,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m4];exact init4))
   rw [m4] at r4 p5
   let u5 := regStep l.actualEntry 364 u4 19 (reg a.initial .x19)
-  change At (a := a) l u5 366 at p5
+  change At (origin := origin) (a := a) l u5 366 at p5
   have sp5 : HasWord u5 2 (a.b.fp .linuxRV) := sp4.regKeep (by decide)
   have m5 : mappedBytes (mapping a u5) (cell .linuxRV a.b 40) 8 = reg a.initial .x20 := by
     rw [mappedWord (g.frameFit (d := 40) (by decide)) (show bytes a u5 = bytes a s from bytes_mem_congr rfl)]
@@ -134,7 +134,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m5];exact init5))
   rw [m5] at r5 p6
   let u6 := regStep l.actualEntry 366 u5 20 (reg a.initial .x20)
-  change At (a := a) l u6 368 at p6
+  change At (origin := origin) (a := a) l u6 368 at p6
   have sp6 : HasWord u6 2 (a.b.fp .linuxRV) := sp5.regKeep (by decide)
   have m6 : mappedBytes (mapping a u6) (cell .linuxRV a.b 48) 8 = reg a.initial .x21 := by
     rw [mappedWord (g.frameFit (d := 48) (by decide)) (show bytes a u6 = bytes a s from bytes_mem_congr rfl)]
@@ -152,7 +152,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m6];exact init6))
   rw [m6] at r6 p7
   let u7 := regStep l.actualEntry 368 u6 21 (reg a.initial .x21)
-  change At (a := a) l u7 370 at p7
+  change At (origin := origin) (a := a) l u7 370 at p7
   have sp7 : HasWord u7 2 (a.b.fp .linuxRV) := sp6.regKeep (by decide)
   have m7 : mappedBytes (mapping a u7) (cell .linuxRV a.b 56) 8 = reg a.initial .x22 := by
     rw [mappedWord (g.frameFit (d := 56) (by decide)) (show bytes a u7 = bytes a s from bytes_mem_congr rfl)]
@@ -170,7 +170,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m7];exact init7))
   rw [m7] at r7 p8
   let u8 := regStep l.actualEntry 370 u7 22 (reg a.initial .x22)
-  change At (a := a) l u8 372 at p8
+  change At (origin := origin) (a := a) l u8 372 at p8
   have sp8 : HasWord u8 2 (a.b.fp .linuxRV) := sp7.regKeep (by decide)
   have m8 : mappedBytes (mapping a u8) (cell .linuxRV a.b 64) 8 = reg a.initial .x23 := by
     rw [mappedWord (g.frameFit (d := 64) (by decide)) (show bytes a u8 = bytes a s from bytes_mem_congr rfl)]
@@ -188,7 +188,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m8];exact init8))
   rw [m8] at r8 p9
   let u9 := regStep l.actualEntry 372 u8 23 (reg a.initial .x23)
-  change At (a := a) l u9 374 at p9
+  change At (origin := origin) (a := a) l u9 374 at p9
   have sp9 : HasWord u9 2 (a.b.fp .linuxRV) := sp8.regKeep (by decide)
   have m9 : mappedBytes (mapping a u9) (cell .linuxRV a.b 72) 8 = reg a.initial .x24 := by
     rw [mappedWord (g.frameFit (d := 72) (by decide)) (show bytes a u9 = bytes a s from bytes_mem_congr rfl)]
@@ -206,7 +206,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m9];exact init9))
   rw [m9] at r9 p10
   let u10 := regStep l.actualEntry 374 u9 24 (reg a.initial .x24)
-  change At (a := a) l u10 376 at p10
+  change At (origin := origin) (a := a) l u10 376 at p10
   have sp10 : HasWord u10 2 (a.b.fp .linuxRV) := sp9.regKeep (by decide)
   have m10 : mappedBytes (mapping a u10) (cell .linuxRV a.b 80) 8 = reg a.initial .x25 := by
     rw [mappedWord (g.frameFit (d := 80) (by decide)) (show bytes a u10 = bytes a s from bytes_mem_congr rfl)]
@@ -224,7 +224,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m10];exact init10))
   rw [m10] at r10 p11
   let u11 := regStep l.actualEntry 376 u10 25 (reg a.initial .x25)
-  change At (a := a) l u11 378 at p11
+  change At (origin := origin) (a := a) l u11 378 at p11
   have sp11 : HasWord u11 2 (a.b.fp .linuxRV) := sp10.regKeep (by decide)
   have m11 : mappedBytes (mapping a u11) (cell .linuxRV a.b 88) 8 = reg a.initial .x26 := by
     rw [mappedWord (g.frameFit (d := 88) (by decide)) (show bytes a u11 = bytes a s from bytes_mem_congr rfl)]
@@ -242,7 +242,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m11];exact init11))
   rw [m11] at r11 p12
   let u12 := regStep l.actualEntry 378 u11 26 (reg a.initial .x26)
-  change At (a := a) l u12 380 at p12
+  change At (origin := origin) (a := a) l u12 380 at p12
   have sp12 : HasWord u12 2 (a.b.fp .linuxRV) := sp11.regKeep (by decide)
   have m12 : mappedBytes (mapping a u12) (cell .linuxRV a.b 96) 8 = reg a.initial .x27 := by
     rw [mappedWord (g.frameFit (d := 96) (by decide)) (show bytes a u12 = bytes a s from bytes_mem_congr rfl)]
@@ -260,7 +260,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     (.inr (by rw [m12];exact init12))
   rw [m12] at r12 p13
   let u13 := regStep l.actualEntry 380 u12 27 (reg a.initial .x27)
-  change At (a := a) l u13 382 at p13
+  change At (origin := origin) (a := a) l u13 382 at p13
   have sp13 : HasWord u13 2 (a.b.fp .linuxRV) := sp12.regKeep (by decide)
   obtain ⟨r13,p14⟩ := one_addi e p13 (src := 2) (dst := 2) (by decide +kernel)
     (atExit14 u13 (e.controls _ p13.frame).2.1)
@@ -270,7 +270,7 @@ theorem epilogue (e : Loaded l a) (h : Ready l a s) (c : Children RAMMachine)
     restoreSP .linuxRV _
   rw [back] at r13 p14
   let u14 := regStep l.actualEntry 382 u13 2 a.b.sp
-  change At (a := a) l u14 384 at p14
+  change At (origin := origin) (a := a) l u14 384 at p14
   have ret : HasWord u14 1 (reg a.initial .x1) := by
     iterate 13 apply HasWord.regKeep _ (by decide)
     exact word_set (validReg _ (by decide)) _

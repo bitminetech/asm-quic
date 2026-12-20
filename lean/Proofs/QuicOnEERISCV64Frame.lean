@@ -25,14 +25,16 @@ def duringCall (r : Register) :=
   volatileReg r ∨
     r ∈ [.x1, .x2, .x8, .x9, .x18, .x19, .x20, .x21, .x22, .x23, .x24]
 
-structure CallFrame (a : Invocation) (s : RAMMachine) : Prop where
+structure CallFrame (a : Invocation) (s : RAMMachine) (origin : RAMMachine := a.initial) : Prop where
   regs : ∀ r, ¬ duringCall r → a.initial.regs.get? r = s.regs.get? r
   ram : ∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?
   retains : RetainsRAM a.initial s
-  present : RetainsRegs a.initial s
+  present : RetainsRegs origin s
+
+variable {origin : RAMMachine}
 
 theorem CallFrame.platform {a : Invocation} {s : RAMMachine}
-    (f : CallFrame a s) : PlatformFrame a s := by
+    (f : CallFrame a s origin) : PlatformFrame a s := by
   refine ⟨fun r hr => f.regs r ?_,f.ram,f.retains⟩
   intro bad
   apply hr
@@ -52,16 +54,16 @@ theorem CallFrame.start (a : Invocation) : CallFrame a a.initial :=
 
 variable {a : Invocation} {s t : RAMMachine}
 
-theorem CallFrame.trans (f : CallFrame a s) (h : ResidentFrame a.footprint s t)
+theorem CallFrame.trans (f : CallFrame a s origin) (h : ResidentFrame a.footprint s t)
     (kept : RetainsRegs s t) :
-    CallFrame a t :=
+    CallFrame a t origin :=
   ⟨fun r hr => (f.regs r hr).trans (h.1 r fun h => hr (.inl (.inl h))),
     fun i hi => (f.ram i hi).trans (h.2 i hi), fun i hi => h.retains i (f.retains i hi),
     fun r hr => kept r (f.present r hr)⟩
 
-theorem CallFrame.update (f : CallFrame a s) (r : Register) (v : RegisterType r)
+theorem CallFrame.update (f : CallFrame a s origin) (r : Register) (v : RegisterType r)
     (ok : duringCall r ∨ a.initial.regs.get? r = some v) :
-    CallFrame a (put s r v) := by
+    CallFrame a (put s r v) origin := by
   refine ⟨?_, f.ram, f.retains, f.present.set r v⟩
   intro q hq
   by_cases same : q = r
@@ -71,10 +73,10 @@ theorem CallFrame.update (f : CallFrame a s) (r : Register) (v : RegisterType r)
   · rw [read_put_other _ _ _ _ same]
     exact f.regs q hq
 
-theorem CallFrame.pc (f : CallFrame a s) (v : Address) : CallFrame a (put s .PC v) :=
+theorem CallFrame.pc (f : CallFrame a s origin) (v : Address) : CallFrame a (put s .PC v) origin :=
   f.update _ _ (.inl (by simp [duringCall, volatileReg, ScratchRegister]))
 
-theorem CallFrame.next (f : CallFrame a s) (v : Address) : CallFrame a (put s .nextPC v) :=
+theorem CallFrame.next (f : CallFrame a s origin) (v : Address) : CallFrame a (put s .nextPC v) origin :=
   f.update _ _ (.inl (by simp [duringCall, volatileReg, ScratchRegister]))
 
 end Quic.OnEE.RISCV64
