@@ -142,7 +142,7 @@ theorem measure (e : Loaded l a) {fit : representable a.b.q} (h : Active l a s 1
     (id : Encoded .linuxRV a.b fit .streamID (bytes a s))
     (offset : Encoded .linuxRV a.b fit .streamOffset (bytes a s)) :
     ∃ t, Path engine .linuxRV a.b (measureLog a.b) s t ∧
-      Active l a t 146 ∧ HasWord t 22 (headerWord a.b.q fit) := by
+      Active l a t 146 ∧ HasWord t 22 (headerWord a.b.q fit) ∧ bytes a t = bytes a s := by
   have g := e.geometry
   have access8 : canRead a.b (localPtr .linuxRV a.b 8) 8 :=
     ⟨by decide,g.localAlign (off := 8) (by decide) (by decide),
@@ -196,7 +196,7 @@ theorem measure (e : Loaded l a) {fit : representable a.b.q} (h : Active l a s 1
   change At (origin := s) (a := a) l t 146 at p4
   have size : HasWord t 22 (sum+3) := word_set (validReg _ (by decide)) _
   rw [measureLog,e.located.entry]
-  refine ⟨t,path8.append (path24.append (add.path.append inc.path)),a3.savedNext p4 (.inl rfl),?_⟩
+  refine ⟨t,path8.append (path24.append (add.path.append inc.path)),a3.savedNext p4 (.inl rfl),?_,rfl⟩
   rw [← headerSum];exact size
 
 end Quic.StreamFrame.RISCV64

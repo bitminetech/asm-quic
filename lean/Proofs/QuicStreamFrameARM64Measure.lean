@@ -69,7 +69,7 @@ theorem measure (e : Loaded l a) {fit : representable a.b.q} (h : Active a s 180
     (id : Encoded os.profile a.b fit .streamID (bytes s.mem))
     (offset : Encoded os.profile a.b fit .streamOffset (bytes s.mem)) :
     ∃ t, Path engine os.profile a.b (measureLog os.profile a.b) s t ∧
-      Active a t 196 ∧ reg t 24 = (headerWord a.b.q fit) := by
+      Active a t 196 ∧ reg t 24 = (headerWord a.b.q fit) ∧ bytes t.mem = bytes s.mem := by
   have g := e.geometry
   have ptr8 : s.sp+8 = localPtr os.profile a.b 8 := by
     rw [h.sp];exact localCell 8
@@ -117,7 +117,7 @@ theorem measure (e : Loaded l a) {fit : representable a.b.q} (h : Active a s 180
     rw [ptr24] at r1
     exact r0.append (r1.append (r2.append r3))
   refine ⟨t,path,⟨h.frame,p4,h.bank,h.sp,h.arena,h.stream,h.request,h.packet,h.output,h.report,
-    h.live,h.vectors,h.platform⟩,?_⟩
+    h.live,h.vectors,h.platform⟩,?_,rfl⟩
   change s.mem.read64 (s.sp+8) + s.mem.read64 (s.sp+24) + 3 = _
   rw [word8,word24,headerSum]
 
