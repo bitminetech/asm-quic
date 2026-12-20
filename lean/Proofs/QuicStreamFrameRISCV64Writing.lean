@@ -39,6 +39,7 @@ structure Writing (l : Load .linuxRV) (a : Invocation) (fit : representable a.b.
   report : HasWord t 23 a.b.report
   count : HasWord t 24 (lengthValue a.b.q fit)
   total : HasWord t 22 (frameSize a.b.q fit)
+  selectedFin : HasWord t 6 (finWord (plan a.b.q fit).fin)
 
 theorem cursorSlot {b : Buffers} {fit : representable b.q} (g : Geometry .linuxRV b)
     (reach : reachesReader b.q fit) : inside b.wire b.cursor 1 := by

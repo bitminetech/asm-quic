@@ -126,6 +126,9 @@ theorem writeTag (e : Loaded l a) (res : CheckedReader l a fit s 0) (reach : rea
     have k4 : HasWord s4 i v := k3.regKeep not5
     have k5 : HasWord s5 i v := k4.storeKeep
     exact k5.regKeep ok
+  have flag4 : HasWord s4 6 f := flag.regKeep (by decide)
+  have flag5 : HasWord s5 6 f := flag4.storeKeep
+  have finalFlag : HasWord t 6 f := flag5.regKeep (by decide)
   rw [tagLog,e.located.entry]
   refine ⟨t,path0.append (r1.path.append (path2.append (r3.path.append (path4.append r5.path)))),
     ⟨p6.reset,keep h.sp (by decide) (by decide) (by decide),filled.restore g⟩,filled,
@@ -135,6 +138,6 @@ theorem writeTag (e : Loaded l a) (res : CheckedReader l a fit s 0) (reach : rea
     keep res.packet (by decide) (by decide) (by decide),
     keep res.report (by decide) (by decide) (by decide),
     keep res.count (by decide) (by decide) (by decide),
-    keep res.total (by decide) (by decide) (by decide)⟩
+    keep res.total (by decide) (by decide) (by decide),finalFlag⟩
 
 end Quic.StreamFrame.RISCV64

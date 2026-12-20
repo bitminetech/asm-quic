@@ -52,14 +52,14 @@ theorem iterateField (e : Loaded l a) (m : Moving l a fit j s i (n+1)) :
     have path := first.append branch.1.path
     rw [log] at path
     refine ⟨_,path,⟨⟨?_,h.filled,h.dst.skip,h.stream.skip,h.request.skip,h.packet.skip,h.report.skip,
-      h.count.skip,h.total.skip⟩,endAt,h.src.skip,h.left.skip⟩⟩
+      h.count.skip,h.total.skip,h.selectedFin.skip⟩,endAt,h.src.skip,h.left.skip⟩⟩
     rw [progressPC,if_pos zero]
     exact ⟨branch.2.reset,h.sp.skip,same⟩
   · rw [if_pos zero,if_pos zero] at branch
     have path := first.append branch.1.path
     rw [log] at path
     refine ⟨_,path,⟨⟨?_,h.filled,h.dst.jump,h.stream.jump,h.request.jump,h.packet.jump,h.report.jump,
-      h.count.jump,h.total.jump⟩,endAt,h.src.jump,h.left.jump⟩⟩
+      h.count.jump,h.total.jump,h.selectedFin.jump⟩,endAt,h.src.jump,h.left.jump⟩⟩
     rw [progressPC,if_neg zero]
     exact ⟨branch.2.reset,h.sp.jump,same⟩
 

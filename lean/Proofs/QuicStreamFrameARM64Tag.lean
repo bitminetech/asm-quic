@@ -106,7 +106,7 @@ theorem writeTag (e : Loaded l a) (res : CheckedReader a fit s 0) (reach : reach
     rw [dest] at r5
     exact r0.append (r1.append (r2.append (r3.append (r4.append r5))))
   refine ⟨u6,path,⟨after,h.live,p6,h.sp,h.ambient,filled.restore g⟩,filled,?_,
-    res.stream,res.request,res.packet,res.report,res.count,res.total⟩
+    res.stream,res.request,res.packet,res.report,res.count,res.total,fin⟩
   exact congrArg (fun v : Address => v+1) dest
 
 end Quic.StreamFrame.ARM64

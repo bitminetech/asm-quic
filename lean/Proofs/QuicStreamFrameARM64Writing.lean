@@ -33,6 +33,7 @@ structure Writing {os : OS} (a : Invocation os) (fit : representable a.b.q)
   report : reg t 25 = a.b.report
   count : reg t 26 = lengthValue a.b.q fit
   total : reg t 24 = frameSize a.b.q fit
+  selectedFin : reg t 10 = finWord (plan a.b.q fit).fin
 
 theorem cursorSlot {b : Buffers} {fit : representable b.q} (g : Geometry os.profile b)
     (reach : reachesReader b.q fit) : inside b.wire b.cursor 1 := by

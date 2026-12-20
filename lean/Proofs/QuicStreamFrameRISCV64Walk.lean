@@ -27,7 +27,7 @@ variable {ring : Load .linuxRV}
 
 variable {fit : representable a.b.q} {j : Field} {i n : Nat}
 
-theorem copyEnd (e : Loaded l a) (m : Moving l a fit j s i 0) :
+theorem copyEnd (_e : Loaded l a) (m : Moving l a fit j s i 0) :
     ∃ t, Path engine .linuxRV a.b (copyLog a.b fit j i 0) s t ∧
       Writing l a fit t (nextPC j) (beforeField a.b.q fit j ++ j.encoded a.b.q fit) := by
   have done : i = (j.encoded a.b.q fit).length := m.remaining

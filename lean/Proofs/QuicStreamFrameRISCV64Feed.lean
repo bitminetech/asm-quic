@@ -103,7 +103,8 @@ theorem beginField (e : Loaded l a) (w : Writing l a fit s (feedPC j) (beforeFie
       keep w.packet (by decide) (by decide),
       keep w.report (by decide) (by decide),
       keep w.count (by decide) (by decide),
-      keep w.total (by decide) (by decide)⟩
+      keep w.total (by decide) (by decide),
+    keep w.selectedFin (by decide) (by decide)⟩
   · obtain ⟨r0,p1⟩ := one_addi e h.pc (src := 2) (dst := 11) (by decide +kernel)
       (inst274 s (e.controls _ h.pc.frame).2.1) (.inr (validReg _ (by decide))) (validReg _ (by decide))
       (by simp [duringCall,xreg,volatileReg,ScratchRegister]) _ h.sp 144 rfl
@@ -141,6 +142,7 @@ theorem beginField (e : Loaded l a) (w : Writing l a fit s (feedPC j) (beforeFie
       keep w.packet (by decide) (by decide),
       keep w.report (by decide) (by decide),
       keep w.count (by decide) (by decide),
-      keep w.total (by decide) (by decide)⟩
+      keep w.total (by decide) (by decide),
+    keep w.selectedFin (by decide) (by decide)⟩
 
 end Quic.StreamFrame.RISCV64

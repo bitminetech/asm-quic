@@ -103,7 +103,7 @@ theorem iterateField (e : Loaded l a) (m : Moving a fit j s i (n+1)) :
   have final (vpc : Address) (pc : vpc = a.b.entry + BitVec.ofNat 64 (progressPC j n)) :
       Moving a fit j {t with pc := vpc} (i+1) n := by
     refine ⟨⟨⟨after,h.live,pc,h.sp,h.ambient,filled.restore g⟩,filled,?_,
-      w.stream,w.request,w.packet,w.report,w.count,w.total⟩,by omega,?_,count⟩
+      w.stream,w.request,w.packet,w.report,w.count,w.total,w.selectedFin⟩,by omega,?_,count⟩
     · change reg s 21+1 = fieldDest a.b fit j (i+1)
       rw [dst,destNext hit]
     · change reg s 11+1 = _

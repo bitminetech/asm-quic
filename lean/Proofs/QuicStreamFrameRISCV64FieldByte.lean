@@ -48,6 +48,7 @@ structure Iteration (l : Load .linuxRV) (a : Invocation) (fit : representable a.
   report : HasWord t 23 (a.b.report)
   count : HasWord t 24 (lengthValue a.b.q fit)
   total : HasWord t 22 (frameSize a.b.q fit)
+  selectedFin : HasWord t 6 (finWord (plan a.b.q fit).fin)
 
 private theorem firstEvents (e : Loaded l a) (fit : representable a.b.q) (j : Field) (i : Nat)
     (s u v y z : RAMMachine) (src : reg s .x11 = fieldSource .linuxRV a.b j i)
@@ -164,6 +165,7 @@ theorem copyFieldByte (e : Loaded l a) (m : Moving l a fit j s i (n+1)) :
     through w.packet (by decide) (by decide) (by decide) (by decide),
     through w.report (by decide) (by decide) (by decide) (by decide),
     through w.count (by decide) (by decide) (by decide) (by decide),
-    through w.total (by decide) (by decide) (by decide) (by decide)⟩
+    through w.total (by decide) (by decide) (by decide) (by decide),
+    through w.selectedFin (by decide) (by decide) (by decide) (by decide)⟩
 
 end Quic.StreamFrame.RISCV64

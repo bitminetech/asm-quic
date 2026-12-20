@@ -80,7 +80,7 @@ theorem beginField (e : Loaded l a) (w : Writing a fit s (feedPC j) (beforeField
     refine ⟨t,path,?_,Nat.zero_add _,src,?_⟩
     · rw [entry,partialStart]
       exact ⟨⟨h.frame,h.live,p2,h.sp,h.ambient,h.bank⟩,w.filled,w.dest,w.stream,w.request,
-        w.packet,w.report,w.count,w.total⟩
+        w.packet,w.report,w.count,w.total,w.selectedFin⟩
     · rw [← ptr] at len;exact len
   · have ptr : s.sp+24 = Field.streamOffset.out os.profile a.b := by rw [h.sp];exact localCell 24
     have src : s.sp+32 = fieldSource os.profile a.b .streamOffset 0 := by
@@ -104,7 +104,7 @@ theorem beginField (e : Loaded l a) (w : Writing a fit s (feedPC j) (beforeField
     refine ⟨t,path,?_,Nat.zero_add _,src,?_⟩
     · rw [entry,partialStart]
       exact ⟨⟨h.frame,h.live,p2,h.sp,h.ambient,h.bank⟩,w.filled,w.dest,w.stream,w.request,
-        w.packet,w.report,w.count,w.total⟩
+        w.packet,w.report,w.count,w.total,w.selectedFin⟩
     · rw [← ptr] at len;exact len
 
 end Quic.StreamFrame.ARM64
