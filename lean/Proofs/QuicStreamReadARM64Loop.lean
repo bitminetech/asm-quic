@@ -16,6 +16,7 @@ structure CursorRun (k : Public) (resume : Address) (written : Nat)
   live : final.status = .Running
   core : CoreFrame initial final
   perms : final.mem.perm = initial.mem.perm
+  readable : ∀ a w, initial.mem.canRead a w = true → final.mem.canRead a w = true
   status : reg final 0 = if abstract.valid then 0#64 else 2#64
   copied : ∀ i (hi : i < abstract.sourceOffsets.length),
     final.mem.read8 (address (destination k).base (written + i)) =
@@ -63,7 +64,7 @@ theorem terminalCursor {base resume : Address} {k : Public} {written : Nat} {s t
     (pc : t.pc = resume) (status : reg t 0 = if valid then 0#64 else 2#64) :
     CursorRun k resume written s t original ⟨valid, []⟩ := by
   refine ⟨pc, (readonly.ready ready).live, readonly.core, congrArg (·.perm) readonly.memory,
-    status, ?_, fun a _ => by rw [readonly.memory]⟩
+    (by rw [readonly.memory]; exact fun _ _ r => r), status, ?_, fun a _ => by rw [readonly.memory]⟩
   intro i hi
   simp at hi
 
@@ -80,7 +81,8 @@ theorem mergeCursor {os : OS} {base resume : Address} {k : Public} {written : Na
   let front := List.range' ((reg s 7).toNat + 16 + (reg s 5).toNat) copies
   have frontLen : front.length = copies := by simp [front]
   have total := step.cursor.count
-  refine ⟨tail.pc, tail.live, step.frame.trans tail.core, tail.perms.trans step.perm, tail.status, ?_, ?_⟩
+  refine ⟨tail.pc, tail.live, step.frame.trans tail.core, tail.perms.trans step.perm,
+    fun a w r => tail.readable a w (step.readable a w r), tail.status, ?_, ?_⟩
   · intro i hi
     change i < (front ++ rest.sourceOffsets).length at hi
     change u.mem.read8 (address (destination k).base (written + i)) =

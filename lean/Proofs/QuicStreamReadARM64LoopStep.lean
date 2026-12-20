@@ -20,6 +20,7 @@ structure CursorStep (os : OS) (base resume : Address) (k : Public)
   loans : LoopLoans os.profile k t
   frame : CoreFrame s t
   perm : t.mem.perm = s.mem.perm
+  readable : ∀ a w, s.mem.canRead a w = true → t.mem.canRead a w = true
   remaining : (reg t 0).toNat = (reg s 0).toNat - (chunkLength s).toNat
   link : reg t 7 = chunkNext s
   skip : (reg t 5).toNat = (reg s 5).toNat - (chunkLength s).toNat
@@ -183,7 +184,7 @@ theorem readonlyCursorStep {os : OS} {base resume : Address} {k : Public}
     (skip : (reg t 5).toNat = (reg s 5).toNat - (chunkLength s).toNat) :
     CursorStep os base resume k written s t 0 := by
   refine ⟨preserves.ready ready, ?_, loans.readOnly preserves, preserves.core,
-    congrArg (·.perm) preserves.memory, remaining, link, skip, ?_, ?_⟩
+    congrArg (·.perm) preserves.memory, (by rw [preserves.memory]; exact fun _ _ r => r), remaining, link, skip, ?_, ?_⟩
   · simpa [arena, bound, dst, count] using
       (show Cursor base k written t from ⟨pc, arena.trans cursor.arena,
         cursor.extent.trans (congrArg (·.toNat + 16) bound.symm),
@@ -340,6 +341,7 @@ theorem validCursorStep {os : OS} {base resume : Address} {k : Public} {written 
     (LoopLoans.afterCopy (loans.readOnly initialFrame) copiedResult).readOnly exported,
     (initialFrame.core.trans copiedResult.frame).trans exported.core,
     (congrArg (·.perm) exported.memory).trans (copiedResult.permiss.trans (congrArg (·.perm) initialFrame.memory)),
+    (by rw [exported.memory, ← initialFrame.memory]; exact copiedResult.readable),
     ?_, ?_, ?_, ?_, ?_⟩, (headEvents.append selEvents).append (copyEvents.append resetEvents), ?_, ?_⟩
   · refine ⟨rfl, (outerReg 1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans
         (arena.trans cursor.arena), ?_, ?_, ?_⟩

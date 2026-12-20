@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Proofs.QuicStreamReadRVInstructions
 
 noncomputable section
@@ -22,23 +23,30 @@ theorem RegistersAndRAMOnly.trans {a b c : RAMMachine}
 structure Stable (s : Guest) (m : RAMMachine) : Prop where
   framed : Framed s m
   model : RegistersAndRAMOnly s.machine m
+  resident : RetainsRAM s.machine m
 
 theorem Stable.initial (s : Guest) : Stable s s.machine :=
-  ⟨⟨fun _ _ => rfl, fun _ _ => rfl⟩, RegistersAndRAMOnly.refl _⟩
+  ⟨⟨fun _ _ => rfl, fun _ _ => rfl⟩, RegistersAndRAMOnly.refl _, fun _ hi => hi⟩
 
 theorem Stable.advance {s : Guest} {m : RAMMachine} (state : Stable s m)
     (b : Word) (i n : Nat) (out : Register) (value : RegisterType out) (sc : ScratchRegister out) :
     Stable s (advance b m i n out value) :=
-  ⟨afterValue state.framed out value sc, state.model⟩
+  ⟨afterValue state.framed out value sc, state.model, state.resident⟩
 
 theorem Stable.jump {s : Guest} {m : RAMMachine} (state : Stable s m) (b : Word) (i : Nat) :
     Stable s (jump b m i) :=
-  ⟨jumpFrame state.framed i, state.model⟩
+  ⟨jumpFrame state.framed i, state.model, state.resident⟩
 
 theorem Stable.patch {l : Load .linuxRV} {s : Guest} (h : Loaded l s)
     {m : RAMMachine} (state : Stable s m) (loc : Word) (byte : Byte)
     (dst : (destinationRegion (key l s)).Contains loc) : Stable s (patchRAM m (s.physicalAt loc) byte) :=
-  ⟨afterByteWrite h state.framed byte dst, state.model⟩
+  ⟨afterByteWrite h state.framed byte dst, state.model, by
+    intro i hi
+    by_cases same : i = (s.physicalAt loc).toNat
+    · rw [same, patchRAM_at]
+      rfl
+    · rw [patchRAM_outside _ _ _ _ same]
+      exact state.resident i hi⟩
 
 theorem scopeWord {k : Public} (g : Geometry .linuxRV k) {r : Region}
     (loan : r ∈ dataLoans .linuxRV k) (aligned : r.base.toNat % 8 = 0) {offset : Nat}
@@ -112,7 +120,7 @@ theorem statusRet {l : Load .linuxRV} {s : Guest} (e : Loaded l s) {m : RAMMachi
     have fr : Framed s t := frame_trans
       (frame_trans stable.framed (frame_put _ mid .nextPC (continuation l) (by simp [ScratchRegister])))
       (frame_put _ _ .PC (continuation l) (by simp [ScratchRegister]))
-    refine ⟨t, append first tail, ⟨fr, stable.model⟩, rfl, read_put _ _ _, ?_⟩
+    refine ⟨t, append first tail, ⟨fr, stable.model, stable.resident⟩, rfl, read_put _ _ _, ?_⟩
     unfold reg t retired
     rw [read_put_other _ _ _ _ (by decide : Register.x10 ≠ .PC),
       read_put_other _ _ _ _ (by decide : Register.x10 ≠ .nextPC), advanceRead _ (by decide)]

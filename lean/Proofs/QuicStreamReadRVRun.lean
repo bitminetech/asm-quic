@@ -40,7 +40,8 @@ theorem setupErrorReference (k : Public) (fit : destinationFits k.values) (posit
     rw [if_neg (Nat.not_lt.mpr fit), if_neg (Nat.ne_of_gt positive), if_pos bad]
 
 theorem Loaded.runFunctional {l : Load .linuxRV} {s : Guest} (h : Loaded l s) :
-    ∃ t, machine.run l s (invocationTrace l s) t ∧ machine.abi l s t ∧ Disclosure machine (key l s) s t := by
+    ∃ t, machine.run l s (invocationTrace l s) t ∧ RetainsRAM s.machine t.machine ∧
+      machine.abi l s t ∧ Disclosure machine (key l s) s t := by
   let k := key l s
   let b := l.actualEntry
   let md := metadata (read64 s) k.arena
@@ -48,8 +49,9 @@ theorem Loaded.runFunctional {l : Load .linuxRV} {s : Guest} (h : Loaded l s) :
   have close {m : RAMMachine} (w : Executes b (invocationTrace l s) s.machine m)
       (info : Stable s m) (pc : m.regs.get? .PC = some (continuation l))
       (disclosed : Disclosure machine k s {s with machine := m}) :
-      ∃ t, machine.run l s (invocationTrace l s) t ∧ machine.abi l s t ∧ Disclosure machine k s t :=
-    ⟨{s with machine := m}, ⟨w.finish h pc, rfl⟩, ⟨pc, info.framed, info.model, rfl⟩, disclosed⟩
+      ∃ t, machine.run l s (invocationTrace l s) t ∧ RetainsRAM s.machine t.machine ∧
+      machine.abi l s t ∧ Disclosure machine k s t :=
+    ⟨{s with machine := m}, ⟨w.finish h pc, rfl⟩, info.resident, ⟨pc, info.framed, info.model, rfl⟩, disclosed⟩
   have early {m : RAMMachine} {es : List Access} (w : Executes b es s.machine m)
       (info : Stable s m) (mem : m.mem = s.machine.mem)
       (site : Nat) (pc : At b m site) (which : site = 180 ∨ site = 184 ∨ site = 188)
@@ -57,7 +59,8 @@ theorem Loaded.runFunctional {l : Load .linuxRV} {s : Guest} (h : Loaded l s) :
       (spec : (if site = 180 then 2#64 else if site = 184 then 1#64 else 0#64) =
         (result machine k s).status.toBitVec)
       (out : ∀ bytes, result machine k s = .copied bytes → k.values.count = 0 ∧ bytes = []) :
-      ∃ t, machine.run l s (invocationTrace l s) t ∧ machine.abi l s t ∧ Disclosure machine k s t := by
+      ∃ t, machine.run l s (invocationTrace l s) t ∧ RetainsRAM s.machine t.machine ∧
+      machine.abi l s t ∧ Disclosure machine k s t := by
     obtain ⟨t, ret, stable, same, returned, status⟩ := statusRet h info site pc which
     have walk : Executes b (invocationTrace l s) s.machine t := trace ▸ append w ret
     apply close walk stable returned
@@ -181,10 +184,16 @@ theorem Loaded.runFunctional {l : Load .linuxRV} {s : Guest} (h : Loaded l s) :
       rw [spec] at copied
       cases copied
 
+theorem Loaded.resident {l : Load .linuxRV} {s t : Guest} {es : List Access}
+    (h : Loaded l s) (run : machine.run l s es t) : RetainsRAM s.machine t.machine := by
+  obtain ⟨u, known, keeps, _⟩ := h.runFunctional
+  rw [(Steps.deterministic run.1 known.1).2]
+  exact keeps
+
 theorem Loaded.certified {l : Load .linuxRV} {s t : Guest} {es : List Access}
     (h : Loaded l s) (run : machine.run l s es t) :
     machine.abi l s t ∧ Disclosure machine (key l s) s t ∧ es = invocationTrace l s := by
-  obtain ⟨u, known, abi, spec⟩ := h.runFunctional
+  obtain ⟨u, known, _, abi, spec⟩ := h.runFunctional
   obtain ⟨trace, same⟩ := Steps.deterministic run.1 known.1
   have guest : t = u := by
     have eq := run.2.trans known.2.symm

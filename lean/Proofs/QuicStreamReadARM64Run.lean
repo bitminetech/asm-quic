@@ -58,7 +58,9 @@ theorem setupErrorReference (k : Public) (fit : destinationFits k.values) (posit
     rw [if_neg (Nat.not_lt.mpr fit), if_neg (Nat.ne_of_gt positive), if_pos bad]
 
 theorem Loaded.runFunctional {os : OS} {l : Load os.profile} {s : State} (h : Loaded os l s) :
-    ∃ es t, (machine os).run l s es t ∧ (machine os).abi l s t ∧
+    ∃ es t, (machine os).run l s es t ∧
+      (∀ a w, s.cpu.mem.canRead a w = true → t.cpu.mem.canRead a w = true) ∧
+      (machine os).abi l s t ∧
       Disclosure (machine os) (key l s) s t ∧ Events os (key l s) es ∧
       es.length ≤ workBound (key l s) ∧
       (∀ e ∈ es, (machine os).ordinary l.actualEntry e) ∧
@@ -78,7 +80,7 @@ theorem Loaded.runFunctional {os : OS} {l : Load os.profile} {s : State} (h : Lo
       · exact safeIdleTrace h.geometry (is := [64,65]) (by simp)
       · exact safeIdleTrace h.geometry (is := [62,63]) (by simp)
     have bound : tail.length = 2 := by unfold tail; split <;> rfl
-    refine ⟨es,t,run,abi,⟨status,earlyOutput early,fun a _ =>
+    refine ⟨es,t,run,(by rw [same]; exact fun _ _ r => r),abi,⟨status,earlyOutput early,fun a _ =>
       congrArg (fun m : Memory => m.read8 a) same⟩, ?_, ?_, ?_, ?_⟩
     · exact events ▸ capEvents.append tailSafe
     · change es = capacityTrace base s.cpu ++ tail at events
@@ -208,7 +210,8 @@ theorem Loaded.runFunctional {os : OS} {l : Load os.profile} {s : State} (h : Lo
     have resultEq : result (machine os) k s = if work.valid then
         .copied (work.sourceOffsets.map fun i => UInt8.ofBitVec (s.cpu.mem.read8 (address k.arena i)))
         else .invalidArgument := ref
-    refine ⟨_,t,run,abi,⟨?_,?_,?_⟩,(capEvents.append setupSafe).append tailSafe, ?_,
+    refine ⟨_,t,run,(fun a w r => outcome.readable a w (by rw [readonly.memory]; exact r)),
+      abi,⟨?_,?_,?_⟩,(capEvents.append setupSafe).append tailSafe, ?_,
       (begin.append tail).ordinary, ?_⟩
     · change reg out 0 = (result (machine os) k s).status.toBitVec
       rw [outcome.status, resultEq]
@@ -270,7 +273,8 @@ theorem Loaded.runFunctional {os : OS} {l : Load os.profile} {s : State} (h : Lo
       (fun valid => good (checked.mpr valid)) _ _
     have exitEvents : Events os k [idle base 60, idle base 61] :=
       safeIdleTrace h.geometry (is := [60,61]) (by simp)
-    refine ⟨_, t, run, abi, ⟨?_, ?_, fun a _ => congrArg (fun m : Memory => m.read8 a) preserved.memory⟩,
+    refine ⟨_, t, run, (by dsimp only [t]; rw [preserved.memory]; exact fun _ _ r => r),
+      abi, ⟨?_, ?_, fun a _ => congrArg (fun m : Memory => m.read8 a) preserved.memory⟩,
       (capEvents.append setupSafe).append exitEvents, ?_, (begin.append tail).ordinary, ?_⟩
     · change reg (statusTail resume 60 checkedSetup) 0 = (result (machine os) k s).status.toBitVec
       rw [statusTailResult, bad]
@@ -302,13 +306,20 @@ theorem runDeterministic {os : OS} {l : Load os.profile} {s t t' : State} {es es
     _ = {t' with cpu := t'.cpu} := congrArg (fun cpu => {t' with cpu := cpu}) cpus
     _ = t' := by cases t'; rfl
 
+theorem Loaded.readable {os : OS} {l : Load os.profile} {s t : State} {es : List Access}
+    (h : Loaded os l s) (run : (machine os).run l s es t) :
+    ∀ a w, s.cpu.mem.canRead a w = true → t.cpu.mem.canRead a w = true := by
+  obtain ⟨_, _, known, keeps, _⟩ := h.runFunctional
+  obtain ⟨rfl, rfl⟩ := runDeterministic run known
+  exact keeps
+
 theorem Loaded.certified {os : OS} {l : Load os.profile} {s t : State} {es : List Access}
     (h : Loaded os l s) (run : (machine os).run l s es t) :
     (machine os).abi l s t ∧ Disclosure (machine os) (key l s) s t ∧ Events os (key l s) es ∧
     es.length ≤ workBound (key l s) ∧
     (∀ e ∈ es, (machine os).ordinary l.actualEntry e) ∧
     es = invocationEventsOf (key l s) (metadata s.cpu.mem.read64 (key l s).arena) := by
-  obtain ⟨es', t', known, facts⟩ := h.runFunctional
+  obtain ⟨es', t', known, _, facts⟩ := h.runFunctional
   obtain ⟨rfl, rfl⟩ := runDeterministic run known
   exact facts
 
