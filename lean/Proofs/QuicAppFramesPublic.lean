@@ -1,26 +1,7 @@
 import Proofs.QuicAppFrames
-import Proofs.QuicStreamOutPublic
+import Proofs.QuicStreamOutControlSame
 
 namespace Quic.StreamOut
-
-variable {s t : State}
-
-theorem Same.clear (h : Same s t) (n : UInt64) : Same (s.clear n) (t.clear n) :=
-  ⟨by simp only [State.clear,h.flags],h.losses,h.sent,h.conn,h.gate,h.packet,h.length⟩
-
-theorem Same.control (h : Same s t) (q : Source) (c : Control) :
-    Same (StreamOut.control q s c) (StreamOut.control q t c) := by
-  simp only [StreamOut.control, State.has, State.room, h.flags, h.gate, h.length]
-  split
-  · exact h
-  split
-  · exact h.clear _
-  split
-  · refine ⟨(h.clear _).flags,h.losses,h.sent,h.conn,rfl,?_,?_⟩
-    · intro i hi
-      simp only [controlPacket,h.gate,StreamRef.packetByte,AddRef.append,h.packet i hi]
-    · simp only [List.length_append,h.length]
-  · exact h
 
 theorem paired_reference (q : Source) (flags : UInt64) (ls : Losses) (g : MayElicit.Input)
     {v w : QueueView} {a b : Packet} (headers : v.metadata = w.metadata)

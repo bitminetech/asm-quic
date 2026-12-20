@@ -35,25 +35,27 @@ theorem exitWithGate (e : Loaded l a) (c : Children Arm64.State)
     ∃ t, Route engine os.profile a.b c (exitLog c.Log os.profile a.b) s t ∧ restores a t ∧
       reg t 0 = 0 ∧
       Delivery a.b (byteView (bytes a.initial.mem)) q 0 (wordAt (bytes t.mem)) (byteView (bytes t.mem)) ∧
-      DataKeep os.profile a.b (bytes a.initial.mem) (bytes t.mem) ∧ GateValues a.b (bytes t.mem) q.gate := by
+      DataKeep os.profile a.b (bytes a.initial.mem) (bytes t.mem) ∧ GateValues a.b (bytes t.mem) q.gate ∧
+      (∀ v n, a.initial.mem.canRead v n = true → t.mem.canRead v n = true) := by
   obtain ⟨active,m,bank,data⟩ := h
   obtain ⟨u,head,ready,status,reportedEq⟩ := reportExit e c active bank
   obtain ⟨t,tailPath,restore,result,same⟩ := epilogue e ready c status
   refine ⟨t,head.append tailPath,restore,result,?_⟩
   rw [same]
   obtain ⟨delivered,keep⟩ := data.delivery e.geometry bank reportedEq
-  exact ⟨delivered,keep,data.returnedGate e.geometry bank reportedEq⟩
+  exact ⟨delivered,keep,data.returnedGate e.geometry bank reportedEq,ready.frame.readable⟩
 
 theorem singleRunWithGate (e : Loaded l a) (img : Images a layout ring) :
-    ∃ xs t, Complete a img xs t ∧ GateValues a.b (bytes t.mem) (finalState a.b (bytes a.initial.mem)).gate := by
+    ∃ xs t, Complete a img xs t ∧ GateValues a.b (bytes t.mem) (finalState a.b (bytes a.initial.mem)).gate ∧
+      (∀ v n, a.initial.mem.canRead v n = true → t.mem.canRead v n = true) := by
   obtain ⟨v,head,sched,safe,limit⟩ := throughControls e img.index img.gate img.put img.record
     img.mark (retryChildren a layout ring)
   obtain ⟨u,xs,body,seen,bound,done⟩ := throughData e img (Scheduled.toData e sched)
-  obtain ⟨t,tail,abi,value,delivered,keep,gate⟩ := exitWithGate e (children img) done
+  obtain ⟨t,tail,abi,value,delivered,keep,gate,read⟩ := exitWithGate e (children img) done
   have route : Route engine os.profile a.b (children img) (fullLog a ring xs) a.initial t :=
     .append (.append head body) tail
   obtain ⟨first,unique⟩ := route.complete e.geometry.separate deterministic (congrArg some abi.1)
-  refine ⟨xs,t,⟨route,by rw [indexKey_eq e];exact safe,?_,seen,abi,value,delivered,keep,first,unique⟩,gate⟩
+  refine ⟨xs,t,⟨route,by rw [indexKey_eq e];exact safe,?_,seen,abi,value,delivered,keep,first,unique⟩,gate,read⟩
   have start : cost (chargeLog os.profile) (prefixLog RetryLog os.profile a.b a.calls ring) ≤ 1459 :=
     limit (retryCost os.profile)
   have reset : (resetFlagLog a.b).length ≤ 5 := Nat.le_of_ble_eq_true rfl
