@@ -11,11 +11,11 @@ variable {b : Buffers} {q q' : State} {job : Transfer} {orig : Bytes}
 theorem sameAfterFrame (states : Same q q')
     (agree : StreamFrame.SameOutput (request b.q q job.offset job.count job.fin) x y) :
     Same (afterFrame b q job x) (afterFrame b q' job y) := by
-  have pkt := agree.metadata.2.2
   refine ⟨states.flags,states.losses,states.sent,states.conn,?_,?_,?_⟩
   · cases agree <;> simp only [afterFrame,afterGate,states.gate]
-  · simp only [afterFrame,← states.request_eq b.q,states.packet]
-    exact congrFun pkt q'.packet
+  · intro i hi
+    cases agree <;> simp only [afterFrame,← states.request_eq b.q,StreamFrame.Result.packet,
+      AddRef.append,states.packet i hi]
   · have len : (emitted x).length = (emitted y).length := by
       cases agree with
       | sent _ _ _ left right => simp only [emitted,List.length_append,left,right]

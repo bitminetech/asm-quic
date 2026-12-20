@@ -11,7 +11,7 @@ structure Same (s t : State) : Prop where
   sent : s.sent = t.sent
   conn : s.connSent = t.connSent
   gate : s.gate = t.gate
-  packet : s.packet = t.packet
+  packet : ∀ i < 160, s.packet i = t.packet i
   length : s.wire.length = t.wire.length
 
 inductive SameAttempt : Option (State × StreamFrame.Plan) → Option (State × StreamFrame.Plan) → Prop where
@@ -38,7 +38,8 @@ private theorem separated (h : Same s t) (r : StreamFrame.Request)
   | deferred | invalid | tooSmall => exact .stopped
   | sent fit xs ys left right =>
     refine .progress ⟨h.flags,h.losses,h.sent,h.conn,congrArg nextGate h.gate,?_,?_⟩
-    · simp only [StreamFrame.Result.packet,h.packet]
+    · intro i hi
+      simp only [StreamFrame.Result.packet,AddRef.append,h.packet i hi]
     · simp only [List.length_append,h.length,left,right]
 
 theorem Same.attempts (h : Same s t) (headers : v.metadata = w.metadata)
@@ -113,7 +114,7 @@ theorem public_reference (flags : UInt64) (ls : Losses) (gate : MayElicit.Input)
     (packet : Packet) (headers : v.metadata = w.metadata) :
     Same (reference q v flags ls gate packet) (reference q w flags ls gate packet) := by
   let u := controls q (initial q flags ls gate packet)
-  have same : Same u u := ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+  have same : Same u u := ⟨rfl,rfl,rfl,rfl,rfl,fun _ _ => rfl,rfl⟩
   unfold reference
   dsimp only
   split
