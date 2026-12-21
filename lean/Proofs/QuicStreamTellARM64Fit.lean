@@ -83,7 +83,8 @@ theorem fitPath {v : Address} (e : Loaded l a)
     (cellValue : wordAt (bytes s.mem) (cell os.profile a.b (sharedOffset os.profile)) = v) :
     ∃ t, Path engine os.profile a.b (fitLog os.profile a.b j) s t ∧
       Active a t (if v.toNat < requiredSpace j then 1064 else roomFitsPC j) ∧
-      t.mem = s.mem ∧ reg t 0 = v := by
+      t.mem = s.mem ∧ reg t 0 = v ∧
+      reg t 21 = reg s 21 ∧ reg t 22 = reg s 22 := by
   have g := e.geometry
   have slot : wordAt (bytes s.mem) (cell os.profile a.b 96) = v := by
     rw [show (96 : Nat) = sharedOffset os.profile by cases os <;> rfl];exact cellValue
@@ -126,13 +127,13 @@ theorem fitPath {v : Address} (e : Loaded l a)
       simp only [decide_eq_true_eq,if_pos lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.freed,act.live,act.vectors,act.platform⟩,rfl,value⟩
+        act.freed,act.live,act.vectors,act.platform⟩,rfl,value,rfl,rfl⟩
     · have addr : u2.pc+4 = a.b.entry+128 := by
         rw [p2];simp only [BitVec.add_assoc];rfl
       simp only [decide_eq_true_eq,if_neg lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.freed,act.live,act.vectors,act.platform⟩,rfl,value⟩
+        act.freed,act.live,act.vectors,act.platform⟩,rfl,value,rfl,rfl⟩
   · have p0 : s.pc = a.b.entry+284 := act.pc
     let u1 := inst284 s
     let u2 := inst288 u1
@@ -160,13 +161,13 @@ theorem fitPath {v : Address} (e : Loaded l a)
       simp only [decide_eq_true_eq,if_pos lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.freed,act.live,act.vectors,act.platform⟩,rfl,value⟩
+        act.freed,act.live,act.vectors,act.platform⟩,rfl,value,rfl,rfl⟩
     · have addr : u2.pc+4 = a.b.entry+296 := by
         rw [p2];simp only [BitVec.add_assoc];rfl
       simp only [decide_eq_true_eq,if_neg lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.freed,act.live,act.vectors,act.platform⟩,rfl,value⟩
+        act.freed,act.live,act.vectors,act.platform⟩,rfl,value,rfl,rfl⟩
   · have p0 : s.pc = a.b.entry+576 := act.pc
     let u1 := inst576 s
     let u2 := inst580 u1
@@ -194,13 +195,13 @@ theorem fitPath {v : Address} (e : Loaded l a)
       simp only [decide_eq_true_eq,if_pos lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.freed,act.live,act.vectors,act.platform⟩,rfl,value⟩
+        act.freed,act.live,act.vectors,act.platform⟩,rfl,value,rfl,rfl⟩
     · have addr : u2.pc+4 = a.b.entry+588 := by
         rw [p2];simp only [BitVec.add_assoc];rfl
       simp only [decide_eq_true_eq,if_neg lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.freed,act.live,act.vectors,act.platform⟩,rfl,value⟩
+        act.freed,act.live,act.vectors,act.platform⟩,rfl,value,rfl,rfl⟩
   · have p0 : s.pc = a.b.entry+696 := act.pc
     let u1 := inst696 s
     let u2 := inst700 u1
@@ -228,13 +229,13 @@ theorem fitPath {v : Address} (e : Loaded l a)
       simp only [decide_eq_true_eq,if_pos lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.freed,act.live,act.vectors,act.platform⟩,rfl,value⟩
+        act.freed,act.live,act.vectors,act.platform⟩,rfl,value,rfl,rfl⟩
     · have addr : u2.pc+4 = a.b.entry+708 := by
         rw [p2];simp only [BitVec.add_assoc];rfl
       simp only [decide_eq_true_eq,if_neg lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.freed,act.live,act.vectors,act.platform⟩,rfl,value⟩
+        act.freed,act.live,act.vectors,act.platform⟩,rfl,value,rfl,rfl⟩
   · have p0 : s.pc = a.b.entry+828 := act.pc
     let u1 := inst828 s
     let u2 := inst832 u1
@@ -262,12 +263,12 @@ theorem fitPath {v : Address} (e : Loaded l a)
       simp only [decide_eq_true_eq,if_pos lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.freed,act.live,act.vectors,act.platform⟩,rfl,value⟩
+        act.freed,act.live,act.vectors,act.platform⟩,rfl,value,rfl,rfl⟩
     · have addr : u2.pc+4 = a.b.entry+840 := by
         rw [p2];simp only [BitVec.add_assoc];rfl
       simp only [decide_eq_true_eq,if_neg lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.freed,act.live,act.vectors,act.platform⟩,rfl,value⟩
+        act.freed,act.live,act.vectors,act.platform⟩,rfl,value,rfl,rfl⟩
 
 end Quic.StreamTell.ARM64

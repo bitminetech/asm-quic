@@ -80,7 +80,7 @@ theorem openingDecision (e : Loaded l a) (image : RoomImage a) (rest : Children 
       Installed os.profile a.b (bytes a.initial.mem) (bytes t.mem) (staged a) ∧ CheckedRoom a .opened log := by
   obtain ⟨input⟩ := e.fields
   obtain ⟨s,pre,act,bank⟩ := openingGate e (roomChildren a rest) h ok
-  obtain ⟨log,t,dec,ready,after,_,seen⟩ := checkRoom e image rest act (input.source e.geometry) bank
+  obtain ⟨log,t,dec,ready,after,_,_,_,seen⟩ := checkRoom e image rest act (input.source e.geometry) bank
     (by cases os <;> exact List.mem_cons_self)
     (by cases os <;> simp [staged,initialSlots,saved,sharedOffset] <;> decide)
   exact ⟨log,t,pre.append dec,ready,after,seen⟩

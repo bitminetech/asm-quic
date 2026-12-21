@@ -43,8 +43,9 @@ theorem queryRoom (e : Loaded l a) (z : RoomImage a) (rest : Children RAMMachine
       Active l a t (callOffset j.roomCall + 4) ∧
       Installed .linuxRV a.b m (bytes a t)
         ((sharedOffset .linuxRV,BitVec.ofNat 64 (room q state))::slots) ∧
+      (∀ v, HasWord s 19 v → HasWord t 19 v) ∧ (∀ v, HasWord s 20 v → HasWord t 20 v) ∧
       log.length ≤ 12 ∧ ∃ u, RoomSeen a j.index u t log := by
-  obtain ⟨v,setup,args,mem,_⟩ := setupRoom e act
+  obtain ⟨v,setup,args,mem,preserved⟩ := setupRoom e act
   have keep : Installed .linuxRV a.b m (bytes a v) slots := by rw [mem];exact bank
   have dest : (a.b.child j.roomCall.kind).toNat % 4 = 0 := by rw [j.roomKind];exact z.aligned
   obtain ⟨step,launched⟩ := launch j.roomCall e args.active keep dest
@@ -52,7 +53,17 @@ theorem queryRoom (e : Loaded l a) (z : RoomImage a) (rest : Children RAMMachine
   obtain ⟨log,t,child,done,seen⟩ := ready.execute e z (source.fields e.geometry launched.bank saved) rest
   have back := args.back e launched done
   have result := launched.bank.push e.geometry (roomFit _) (by decide) fresh done.written
-  refine ⟨log,t,?_,back,result,done.bound,_,seen⟩
+  have reg1 (w : Address) (h : HasWord s 19 w) : HasWord t 19 w := by
+    have h' := preserved _ _ h (by decide) (by decide) (by decide)
+    unfold HasWord
+    rw [done.keep _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
+    exact h'.callKeep (by decide)
+  have reg2 (w : Address) (h : HasWord s 20 w) : HasWord t 20 w := by
+    have h' := preserved _ _ h (by decide) (by decide) (by decide)
+    unfold HasWord
+    rw [done.keep _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
+    exact h'.callKeep (by decide)
+  refine ⟨log,t,?_,back,result,reg1,reg2,done.bound,_,seen⟩
   exact (Route.block (c := roomChildren a rest) (setup.append step)
     ((roomSetupScope e j).append (callScope e j.roomCall))).append child
 

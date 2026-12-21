@@ -101,7 +101,8 @@ theorem fitPath {v : Address} (e : Loaded l a)
     (cellValue : wordAt (bytes a s) (cell .linuxRV a.b (sharedOffset .linuxRV)) = v) :
     ∃ t, Path engine .linuxRV a.b (fitLog a.b j) s t ∧
       Active l a t (if v.toNat < requiredSpace j then 862 else roomFitsPC j) ∧
-      bytes a t = bytes a s ∧ HasWord t 10 v := by
+      bytes a t = bytes a s ∧ HasWord t 10 v ∧
+      (∀ v, HasWord s 19 v → HasWord t 19 v) ∧ (∀ v, HasWord s 20 v → HasWord t 20 v) := by
   have g := e.geometry
   have slot : wordAt (bytes a s) (cell .linuxRV a.b 112) = v := by
     exact cellValue
@@ -151,7 +152,9 @@ theorem fitPath {v : Address} (e : Loaded l a)
       change Path engine .linuxRV a.b [⟨address l.actualEntry 100,fetchWidth (address l.actualEntry 100) 100,[]⟩] u2 u3 at r2
       rw [← e.located.entry] at r2
       refine ⟨u3,r0.append (r1.append r2),⟨br.2,?_,?_,?_,?_,?_,?_⟩,rfl,
-        jump_keeps h2 (by decide) (by decide)⟩
+        jump_keeps h2 (by decide) (by decide),
+        fun _ h => jump_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide),
+        fun _ h => jump_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide)⟩
       all_goals
         apply jump_keeps _ (by decide) (by decide)
         iterate 2 (apply HasWord.regKeep _ (by decide))
@@ -164,7 +167,9 @@ theorem fitPath {v : Address} (e : Loaded l a)
       change Path engine .linuxRV a.b [⟨address l.actualEntry 100,fetchWidth (address l.actualEntry 100) 100,[]⟩] u2 u3 at r2
       rw [← e.located.entry] at r2
       refine ⟨u3,r0.append (r1.append r2),⟨br.2,?_,?_,?_,?_,?_,?_⟩,rfl,
-        skip_keeps h2 (by decide) (by decide)⟩
+        skip_keeps h2 (by decide) (by decide),
+        fun _ h => skip_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide),
+        fun _ h => skip_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide)⟩
       all_goals
         apply skip_keeps _ (by decide) (by decide)
         iterate 2 (apply HasWord.regKeep _ (by decide))
@@ -207,7 +212,9 @@ theorem fitPath {v : Address} (e : Loaded l a)
       change Path engine .linuxRV a.b [⟨address l.actualEntry 230,fetchWidth (address l.actualEntry 230) 230,[]⟩] u2 u3 at r2
       rw [← e.located.entry] at r2
       refine ⟨u3,r0.append (r1.append r2),⟨br.2,?_,?_,?_,?_,?_,?_⟩,rfl,
-        jump_keeps h2 (by decide) (by decide)⟩
+        jump_keeps h2 (by decide) (by decide),
+        fun _ h => jump_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide),
+        fun _ h => jump_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide)⟩
       all_goals
         apply jump_keeps _ (by decide) (by decide)
         iterate 2 (apply HasWord.regKeep _ (by decide))
@@ -220,7 +227,9 @@ theorem fitPath {v : Address} (e : Loaded l a)
       change Path engine .linuxRV a.b [⟨address l.actualEntry 230,fetchWidth (address l.actualEntry 230) 230,[]⟩] u2 u3 at r2
       rw [← e.located.entry] at r2
       refine ⟨u3,r0.append (r1.append r2),⟨br.2,?_,?_,?_,?_,?_,?_⟩,rfl,
-        skip_keeps h2 (by decide) (by decide)⟩
+        skip_keeps h2 (by decide) (by decide),
+        fun _ h => skip_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide),
+        fun _ h => skip_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide)⟩
       all_goals
         apply skip_keeps _ (by decide) (by decide)
         iterate 2 (apply HasWord.regKeep _ (by decide))
@@ -263,7 +272,9 @@ theorem fitPath {v : Address} (e : Loaded l a)
       change Path engine .linuxRV a.b [⟨address l.actualEntry 464,fetchWidth (address l.actualEntry 464) 464,[]⟩] u2 u3 at r2
       rw [← e.located.entry] at r2
       refine ⟨u3,r0.append (r1.append r2),⟨br.2,?_,?_,?_,?_,?_,?_⟩,rfl,
-        jump_keeps h2 (by decide) (by decide)⟩
+        jump_keeps h2 (by decide) (by decide),
+        fun _ h => jump_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide),
+        fun _ h => jump_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide)⟩
       all_goals
         apply jump_keeps _ (by decide) (by decide)
         iterate 2 (apply HasWord.regKeep _ (by decide))
@@ -276,7 +287,9 @@ theorem fitPath {v : Address} (e : Loaded l a)
       change Path engine .linuxRV a.b [⟨address l.actualEntry 464,fetchWidth (address l.actualEntry 464) 464,[]⟩] u2 u3 at r2
       rw [← e.located.entry] at r2
       refine ⟨u3,r0.append (r1.append r2),⟨br.2,?_,?_,?_,?_,?_,?_⟩,rfl,
-        skip_keeps h2 (by decide) (by decide)⟩
+        skip_keeps h2 (by decide) (by decide),
+        fun _ h => skip_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide),
+        fun _ h => skip_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide)⟩
       all_goals
         apply skip_keeps _ (by decide) (by decide)
         iterate 2 (apply HasWord.regKeep _ (by decide))
@@ -319,7 +332,9 @@ theorem fitPath {v : Address} (e : Loaded l a)
       change Path engine .linuxRV a.b [⟨address l.actualEntry 554,fetchWidth (address l.actualEntry 554) 554,[]⟩] u2 u3 at r2
       rw [← e.located.entry] at r2
       refine ⟨u3,r0.append (r1.append r2),⟨br.2,?_,?_,?_,?_,?_,?_⟩,rfl,
-        jump_keeps h2 (by decide) (by decide)⟩
+        jump_keeps h2 (by decide) (by decide),
+        fun _ h => jump_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide),
+        fun _ h => jump_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide)⟩
       all_goals
         apply jump_keeps _ (by decide) (by decide)
         iterate 2 (apply HasWord.regKeep _ (by decide))
@@ -332,7 +347,9 @@ theorem fitPath {v : Address} (e : Loaded l a)
       change Path engine .linuxRV a.b [⟨address l.actualEntry 554,fetchWidth (address l.actualEntry 554) 554,[]⟩] u2 u3 at r2
       rw [← e.located.entry] at r2
       refine ⟨u3,r0.append (r1.append r2),⟨br.2,?_,?_,?_,?_,?_,?_⟩,rfl,
-        skip_keeps h2 (by decide) (by decide)⟩
+        skip_keeps h2 (by decide) (by decide),
+        fun _ h => skip_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide),
+        fun _ h => skip_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide)⟩
       all_goals
         apply skip_keeps _ (by decide) (by decide)
         iterate 2 (apply HasWord.regKeep _ (by decide))
@@ -375,7 +392,9 @@ theorem fitPath {v : Address} (e : Loaded l a)
       change Path engine .linuxRV a.b [⟨address l.actualEntry 654,fetchWidth (address l.actualEntry 654) 654,[]⟩] u2 u3 at r2
       rw [← e.located.entry] at r2
       refine ⟨u3,r0.append (r1.append r2),⟨br.2,?_,?_,?_,?_,?_,?_⟩,rfl,
-        jump_keeps h2 (by decide) (by decide)⟩
+        jump_keeps h2 (by decide) (by decide),
+        fun _ h => jump_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide),
+        fun _ h => jump_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide)⟩
       all_goals
         apply jump_keeps _ (by decide) (by decide)
         iterate 2 (apply HasWord.regKeep _ (by decide))
@@ -388,7 +407,9 @@ theorem fitPath {v : Address} (e : Loaded l a)
       change Path engine .linuxRV a.b [⟨address l.actualEntry 654,fetchWidth (address l.actualEntry 654) 654,[]⟩] u2 u3 at r2
       rw [← e.located.entry] at r2
       refine ⟨u3,r0.append (r1.append r2),⟨br.2,?_,?_,?_,?_,?_,?_⟩,rfl,
-        skip_keeps h2 (by decide) (by decide)⟩
+        skip_keeps h2 (by decide) (by decide),
+        fun _ h => skip_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide),
+        fun _ h => skip_keeps ((h.regKeep (dst := 10) (by decide)).regKeep (by decide)) (by decide) (by decide)⟩
       all_goals
         apply skip_keeps _ (by decide) (by decide)
         iterate 2 (apply HasWord.regKeep _ (by decide))

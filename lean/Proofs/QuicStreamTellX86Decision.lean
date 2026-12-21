@@ -57,17 +57,19 @@ theorem checkRoom (e : Loaded l a) (z : RoomImage a) (rest : Children Cpu)
     ∃ log t, Route engine os.profile a.b (roomChildren a rest) (decisionLog a j rest log) s t ∧
       Active a t (checkedPC j (room q state)) ∧
       Installed os.profile a.b m (bytes t.mem) slots ∧
-      t.regs.rax = (BitVec.ofNat 64 (room q state)) ∧ CheckedRoom a j log := by
-  obtain ⟨log,u,run,back,after,len,v,seen⟩ := queryRoom e z rest act source bank saved fresh
+      t.regs.rax = (BitVec.ofNat 64 (room q state)) ∧
+      t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 ∧ CheckedRoom a j log := by
+  obtain ⟨log,u,run,back,after,q1,q2,len,v,seen⟩ := queryRoom e z rest act source bank saved fresh
   have cellValue := after.value _ _ List.mem_cons_self
-  obtain ⟨t,path,ready,memory,value⟩ := fitPath e back cellValue
+  obtain ⟨t,path,ready,memory,value,f1,f2⟩ := fitPath e back cellValue
   have small : room q state < 2^64 := by
     unfold room Room.available
     rw [source.extent]
     have := e.geometry.size
     omega
   rw [BitVec.toNat_ofNat,Nat.mod_eq_of_lt small] at ready
-  refine ⟨log,t,run.append (.block path (fitScope e j)),ready,?_,value,len,v,u,seen⟩
+  refine ⟨log,t,run.append (.block path (fitScope e j)),ready,?_,value,
+    f1.trans q1,f2.trans q2,len,v,u,seen⟩
   rw [memory]
   exact ⟨after.outside,fun _ _ h => after.value _ _ (List.mem_cons_of_mem _ h),
     fun _ _ h => after.aligned _ _ (List.mem_cons_of_mem _ h)⟩

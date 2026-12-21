@@ -38,8 +38,9 @@ theorem queryRoom (e : Loaded l a) (z : RoomImage a) (rest : Children Cpu)
       Active a t (callOffset j.roomCall + 5) ∧
       Installed os.profile a.b m (bytes t.mem)
         ((sharedOffset os.profile,BitVec.ofNat 64 (room q state))::slots) ∧
+      t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 ∧
       log.length ≤ 12 ∧ ∃ u, RoomSeen a j.index u t log := by
-  obtain ⟨v,setup,args,mem,_⟩ := setupRoom e act
+  obtain ⟨v,setup,args,mem,first,second⟩ := setupRoom e act
   have keep : Installed os.profile a.b m (bytes v.mem) slots := by rw [mem];exact bank
   have dest : canonical (a.b.child j.roomCall.kind) = true := by
     rw [j.roomKind]
@@ -51,7 +52,12 @@ theorem queryRoom (e : Loaded l a) (z : RoomImage a) (rest : Children Cpu)
   obtain ⟨log,t,child,done,seen⟩ := ready.execute e z (source.fields e.geometry launched.bank saved) rest
   have back := args.back e launched done
   have result := launched.bank.push e.geometry (roomFit _) (by cases os <;> decide) fresh done.written
-  refine ⟨log,t,?_,back,result,done.bound,_,seen⟩
+  have kept := done.keep
+  simp only [Room.X86_64.nonvolatile,Prod.mk.injEq] at kept
+  obtain ⟨_,_,h12,h13,_,_⟩ := kept
+  have reg1 : t.regs.r12 = s.regs.r12 := h12.trans first
+  have reg2 : t.regs.r13 = s.regs.r13 := h13.trans second
+  refine ⟨log,t,?_,back,result,reg1,reg2,done.bound,_,seen⟩
   exact (Route.block (c := roomChildren a rest) (setup.append step)
     ((roomSetupScope e j).append (callScope e j.roomCall))).append child
 

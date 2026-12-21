@@ -89,7 +89,7 @@ theorem openingDecision (e : Loaded l a) (image : RoomImage a) (rest : Children 
       Installed .linuxRV a.b (bytes a a.initial) (bytes a t) (staged a) ∧ CheckedRoom a .opened log := by
   obtain ⟨input⟩ := e.fields
   obtain ⟨s,pre,act,bank⟩ := openingGate e (roomChildren a rest) h ok
-  obtain ⟨log,t,dec,ready,after,_,seen⟩ := checkRoom e image rest act (input.source e.geometry) bank
+  obtain ⟨log,t,dec,ready,after,_,_,_,seen⟩ := checkRoom e image rest act (input.source e.geometry) bank
     (by exact List.mem_cons_self)
     (by simp [staged,saved,sharedOffset])
   exact ⟨log,t,pre.append dec,ready,after,seen⟩

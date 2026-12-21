@@ -84,7 +84,8 @@ theorem fitPath {v : Address} (e : Loaded l a)
     (cellValue : wordAt (bytes s.mem) (cell os.profile a.b (sharedOffset os.profile)) = v) :
     ∃ t, Path engine os.profile a.b (fitLog os.profile a.b j) s t ∧
       Active a t (if v.toNat < requiredSpace j then 1125 else roomFitsPC j) ∧
-      t.mem = s.mem ∧ t.regs.rax = v := by
+      t.mem = s.mem ∧ t.regs.rax = v ∧
+      t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 := by
   have g := e.geometry
   have slot : wordAt (bytes s.mem) (cell os.profile a.b 32) = v := by
     rw [show (32 : Nat) = sharedOffset os.profile by cases os <;> rfl];exact cellValue
@@ -127,13 +128,13 @@ theorem fitPath {v : Address} (e : Loaded l a)
       simp only [decide_eq_true_eq,if_pos lt] at path ⊢
       erw [addr,Cpu.setRipChecked,if_pos canon] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.live,act.direction,act.ambient⟩,rfl,value⟩
+        act.live,act.direction,act.ambient⟩,rfl,value,rfl,rfl⟩
     · have addr : u2.rip+6 = a.b.entry+106 := by
         rw [p2];simp only [BitVec.add_assoc];rfl
       simp only [decide_eq_true_eq,if_neg lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.live,act.direction,act.ambient⟩,rfl,value⟩
+        act.live,act.direction,act.ambient⟩,rfl,value,rfl,rfl⟩
   · have p0 : s.rip = a.b.entry+275 := act.pc
     let u1 := inst275 s
     let u2 := inst280 u1
@@ -166,13 +167,13 @@ theorem fitPath {v : Address} (e : Loaded l a)
       simp only [decide_eq_true_eq,if_pos lt] at path ⊢
       erw [addr,Cpu.setRipChecked,if_pos canon] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.live,act.direction,act.ambient⟩,rfl,value⟩
+        act.live,act.direction,act.ambient⟩,rfl,value,rfl,rfl⟩
     · have addr : u2.rip+6 = a.b.entry+290 := by
         rw [p2];simp only [BitVec.add_assoc];rfl
       simp only [decide_eq_true_eq,if_neg lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.live,act.direction,act.ambient⟩,rfl,value⟩
+        act.live,act.direction,act.ambient⟩,rfl,value,rfl,rfl⟩
   · have p0 : s.rip = a.b.entry+575 := act.pc
     let u1 := inst575 s
     let u2 := inst580 u1
@@ -205,13 +206,13 @@ theorem fitPath {v : Address} (e : Loaded l a)
       simp only [decide_eq_true_eq,if_pos lt] at path ⊢
       erw [addr,Cpu.setRipChecked,if_pos canon] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.live,act.direction,act.ambient⟩,rfl,value⟩
+        act.live,act.direction,act.ambient⟩,rfl,value,rfl,rfl⟩
     · have addr : u2.rip+6 = a.b.entry+590 := by
         rw [p2];simp only [BitVec.add_assoc];rfl
       simp only [decide_eq_true_eq,if_neg lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.live,act.direction,act.ambient⟩,rfl,value⟩
+        act.live,act.direction,act.ambient⟩,rfl,value,rfl,rfl⟩
   · have p0 : s.rip = a.b.entry+700 := act.pc
     let u1 := inst700 s
     let u2 := inst705 u1
@@ -244,13 +245,13 @@ theorem fitPath {v : Address} (e : Loaded l a)
       simp only [decide_eq_true_eq,if_pos lt] at path ⊢
       erw [addr,Cpu.setRipChecked,if_pos canon] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.live,act.direction,act.ambient⟩,rfl,value⟩
+        act.live,act.direction,act.ambient⟩,rfl,value,rfl,rfl⟩
     · have addr : u2.rip+6 = a.b.entry+715 := by
         rw [p2];simp only [BitVec.add_assoc];rfl
       simp only [decide_eq_true_eq,if_neg lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.live,act.direction,act.ambient⟩,rfl,value⟩
+        act.live,act.direction,act.ambient⟩,rfl,value,rfl,rfl⟩
   · have p0 : s.rip = a.b.entry+851 := act.pc
     let u1 := inst851 s
     let u2 := inst856 u1
@@ -283,12 +284,12 @@ theorem fitPath {v : Address} (e : Loaded l a)
       simp only [decide_eq_true_eq,if_pos lt] at path ⊢
       erw [addr,Cpu.setRipChecked,if_pos canon] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.live,act.direction,act.ambient⟩,rfl,value⟩
+        act.live,act.direction,act.ambient⟩,rfl,value,rfl,rfl⟩
     · have addr : u2.rip+6 = a.b.entry+866 := by
         rw [p2];simp only [BitVec.add_assoc];rfl
       simp only [decide_eq_true_eq,if_neg lt] at path ⊢
       erw [addr] at path
       exact ⟨_,path,⟨act.frame,rfl,act.sp,act.arena,act.actions,act.stream,act.connection,
-        act.live,act.direction,act.ambient⟩,rfl,value⟩
+        act.live,act.direction,act.ambient⟩,rfl,value,rfl,rfl⟩
 
 end Quic.StreamTell.X86_64

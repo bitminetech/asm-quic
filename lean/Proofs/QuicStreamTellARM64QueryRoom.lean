@@ -37,15 +37,18 @@ theorem queryRoom (e : Loaded l a) (z : RoomImage a) (rest : Children Arm64.Stat
       Active a t (callOffset j.roomCall + 4) ∧
       Installed os.profile a.b m (bytes t.mem)
         ((sharedOffset os.profile,BitVec.ofNat 64 (room q state))::slots) ∧
+      reg t 21 = reg s 21 ∧ reg t 22 = reg s 22 ∧
       log.length ≤ 12 ∧ ∃ u, RoomSeen a j.index u t log := by
-  obtain ⟨v,setup,args,mem,_⟩ := setupRoom e act
+  obtain ⟨v,setup,args,mem,first,second,_⟩ := setupRoom e act
   have keep : Installed os.profile a.b m (bytes v.mem) slots := by rw [mem];exact bank
   obtain ⟨step,launched⟩ := launch j.roomCall e args.active keep
   have ready := args.start e launched
   obtain ⟨log,t,child,done,seen⟩ := ready.execute e z (source.fields e.geometry launched.bank saved) rest
   have back := args.back e launched done
   have result := launched.bank.push e.geometry (roomFit _) (by cases os <;> decide) fresh done.written
-  refine ⟨log,t,?_,back,result,done.bound,_,seen⟩
+  have reg1 : reg t 21 = reg s 21 := (done.keep 21 (by decide) (by decide) (by decide)).trans first
+  have reg2 : reg t 22 = reg s 22 := (done.keep 22 (by decide) (by decide) (by decide)).trans second
+  refine ⟨log,t,?_,back,result,reg1,reg2,done.bound,_,seen⟩
   exact (Route.block (c := roomChildren a rest) (setup.append step)
     ((roomSetupScope e j).append (callScope e j.roomCall))).append child
 
