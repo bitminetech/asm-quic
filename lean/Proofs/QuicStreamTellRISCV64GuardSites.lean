@@ -240,6 +240,24 @@ theorem inst766 (s : RAMMachine) (enabled : (currentlyEnabled .Ext_Zicfilp).run 
   simp (config := {decide := true}) only [pause,↓run_bind, ↓run_pure, ↓run_map, decodedReg, enabled, ↓reduceIte]
   all_goals rfl
 
+theorem inst770 (s : RAMMachine) (enabled : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (decodeAt 770).run s = .ok (.ITYPE (1,rr 5,rr 6,.ANDI)) s := by
+  change (encdec_backwards 0x0012f313).run s = _
+  have pause : (currentlyEnabled .Ext_Zihintpause).run s = .ok true s := by
+    simp only [currentlyEnabled,hartSupports,run_pure]
+  unfold encdec_backwards
+  simp (config := {decide := true}) only [pause,↓run_bind, ↓run_pure, ↓run_map, decodedReg, enabled, ↓reduceIte]
+  all_goals rfl
+
+theorem inst774 (s : RAMMachine) (enabled : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (decodeAt 774).run s = .ok (.BTYPE (70,rr 0,rr 6,.BNE)) s := by
+  change (encdec_backwards 0x04031363).run s = _
+  have pause : (currentlyEnabled .Ext_Zihintpause).run s = .ok true s := by
+    simp only [currentlyEnabled,hartSupports,run_pure]
+  unfold encdec_backwards
+  simp (config := {decide := true}) only [pause,↓run_bind, ↓run_pure, ↓run_map, decodedReg, enabled, ↓reduceIte]
+  all_goals rfl
+
 open Quic.StreamTell.Registered hiding put
 open Quic.Put24.Contract (Load)
 open Quic.RISCV64.WordRAM
