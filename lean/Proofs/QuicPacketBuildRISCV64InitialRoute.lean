@@ -1,3 +1,4 @@
+import Expected.QuicPacketBuildRISCV64Images
 import Proofs.QuicPacketBuildCost
 import Proofs.QuicPacketBuildRISCV64Length
 
@@ -29,14 +30,6 @@ variable {n : Nat}
 
 open Quic.HeapFree.RISCV64 (Condition)
 
-
-abbrev FrontLog (α : Type) := Sum SpaceLog (Sum ZeroLog (Sum PutLog α))
-
-def frontChildren (a : Invocation) (z : PutImage a) (rest : Children RAMMachine) :=
-  spaceChildren a (zeroChildren a (varintChildren a z rest))
-
-def frontCharge {α : Type} (charge : α → Nat) : FrontLog α → Nat :=
-  spaceCharge (zeroCharge (varintCharge charge))
 
 def putLabel {α : Type} (x : Sum PutLog α) : FrontLog α := .inr (.inr x)
 

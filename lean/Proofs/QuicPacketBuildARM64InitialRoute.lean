@@ -1,3 +1,4 @@
+import Expected.QuicPacketBuildARM64Images
 import Proofs.QuicPacketBuildCost
 import Proofs.QuicPacketBuildARM64Length
 
@@ -25,14 +26,6 @@ variable {n : Nat}
 
 open Quic.StreamFrame.Registered (ByteWrite)
 
-
-abbrev FrontLog (α : Type) := Sum SpaceLog (Sum ZeroLog (Sum PutLog α))
-
-def frontChildren (a : Invocation os) (rest : Children Arm64.State) :=
-  spaceChildren a (zeroChildren a (varintChildren a rest))
-
-def frontCharge {α : Type} (charge : α → Nat) : FrontLog α → Nat :=
-  spaceCharge (zeroCharge (varintCharge charge))
 
 def putLabel {α : Type} (x : Sum PutLog α) : FrontLog α := .inr (.inr x)
 

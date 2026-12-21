@@ -1,3 +1,4 @@
+import Expected.QuicPacketBuildRISCV64Images
 import Proofs.QuicPacketBuildRISCV64FramesEvidence
 import Proofs.QuicPacketBuildFramePublic
 import Proofs.QuicFramesOutRISCV64Paired
@@ -31,8 +32,6 @@ open Quic.TPRead.Registered (readsImage)
 
 open Quic.AppFrames.Registered (Views)
 variable {d : FrameMap .linuxRV} {other : Invocation} {r : Load .linuxRV} {es fs : FramesLog}
-
-def streamSchedule (a : Invocation) := schedule a.b (fun v => mappedBytes (mapping a a.initial) v 8)
 
 theorem FramesObserved.equal (e : Loaded l a) (e' : Loaded r other)
     (z : FramesImage a d) (z' : FramesImage other d)

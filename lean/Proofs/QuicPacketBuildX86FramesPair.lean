@@ -1,3 +1,4 @@
+import Expected.QuicPacketBuildX86Images
 import Proofs.QuicPacketBuildX86FramesEvidence
 import Proofs.QuicPacketBuildFramePublic
 import Proofs.QuicFramesOutX86Paired
@@ -26,8 +27,6 @@ open Quic.TPRead.Registered (readsImage)
 
 open Quic.AppFrames.Registered (Views)
 variable {d : FrameMap os.profile} {other : Invocation os} {r : Load os.profile} {es fs : FramesLog}
-
-def streamSchedule (a : Invocation os) := schedule a.b (a.initial.mem.readSize .q)
 
 theorem FramesObserved.equal (e : Loaded l a) (e' : Loaded r other)
     (z : FramesImage a d) (z' : FramesImage other d)
