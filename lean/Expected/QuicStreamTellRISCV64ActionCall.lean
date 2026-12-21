@@ -17,8 +17,13 @@ def appendFootprint (a : Invocation) (req : Quic.Baseline.Address) (i : Nat) : P
   a.footprint i ∨ ∃ v, i = (a.physical v).toNat ∧
     ((Region.mk req 16).Contains v ∨ (Region.mk a.b.actions 8).Contains v)
 
-def actionInput (a : Invocation) (s : RAMMachine) : Action.RISCV64.Guest :=
-  ⟨s,a.physical,a.executable,a.readable,appendFootprint a (Action.RISCV64.reg s .x11),a.b.capacity⟩
+def actionInput (a : Invocation) (s : RAMMachine) : Action.RISCV64.Guest where
+  machine := s
+  physical := a.physical
+  readable := a.readable
+  executable := a.executable
+  footprint := appendFootprint a (Action.RISCV64.reg s .x11)
+  extent := a.b.capacity
 
 def throughAction (_a : Invocation) (s t : RAMMachine) (es : ActionLog) : Prop :=
   Action.RISCV64.Executes ((s.regs.get? .x1).getD 0) es s t
