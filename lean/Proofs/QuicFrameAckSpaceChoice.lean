@@ -33,4 +33,18 @@ theorem Packet.Valid.nextWord (h : x.Valid b m) (g : Geometry p b)
   rw [BitVec.add_assoc,SpaceID.offset_eq,← h.select,work.field g fit]
   exact h.next
 
+theorem SpaceID.nextHit (k : SpaceID) (g : Geometry p b) :
+    Quic.HeapFree.Registered.inside b.state (b.connection+k.offset+8) 8 := by
+  rw [BitVec.add_assoc,k.offset_eq]
+  exact g.connHit (by cases k <;> decide) (by decide)
+
+theorem SpaceID.nextFit (k : SpaceID) (g : Geometry p b) :
+    (b.connection+k.offset+8).toNat + 8 ≤ 2^64 :=
+  Quic.StreamFree.Registered.subvalid g.state (k.nextHit g)
+
+theorem SpaceID.nextAlign (k : SpaceID) (g : Geometry p b) :
+    (b.connection+k.offset+8).toNat % 8 = 0 := by
+  rw [BitVec.add_assoc,k.offset_eq]
+  exact g.connAligned (by cases k <;> decide) (by cases k <;> decide)
+
 end Quic.FrameAck.Registered
