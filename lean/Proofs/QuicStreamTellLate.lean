@@ -1,3 +1,4 @@
+import Expected.QuicStreamTellNoticeChanges
 import Proofs.QuicStreamTellLoopReady
 import Proofs.QuicStreamTellNotice
 import Proofs.QuicStreamTellEffects
@@ -18,9 +19,6 @@ variable {p : Profile} {b : Buffers} {m t u : Bytes} {q : Request} {s : State}
 
 set_option maxRecDepth 50000
 
-inductive Late where
-  | fin | reset | ack
-
 namespace Late
 
 def site : Late → NoticeSite
@@ -28,19 +26,10 @@ def site : Late → NoticeSite
   | .reset => .reset
   | .ack => .ack
 
-def size : Late → Nat
-  | .fin => 24
-  | _ => 32
-
 def kind : Late → Address
   | .fin => 8
   | .reset => 9
   | .ack => 10
-
-def notice (q : Request) (s : State) : Late → Notice
-  | .fin => .fin
-  | .reset => .reset q.code
-  | .ack => .acked (q.acked-s.ackTold)
 
 def header (b : Buffers) (m : Bytes) (q : Request) (count : Nat) (j : Late) :=
   written (posted b m j.kind count j.size) (actionRecord b count+16) q.stream
@@ -53,23 +42,8 @@ def record (b : Buffers) (m : Bytes) (q : Request) (s : State) (j : Late) :=
   | .reset => written head dst q.code
   | .ack => written head dst (q.acked-s.ackTold)
 
-def offset : Late → Nat
-  | .ack => 344
-  | _ => 48
-
-def value (q : Request) (s : State) : Late → Address
-  | .fin => flags s ||| 8448
-  | .reset => (flags s &&& ~~~8) ||| 16384
-  | .ack => q.acked
-
 def updated (b : Buffers) (m : Bytes) (q : Request) (s : State) (j : Late) :=
   written (j.record b m q s) (b.stream+BitVec.ofNat 64 j.offset) (j.value q s)
-
-def result (q : Request) (s : State) (j : Late) :=
-  let u := append s (j.notice q s)
-  match j with
-  | .ack => {u with ackTold := q.acked}
-  | _ => setFlags u (j.value q s)
 
 variable {j : Late} {count : Nat}
 

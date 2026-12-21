@@ -3,11 +3,6 @@ import Proofs.QuicStreamTellNotify
 
 namespace Quic.StreamTell.Registered
 
-def Late.bypass (q : Request) (s : State) : Late → Bool
-  | .fin => decide (flags s &&& 24832 ≠ 0 ∨ s.credit.streamFinal ≠ s.credit.stream.consumed)
-  | .reset => decide (flags s &&& 8 = 0)
-  | .ack => decide (q.acked = s.ackTold)
-
 theorem Late.bypassMask (q : Request) (s : State) (j : Late) :
     j.bypass q.mask s.mask = j.bypass q s := by cases j <;> rfl
 
