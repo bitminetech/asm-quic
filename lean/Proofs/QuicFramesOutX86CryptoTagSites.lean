@@ -89,26 +89,4 @@ theorem at_inst738 (e : Loaded l a) (f : Framed a s) (live : s.ms = none)
   evaluateScalar inst738
   all_goals try rfl
 
-def inst743 (s : Cpu) : Cpu :=
-  {s with regs := {s.regs with rdi := s.regs.r12},rip := s.rip+3}
-
-theorem at_inst743 (e : Loaded l a) (f : Framed a s) (live : s.ms = none)
-    (pc : s.rip = a.b.entry + 743) :
-    Path engine os.profile a.b [observe s ⟨.mov .q (.reg .rdi) (.reg .r12), 3⟩] s (inst743 s) := by
-  apply wrapperAt e.geometry (size os _) 743 ⟨.mov .q (.reg .rdi) (.reg .r12), 3⟩
-    (by decide) (Framed.text e f).wrapper pc live (by decide +kernel) _ (.nil _)
-  evaluateScalar inst743
-  all_goals try rfl
-
-def inst746 (s : Cpu) : Cpu :=
-  {s with regs := {s.regs with rsi := s.regs.rcx},rip := s.rip+3}
-
-theorem at_inst746 (e : Loaded l a) (f : Framed a s) (live : s.ms = none)
-    (pc : s.rip = a.b.entry + 746) :
-    Path engine os.profile a.b [observe s ⟨.mov .q (.reg .rsi) (.reg .rcx), 3⟩] s (inst746 s) := by
-  apply wrapperAt e.geometry (size os _) 746 ⟨.mov .q (.reg .rsi) (.reg .rcx), 3⟩
-    (by decide) (Framed.text e f).wrapper pc live (by decide +kernel) _ (.nil _)
-  evaluateScalar inst746
-  all_goals try rfl
-
 end Quic.FramesOut.X86_64

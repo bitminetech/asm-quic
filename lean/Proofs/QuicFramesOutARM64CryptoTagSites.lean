@@ -87,26 +87,4 @@ theorem at_inst660 (e : Loaded l a) (f : Framed a s) (live : s.status = .Running
   all_goals try rw [eq]
   all_goals try rfl
 
-def inst664 (s : Arm64.State) : Arm64.State :=
-  {s with regs := s.regs.write 0 (reg s 21),pc := s.pc+4}
-
-theorem at_inst664 (e : Loaded l a) (f : Framed a s) (live : s.status = .Running)
-    (pc : s.pc = a.b.entry + 664) :
-    Path engine os.profile a.b [observe a.b.entry 166 s] s (inst664 s) := by
-  apply wrapperAt e.geometry (size os _) ⟨166,by decide⟩ (Framed.text e f).wrapper live pc _ (.nil _)
-  rw [show instruction ⟨166,by decide⟩ = .logicalShift .W64 .ORR (.gpr 0) .xzr (.gpr 21) .LSL 0 from rfl]
-  evaluateScalar inst664
-  all_goals try rfl
-
-def inst668 (s : Arm64.State) : Arm64.State :=
-  {s with regs := s.regs.write 1 (reg s 9),pc := s.pc+4}
-
-theorem at_inst668 (e : Loaded l a) (f : Framed a s) (live : s.status = .Running)
-    (pc : s.pc = a.b.entry + 668) :
-    Path engine os.profile a.b [observe a.b.entry 167 s] s (inst668 s) := by
-  apply wrapperAt e.geometry (size os _) ⟨167,by decide⟩ (Framed.text e f).wrapper live pc _ (.nil _)
-  rw [show instruction ⟨167,by decide⟩ = .logicalShift .W64 .ORR (.gpr 1) .xzr (.gpr 9) .LSL 0 from rfl]
-  evaluateScalar inst668
-  all_goals try rfl
-
 end Quic.FramesOut.ARM64
