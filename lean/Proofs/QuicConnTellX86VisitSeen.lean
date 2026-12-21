@@ -1,0 +1,77 @@
+import Proofs.QuicConnTellX86AtVisit
+import Proofs.QuicConnTellPublic
+
+namespace Quic.ConnTell.X86_64
+open X86
+open Quic.Baseline Quic.ConnTell.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+open Quic.HeapAlloc (Bytes)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 7000000
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os}
+
+open Quic.TPWrite.X86_64 (read_word)
+open Quic.StreamFree.Registered (subvalid)
+
+variable {s : Cpu}
+
+
+variable {z : VisitLinks os.profile} {prior tx later : List Nat} {x : Stream} {xs : List Stream}
+    {t : Cpu} {log : VisitLog} {top : StreamFree.Shape} {dst : Bytes} {q : Request} {c : Cursor}
+
+/-- The only fields compared across visits are the public callee inputs,
+    directory order, transmit chain and heap shape. -/
+def VisitSeen (a : Invocation os) (z : VisitLinks os.profile) (prior : List Nat) (i : Nat)
+    (later tx : List Nat) (top : StreamFree.Shape) (req : StreamTell.Request)
+    (state : StreamTell.State) (log : VisitLog) : Prop :=
+  ∃ s t x xs dst,
+    VisitDone a z s prior x xs tx top log t dst ∧ x.index = i ∧ xs.map Stream.index = later ∧
+    (StreamTell.Registered.readRequest (z.args a.b a.calls prior x xs) (bytes s.mem)).mask = req ∧
+    (StreamTell.Registered.readState (z.args a.b a.calls prior x xs) (bytes s.mem) x.queue).mask = state
+
+theorem VisitSeen.pair {other : Invocation os} {i : Nat} {req state} {log' : VisitLog}
+    (one : VisitSeen a z prior i later tx top req state log)
+    (two : VisitSeen other z prior i later tx top req state log')
+    (same : a.b = other.b) (links : a.calls = other.calls) : log = log' := by
+  obtain ⟨s,t,x,xs,dst,h,idx,ids,request,source⟩ := one
+  obtain ⟨u,v,y,ys,dst',h',idx',ids',request',source'⟩ := two
+  have buffers : (visitInput a z s prior x xs tx).b = (visitInput other z u prior y ys tx).b := by
+    simp only [visitInput,VisitLinks.args,visitor,same,links,idx,idx',ids,ids']
+  unfold VisitDone at h h'
+  exact StreamTell.X86_64.pairedRuns buffers rfl rfl rfl
+    (request.trans request'.symm) (source.trans source'.symm) h h'
+
+theorem visitSeen (done : VisitDone a z s prior x xs tx top log t dst)
+    (stage : Staged os.profile a.b (bytes s.mem) q c x)
+    (fields : readStream a.b.layout (localBytes a.b (bytes s.mem)) x.index x.queue = x) :
+    VisitSeen a z prior x.index (xs.map Stream.index) tx top (call q x).mask (prepare c x).mask log := by
+  obtain ⟨one,two⟩ := stage.args (ret := visitReturn a.calls) (child := z.child)
+    (prior := prior) (xs := xs) fields
+  exact ⟨s,t,x,xs,dst,done,rfl,rfl,congrArg StreamTell.Request.mask one,congrArg StreamTell.State.mask two⟩
+
+theorem AtVisit.execute (k : AtVisit a s) (e : Loaded l a) (image : VisitImage a z)
+    (rest : Children Cpu) {send : Nat → List Nat}
+    (src : Walking a.b (bytes s.mem) q c prior (x::xs) send)
+    (stage : Staged os.profile a.b (bytes s.mem) q c x) :
+    ∃ log t, Route engine os.profile a.b (visitChildren a z rest) [.nested .streamTell (.inl log)] s t ∧
+      VisitSeen a z prior x.index (xs.map Stream.index) (send x.index) (StreamFree.shape src.heap)
+        (call q x).mask (prepare c x).mask log ∧
+      visitWeight log ≤ StreamTell.Registered.executionBudget (z.args a.b a.calls prior x xs) (send x.index) x.queue ∧
+      StreamTell.X86_64.restores (visitInput a z s prior x xs (send x.index)) t ∧
+      StreamTell.Registered.Delivery os.profile (z.args a.b a.calls prior x xs) (bytes s.mem) (bytes t.mem) x.queue (send x.index) ∧
+      Nonempty (StepResult os.profile a.b (bytes s.mem) (bytes t.mem) q c prior x xs send src) ∧
+      VisitFrame os.profile a.b (bytes s.mem) (bytes t.mem) c.count (outcome q c x).count := by
+  have en := k.admit e image src stage
+  have images := image.images prior x xs (send x.index) s k.fixed
+  let input := stage.input (ret := visitReturn a.calls) (child := z.child) src.pending src.valid
+  obtain ⟨es,t,dst,done⟩ := StreamTell.X86_64.complete (a := visitInput a z s prior x xs (send x.index)) input en images
+  have ok : VisitDone a z s prior x xs (send x.index) (StreamFree.shape src.heap) es t dst := done
+  have run := visitNested rest (congrArg some k.pc) en images ok
+  have proof := visitSeen ok stage (src.pending.owned x List.mem_cons_self).fields
+  have delivered := visitDelivery ok en.geometry
+  exact ⟨es,t,run,proof,done.bound,done.result.abi,delivered,src.delivered e.geometry stage delivered⟩
+
+end Quic.ConnTell.X86_64

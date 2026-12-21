@@ -174,7 +174,7 @@ theorem epilogue (e : Loaded l a) (h : Ready a s) (c : Children Arm64.State)
     rw [← a0,← a2,← a4,← a6,← a8,← a10]
     exact run
   refine ⟨u7,.block steps (restoreScope e),
-    ⟨v11.trans e.returning,?_,h.live,h.ambient.1,?_,h.frame.perm⟩,result,rfl⟩
+    ⟨v11.trans e.returning,?_,h.live,h.ambient.1,?_,h.frame.perm,h.frame.readable⟩,result,rfl⟩
   · change start.sp + 160 = _
     rw [sp0,e.stack]
     have fs : frame os.profile = 160 := by cases os <;> rfl
