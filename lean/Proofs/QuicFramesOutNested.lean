@@ -1,3 +1,4 @@
+import Expected.QuicFramesOutShared
 import Proofs.QuicFramesOutCells
 import Proofs.QuicFramesOutReadWord
 
@@ -31,8 +32,6 @@ theorem Installed.below (bank : Installed p b m t slots)
   · intro d value mem
     have := (bank.aligned d value mem).2.1
     rw [wordPreserved _ _ _ _ (by omega),bank.value _ _ mem]
-
-def childSP (p : Profile) (b : Buffers) := b.fp p - BitVec.ofNat 64 p.stack
 
 def spaceInOffset : Profile → Nat
   | .linuxArm | .macosArm | .windowsArm => 192

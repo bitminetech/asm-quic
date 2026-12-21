@@ -1,3 +1,4 @@
+import Expected.QuicFramesOutShared
 import Proofs.QuicFramesOutPaired
 import Proofs.QuicAppFramesPairedVisit
 
@@ -11,13 +12,6 @@ open Quic.AppFrames.Registered (Slot entry byteView)
 
 variable {p : Profile} {b : Buffers} {m t : Bytes}
   {header payload : Nat → Prop} {s z : State}
-
-def sharedOffset : Profile → Nat
-  | .linuxArm | .windowsArm | .macosArm => 0
-  | .linuxRV => 112
-  | _ => 32
-
-def scratchAt (p : Profile) (b : Buffers) (i : Nat) := cell p b (sharedOffset p + i)
 
 structure ApplicationLink where
   profile : Profile

@@ -1,9 +1,16 @@
+import Expected.QuicFramesOutShared
 import Expected.QuicFramesOutExecution
 import Expected.QuicAckFrameRegions
 
 namespace Quic.FramesOut.Registered
 open Quic.Baseline
 open Quic.Put24.Contract (Profile)
+
+def ackBuffers (p : Profile) (b : Buffers) (r : Address) : AckFrame.Registered.Buffers :=
+  ⟨b.child .ack,b.output,scratchAt p b 0,childSP p b,r,b.sprec,scratchAt p b 24,
+    fun _ => b.child .varint⟩
+
+def ackSite (p : Profile) : Site p := ⟨1,by cases p <;> decide⟩
 
 def ackText (p : Profile) (b : Buffers) : Region :=
   ⟨b.child .ack,(AckFrame.Registered.fetchImage p).length⟩

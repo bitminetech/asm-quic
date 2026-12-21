@@ -1,3 +1,4 @@
+import Expected.QuicFramesOutShared
 import Proofs.QuicFramesOutStack
 import Proofs.QuicStreamFreeView
 
@@ -8,8 +9,6 @@ open Quic.Put24.Contract (Profile)
 open Quic.HeapAlloc.Registered (offset_nat)
 open Quic.StreamFree.Registered (wordAt written wordWritten wordPreserved subvalid)
 open Quic.HeapFree.Registered (inside)
-
-def cell (p : Profile) (b : Buffers) (i : Nat) := b.fp p + BitVec.ofNat 64 i
 
 /-- The stack lies below the caller's SP, including the child return slot
     on x86. Every remembered word has a non-wrapping, aligned address. -/

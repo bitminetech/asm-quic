@@ -1,3 +1,4 @@
+import Expected.QuicFramesOutAckCall
 import Proofs.QuicFramesOutPendingLayout
 import Proofs.QuicFramesOutAckDecision
 import Expected.QuicAckFrameData
@@ -19,10 +20,6 @@ variable {p : Profile} {b : Buffers} {orig m t u : Bytes} {q : State}
 open Quic.HeapAlloc (readLE)
 open Quic.StreamDropRx (readLE_bound)
 variable {w : Word} {f : AckFrame.Interval} {rs : List AckFrame.Interval}
-
-def ackBuffers (p : Profile) (b : Buffers) (r : Address) : AckFrame.Registered.Buffers :=
-  ⟨b.child .ack,b.output,scratchAt p b 0,childSP p b,r,b.sprec,scratchAt p b 24,
-    fun _ => b.child .varint⟩
 
 def ackJob (b : Buffers) (f : AckFrame.Interval) (rs : List AckFrame.Interval) : AckFrame.Input :=
   ⟨b.start,b.now,b.space,b.received,f,rs⟩
