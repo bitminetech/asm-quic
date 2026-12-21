@@ -46,16 +46,18 @@ theorem allocateNotice (e : Loaded l a) (z : ActionImage a) (rest : Children RAM
       (actionTrace a j.index count n).length ≤ 19 + 4 * (n / 8 - 2) ∧
       (∀ v, HasWord s 20 v → HasWord t 20 v) ∧
       (∀ v, HasWord s 21 v → HasWord t 21 v) ∧
-      (∀ v, HasWord s 22 v → HasWord t 22 v) := by
-  obtain ⟨u,header,active,stored,tag,len,_,h20,h21,h22,_⟩ := loadTag e act bank length
-  obtain ⟨v,allocate,next,ok,appended,bound,_,a20,a21,a22,_⟩ :=
+      (∀ v, HasWord s 22 v → HasWord t 22 v) ∧
+      (j = .data → ∀ v, HasWord s 19 v → HasWord t 19 v) := by
+  obtain ⟨u,header,active,stored,tag,len,hHead,h20,h21,h22,_⟩ := loadTag e act bank length
+  obtain ⟨v,allocate,next,ok,appended,bound,aHead,a20,a21,a22,_⟩ :=
     publishAction e z rest active stored space ready tag len
-  obtain ⟨t,pick,done,ptr,output,p20,p21,p22⟩ :=
+  obtain ⟨t,pick,done,ptr,output,p20,p21,p22,pHead⟩ :=
     pickRecord (j := j) e next ok appended
   refine ⟨t,?_,done,ptr,output,bound,
     fun v src => p20 v (a20 v (h20 v src)),
     fun v src => p21 v (a21 v (h21 v src)),
-    fun v src => p22 v (a22 v (h22 v src))⟩
+    fun v src => p22 v (a22 v (h22 v src)),
+    fun jEq v src => pHead jEq v (aHead v (hHead v src))⟩
   exact ((Route.block (c := actionChildren a rest) header (tagScope e j)).append allocate).append
     (.block pick (pickScope e j))
 

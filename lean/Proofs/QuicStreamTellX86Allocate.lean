@@ -40,14 +40,16 @@ theorem allocateNotice (e : Loaded l a) (z : ActionImage a) (rest : Children Cpu
       Installed os.profile a.b (posted a.b m (tagWord j) count n) (bytes t.mem)
         (pickedSlots j (actionRecord a.b count) slots) ∧
       (actionTrace a j.index count n).length ≤ 19 + 4 * (n / 8 - 2) ∧
-      t.regs.r13 = s.regs.r13 := by
-  obtain ⟨u,header,active,stored,tag,len,_,h13⟩ := loadTag e act bank length
-  obtain ⟨v,allocate,next,ok,appended,bound,_,a13⟩ :=
+      t.regs.r13 = s.regs.r13 ∧
+      (j = .data → t.regs.r12 = s.regs.r12) := by
+  obtain ⟨u,header,active,stored,tag,len,hHead,h13⟩ := loadTag e act bank length
+  obtain ⟨v,allocate,next,ok,appended,bound,aHead,a13⟩ :=
     publishAction e z rest active stored space ready tag len
-  obtain ⟨t,pick,done,ptr,output,p13⟩ :=
+  obtain ⟨t,pick,done,ptr,output,p13,pHead⟩ :=
     pickRecord (j := j) e next ok appended fresh
   refine ⟨t,?_,done,ptr,output,bound,
-    p13.trans (a13.trans h13)⟩
+    p13.trans (a13.trans h13),
+    fun jEq => (pHead jEq).trans (aHead.trans hHead)⟩
   exact ((Route.block (c := actionChildren a rest) header (tagScope e j)).append allocate).append
     (.block pick (pickScope e j))
 

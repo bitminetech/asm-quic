@@ -125,7 +125,8 @@ theorem pickRecord (e : Loaded l a) (act : Active a s (callOffset j.actionCall +
       Active a t (handleStart j.handleSite) ∧
       RecordPointer j.handleSite t (actionRecord a.b count) ∧
       Installed os.profile a.b m (bytes t.mem) (pickedSlots j (actionRecord a.b count) slots) ∧
-      t.regs.r13 = s.regs.r13 := by
+      t.regs.r13 = s.regs.r13 ∧
+      (j = .data → t.regs.r12 = s.regs.r12) := by
   have g := e.geometry
   have saved := bank.forget (slots := slots) (fun _ h => List.mem_cons_of_mem _ h)
   have slot := bank.value _ _ List.mem_cons_self
@@ -183,7 +184,7 @@ theorem pickRecord (e : Loaded l a) (act : Active a s (callOffset j.actionCall +
     exact ⟨u5,r0.append (r1.append (r2.append (r3.append r4))),
       ⟨act.frame,p5,act.sp,act.arena,act.actions,act.stream,act.connection,
         act.live,act.direction,act.ambient⟩,
-      pointer,saved,rfl⟩
+      pointer,saved,rfl,by intro bad;cases bad⟩
   · have p0 : s.rip = a.b.entry+356 := act.pc
     let u1 := inst356 s
     have r0 := at_inst356 (s := s) e act.frame act.live p0
@@ -232,7 +233,7 @@ theorem pickRecord (e : Loaded l a) (act : Active a s (callOffset j.actionCall +
     exact ⟨u5,r0.append (r1.append (r2.append (r3.append r4))),
       ⟨frame,p5,act.sp,act.arena,act.actions,act.stream,act.connection,
         act.live,act.direction,act.ambient⟩,
-      pointer,stash,rfl⟩
+      pointer,stash,rfl,fun _ => rfl⟩
   · have p0 : s.rip = a.b.entry+628 := act.pc
     let u1 := inst628 s
     have r0 := at_inst628 (s := s) e act.frame act.live p0
@@ -277,7 +278,7 @@ theorem pickRecord (e : Loaded l a) (act : Active a s (callOffset j.actionCall +
     exact ⟨u5,r0.append (r1.append (r2.append (r3.append r4))),
       ⟨act.frame,p5,act.sp,act.arena,act.actions,act.stream,act.connection,
         act.live,act.direction,act.ambient⟩,
-      pointer,saved,rfl⟩
+      pointer,saved,rfl,by intro bad;cases bad⟩
   · have p0 : s.rip = a.b.entry+753 := act.pc
     let u1 := inst753 s
     have r0 := at_inst753 (s := s) e act.frame act.live p0
@@ -322,7 +323,7 @@ theorem pickRecord (e : Loaded l a) (act : Active a s (callOffset j.actionCall +
     exact ⟨u5,r0.append (r1.append (r2.append (r3.append r4))),
       ⟨act.frame,p5,act.sp,act.arena,act.actions,act.stream,act.connection,
         act.live,act.direction,act.ambient⟩,
-      pointer,saved,rfl⟩
+      pointer,saved,rfl,by intro bad;cases bad⟩
   · have p0 : s.rip = a.b.entry+904 := act.pc
     let u1 := inst904 s
     have r0 := at_inst904 (s := s) e act.frame act.live p0
@@ -367,6 +368,6 @@ theorem pickRecord (e : Loaded l a) (act : Active a s (callOffset j.actionCall +
     exact ⟨u5,r0.append (r1.append (r2.append (r3.append r4))),
       ⟨act.frame,p5,act.sp,act.arena,act.actions,act.stream,act.connection,
         act.live,act.direction,act.ambient⟩,
-      pointer,saved,rfl⟩
+      pointer,saved,rfl,by intro bad;cases bad⟩
 
 end Quic.StreamTell.X86_64

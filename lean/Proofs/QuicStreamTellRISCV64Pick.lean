@@ -112,7 +112,8 @@ theorem pickRecord (e : Loaded l a) (act : Active l a s (callOffset j.actionCall
       RecordPointer j.handleSite t (actionRecord a.b count) ∧
       Installed .linuxRV a.b m (bytes a t) slots ∧
       (∀ v, HasWord s 20 v → HasWord t 20 v) ∧ (∀ v, HasWord s 21 v → HasWord t 21 v) ∧
-      (∀ v, HasWord s 22 v → HasWord t 22 v) := by
+      (∀ v, HasWord s 22 v → HasWord t 22 v) ∧
+      (j = .data → ∀ v, HasWord s 19 v → HasWord t 19 v) := by
   have g := e.geometry
   have saved := bank.forget (slots := slots) (fun _ h => List.mem_cons_of_mem _ h)
   have slot := bank.value _ _ List.mem_cons_self
@@ -183,7 +184,7 @@ theorem pickRecord (e : Loaded l a) (act : Active l a s (callOffset j.actionCall
       keep _ _ act.connection (by decide),
       keep _ _ act.freed (by decide)⟩,h4,saved,
       fun _ h => keep 20 _ h (by decide),fun _ h => keep 21 _ h (by decide),
-      fun _ h => keep 22 _ h (by decide)⟩
+      fun _ h => keep 22 _ h (by decide),by intro bad;cases bad⟩
   · have p0 : At (a := a) l s 272 := act.atSite
     have branch := one_branch e p0 (lhs := 10) (rhs := 0) (target := 862) (by decide +kernel)
       (inst272 s (e.controls _ p0.frame).2.2) .ne 590 0 0
@@ -246,7 +247,7 @@ theorem pickRecord (e : Loaded l a) (act : Active l a s (callOffset j.actionCall
       keep _ _ act.connection (by decide),
       keep _ _ act.freed (by decide)⟩,h4,saved,
       fun _ h => keep 20 _ h (by decide),fun _ h => keep 21 _ h (by decide),
-      fun _ h => keep 22 _ h (by decide)⟩
+      fun _ h => keep 22 _ h (by decide),fun _ _ h => keep 19 _ h (by decide)⟩
   · have p0 : At (a := a) l s 486 := act.atSite
     have branch := one_branch e p0 (lhs := 10) (rhs := 0) (target := 862) (by decide +kernel)
       (inst486 s (e.controls _ p0.frame).2.2) .ne 376 0 0
@@ -309,7 +310,7 @@ theorem pickRecord (e : Loaded l a) (act : Active l a s (callOffset j.actionCall
       keep _ _ act.connection (by decide),
       keep _ _ act.freed (by decide)⟩,h4,saved,
       fun _ h => keep 20 _ h (by decide),fun _ h => keep 21 _ h (by decide),
-      fun _ h => keep 22 _ h (by decide)⟩
+      fun _ h => keep 22 _ h (by decide),by intro bad;cases bad⟩
   · have p0 : At (a := a) l s 578 := act.atSite
     have branch := one_branch e p0 (lhs := 10) (rhs := 0) (target := 862) (by decide +kernel)
       (inst578 s (e.controls _ p0.frame).2.2) .ne 284 0 0
@@ -372,7 +373,7 @@ theorem pickRecord (e : Loaded l a) (act : Active l a s (callOffset j.actionCall
       keep _ _ act.connection (by decide),
       keep _ _ act.freed (by decide)⟩,h4,saved,
       fun _ h => keep 20 _ h (by decide),fun _ h => keep 21 _ h (by decide),
-      fun _ h => keep 22 _ h (by decide)⟩
+      fun _ h => keep 22 _ h (by decide),by intro bad;cases bad⟩
   · have p0 : At (a := a) l s 678 := act.atSite
     have branch := one_branch e p0 (lhs := 10) (rhs := 0) (target := 862) (by decide +kernel)
       (inst678 s (e.controls _ p0.frame).2.1) .ne 184 0 0
@@ -435,6 +436,6 @@ theorem pickRecord (e : Loaded l a) (act : Active l a s (callOffset j.actionCall
       keep _ _ act.connection (by decide),
       keep _ _ act.freed (by decide)⟩,h4,saved,
       fun _ h => keep 20 _ h (by decide),fun _ h => keep 21 _ h (by decide),
-      fun _ h => keep 22 _ h (by decide)⟩
+      fun _ h => keep 22 _ h (by decide),by intro bad;cases bad⟩
 
 end Quic.StreamTell.RISCV64
