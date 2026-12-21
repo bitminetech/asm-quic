@@ -1,0 +1,96 @@
+import Proofs.QuicFramesOutARM64Transfer
+
+namespace Quic.FramesOut.ARM64
+
+open Arm64
+open Quic.Baseline Quic.FramesOut.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+
+set_option maxRecDepth 30000
+set_option maxHeartbeats 3000000
+set_option linter.unusedSimpArgs false
+
+local macro "evaluateScalar " op:ident : tactic =>
+  `(tactic| (unfold $op; simp [Program.evalInst,execInstWithSvc,execLogicalShift,execLogicalImm,execBitfield,execStp,execCondSelect,execLdp,execLdr,execStr,execMoveWide,
+    execAddSubImm,execAddSubShift,execDataProc2,execDataProc3,State.setPState,evalAddSub,AddWithCarry64,evalLogical,shiftVal,shift32,shift64,
+    checkAddrSPAligned,checkRegSPAligned,AddrMode.baseReg,evalAddrMode,extendVal,extendVal,MemWidth.bytes,
+    Memory.readSized,Memory.writeSized,State.readReg,State.readReg64,State.writeReg,
+    State.writeReg64,State.setMem,State.advancePC,State.setPC,reg,State.readReg32,
+    BitVec.sub_eq_add_neg,BitVec.setWidth_add,BitVec.setWidth_setWidth_of_le, *]))
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os} {s : Arm64.State}
+
+def inst420 (s : Arm64.State) : Arm64.State :=
+  {s with regs := s.regs.write 0 (reg s 0+1),mem := s.mem.write8 (reg s 0) 0,pc := s.pc+4}
+
+theorem at_inst420 (e : Loaded l a) (f : Framed a s) (live : s.status = .Running)
+    (pc : s.pc = a.b.entry + 420)
+    (access : s.mem.canWrite (reg s 0) 1 = true) :
+    Path engine os.profile a.b [observe a.b.entry 105 s] s (inst420 s) := by
+  apply wrapperAt e.geometry (size os _) ⟨105,by decide⟩ (Framed.text e f).wrapper live pc _ (.nil _)
+  rw [show instruction ⟨105,by decide⟩ = .str .B8 .xzr (.PostIndex (.gpr 0) 1) from rfl]
+  change s.mem.canWrite (s.regs.read 0#5) 1 = true at access
+  evaluateScalar inst420
+  all_goals try rfl
+
+def inst424 (s : Arm64.State) : Arm64.State :=
+  {s with regs := s.regs.write 21 (reg s 0),pc := s.pc+4}
+
+theorem at_inst424 (e : Loaded l a) (f : Framed a s) (live : s.status = .Running)
+    (pc : s.pc = a.b.entry + 424) :
+    Path engine os.profile a.b [observe a.b.entry 106 s] s (inst424 s) := by
+  apply wrapperAt e.geometry (size os _) ⟨106,by decide⟩ (Framed.text e f).wrapper live pc _ (.nil _)
+  rw [show instruction ⟨106,by decide⟩ = .logicalShift .W64 .ORR (.gpr 21) .xzr (.gpr 0) .LSL 0 from rfl]
+  evaluateScalar inst424
+  all_goals try rfl
+
+def inst428 (s : Arm64.State) : Arm64.State :=
+  {s with regs := s.regs.write 9 (s.mem.read64 (reg s 19+72)),pc := s.pc+4}
+
+theorem at_inst428 (e : Loaded l a) (f : Framed a s) (live : s.status = .Running)
+    (pc : s.pc = a.b.entry + 428)
+    (access : s.mem.canRead (reg s 19+72) 8 = true) :
+    Path engine os.profile a.b [observe a.b.entry 107 s] s (inst428 s) := by
+  apply wrapperAt e.geometry (size os _) ⟨107,by decide⟩ (Framed.text e f).wrapper live pc _ (.nil _)
+  rw [show instruction ⟨107,by decide⟩ = .ldr .W64 .X64 false (.gpr 9) (.Offset (.gpr 19) 72) from rfl]
+  change s.mem.canRead (s.regs.read 19#5+72#64) 8 = true at access
+  evaluateScalar inst428
+  all_goals try rfl
+
+def inst432 (s : Arm64.State) : Arm64.State :=
+  {s with pstate := {n := (reg s 9 &&& 1024).msb,z := (reg s 9 &&& 1024) == 0,c := false,v := false},pc := s.pc+4}
+
+theorem at_inst432 (e : Loaded l a) (f : Framed a s) (live : s.status = .Running)
+    (pc : s.pc = a.b.entry + 432) :
+    Path engine os.profile a.b [observe a.b.entry 108 s] s (inst432 s) := by
+  apply wrapperAt e.geometry (size os _) ⟨108,by decide⟩ (Framed.text e f).wrapper live pc _ (.nil _)
+  rw [show instruction ⟨108,by decide⟩ = .logicalImm .W64 .ANDS .xzr (.gpr 9) 1024 from rfl]
+  evaluateScalar inst432
+  all_goals try rfl
+
+def inst436 (s : Arm64.State) : Arm64.State :=
+  if ConditionHolds .NE s.pstate then {s with pc := s.pc+8} else {s with pc := s.pc+4}
+
+theorem at_inst436 (e : Loaded l a) (f : Framed a s) (live : s.status = .Running)
+    (pc : s.pc = a.b.entry + 436) :
+    Path engine os.profile a.b [observe a.b.entry 109 s] s (inst436 s) := by
+  apply wrapperAt e.geometry (size os _) ⟨109,by decide⟩ (Framed.text e f).wrapper live pc _ (.nil _)
+  rw [show instruction ⟨109,by decide⟩ = .bCond .NE 8 from rfl]
+  evaluateScalar inst436
+  all_goals try rfl
+
+def inst440 (s : Arm64.State) : Arm64.State :=
+  {s with regs := s.regs.write 21 (reg s 21+1),mem := s.mem.write8 (reg s 21) 0,pc := s.pc+4}
+
+theorem at_inst440 (e : Loaded l a) (f : Framed a s) (live : s.status = .Running)
+    (pc : s.pc = a.b.entry + 440)
+    (access : s.mem.canWrite (reg s 21) 1 = true) :
+    Path engine os.profile a.b [observe a.b.entry 110 s] s (inst440 s) := by
+  apply wrapperAt e.geometry (size os _) ⟨110,by decide⟩ (Framed.text e f).wrapper live pc _ (.nil _)
+  rw [show instruction ⟨110,by decide⟩ = .str .B8 .xzr (.PostIndex (.gpr 21) 1) from rfl]
+  change s.mem.canWrite (s.regs.read 21#5) 1 = true at access
+  evaluateScalar inst440
+  all_goals try rfl
+
+end Quic.FramesOut.ARM64
