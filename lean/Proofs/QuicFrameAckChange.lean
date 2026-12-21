@@ -69,7 +69,8 @@ theorem link (g : Geometry p b) (sz : p.stack = 8)
     simp only [Buffers.locals,Region.Contains,sz] at hx hq endPos
     omega
   have own : inside ⟨childSP p b,8⟩ (childSP p b) 8 := ⟨Nat.le_refl _,Nat.le_refl _⟩
-  exact ⟨fun x hx => (writeElsewhere own arena writtenLink x hx).trans (h.arena x hx),
+  exact ⟨writeFixed hit (by simp) writtenLink h.fixed,
+    fun x hx => (writeElsewhere own arena writtenLink x hx).trans (h.arena x hx),
     h.bank.keep g.frameValid (writeElsewhere own localData writtenLink),
     h.work.keep g.workspace (writeElsewhere own work writtenLink)⟩
 
@@ -78,7 +79,8 @@ theorem workChange (g : Geometry p b) (fit : d+n ≤ 12336) (pos : 0 < n)
     (away : ∀ j ∈ ys.map Prod.fst, d+n ≤ j ∨ j+8 ≤ d) : Working p b m u xs ys := by
   have hit := g.workHit fit pos
   have sep : b.state.Disjoint b.workspace := (List.pairwise_cons.mp g.apart).1 _ (by simp)
-  exact ⟨fun x hx => (diff x fun hq => sep x hx (submem hit hq)).trans (h.arena x hx),
+  exact ⟨fun x hx => (diff x fun hq => hx _ (by simp) (submem hit hq)).trans (h.fixed x hx),
+    fun x hx => (diff x fun hq => sep x hx (submem hit hq)).trans (h.arena x hx),
     h.bank.keep g.frameValid (fun x hx => diff x fun hq => g.localWork x hx (submem hit hq)),
     h.work.except g.workspace (d := d) fit pos diff away⟩
 
@@ -86,7 +88,9 @@ theorem stackChange (g : Geometry p b) (fit : d+n ≤ frame p) (pos : 0 < n)
     (diff : UnchangedExcept ⟨cell p b d,n⟩ t u)
     (away : ∀ j ∈ xs.map Prod.fst, d+n ≤ j ∨ j+8 ≤ d) : Working p b m u xs ys := by
   have hit : inside (b.locals p) (cell p b d) n := inside_offset g.frameValid fit pos
-  exact ⟨fun x hx => (diff x fun hq => g.stateLocals x hx (submem hit hq)).trans (h.arena x hx),
+  exact ⟨fun x hx => (diff x fun hq => hx _ (by simp)
+      (submem (g.frameWord fit pos) hq)).trans (h.fixed x hx),
+    fun x hx => (diff x fun hq => g.stateLocals x hx (submem hit hq)).trans (h.arena x hx),
     h.bank.except g.frameValid (d := d) fit pos diff away,
     h.work.keep g.workspace (fun x hx => diff x fun hq => g.localWork x (submem hit hq) hx)⟩
 
@@ -106,6 +110,6 @@ theorem headerWords {x y z next : Address} (h : Working p b m t xs ys)
   have w1 := h.work.cons (i := 64) (w := x) (by change 64+8 ≤ 12336;decide) first
   have w2 := w1.cons (i := 72) (w := y) (by change 72+8 ≤ 12336;decide) second
   have w3 := w2.cons (i := 80) (w := z) (by change 80+8 ≤ 12336;decide) third
-  exact ⟨h.arena,h.bank,w3.cons (i := 88) (by change 88+8 ≤ 12336;decide) last⟩
+  exact ⟨h.fixed,h.arena,h.bank,w3.cons (i := 88) (by change 88+8 ≤ 12336;decide) last⟩
 
 end Quic.FrameAck.Registered

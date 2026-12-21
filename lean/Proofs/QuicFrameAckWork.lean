@@ -78,14 +78,24 @@ theorem Geometry.localWork (g : Geometry p b) : (b.locals p).Disjoint b.workspac
 /-- Between decoding calls, only the workspace and the private stack may change.
     The packet number and delay exponent still come from the entry arena. -/
 structure Working (p : Profile) (b : Buffers) (m t : Bytes) (xs ys : Slots) : Prop where
+  fixed : ∀ v : Address, untouched p b v → t v.toNat = m v.toNat
   arena : ∀ v : Address, b.state.Contains v → t v.toNat = m v.toNat
   bank : Words (b.locals p) t xs
   work : Words b.workspace t ys
 
+theorem writeFixed (hit : inside r v 8)
+    (region : r ∈ [b.state,b.workspace,b.output,b.scratch p])
+    (store : u = written t v w)
+    (old : ∀ x : Address, untouched p b x → t x.toNat = m x.toNat)
+    (x : Address) (hx : untouched p b x) : u x.toNat = m x.toNat := by
+  have miss : ¬ (v.toNat ≤ x.toNat ∧ x.toNat < v.toNat+8) :=
+    fun live => hx _ region (submem hit live)
+  simp only [store,written,Quic.HeapAlloc.Write.apply,miss,if_false,old x hx]
+
 theorem Installed.working (h : Installed p b m t xs) (g : Geometry p b)
     (bounds : ∀ i x, (i,x) ∈ xs → i + 8 ≤ frame p) :
     Working p b m t xs [] :=
-  ⟨fun _ hit => h.arena g hit,⟨bounds,h.value⟩,⟨by simp,by simp⟩⟩
+  ⟨fun x hx => h.outside x (hx _ (by simp)),fun _ hit => h.arena g hit,⟨bounds,h.value⟩,⟨by simp,by simp⟩⟩
 
 namespace Working
 variable (h : Working p b m t xs ys)
@@ -94,18 +104,19 @@ include h
 theorem saved : Saved p b t xs := ⟨h.bank.value⟩
 
 theorem restrict (keep : ∀ e ∈ zs, e ∈ xs) : Working p b m t zs ys :=
-  ⟨h.arena,⟨fun _ _ mem => h.bank.bounds _ _ (keep _ mem),
+  ⟨h.fixed,h.arena,⟨fun _ _ mem => h.bank.bounds _ _ (keep _ mem),
     fun _ _ mem => h.bank.value _ _ (keep _ mem)⟩,h.work⟩
 
 theorem restrictWork (keep : ∀ e ∈ zs, e ∈ ys) : Working p b m t xs zs :=
-  ⟨h.arena,h.bank,⟨fun _ _ mem => h.work.bounds _ _ (keep _ mem),
+  ⟨h.fixed,h.arena,h.bank,⟨fun _ _ mem => h.work.bounds _ _ (keep _ mem),
     fun _ _ mem => h.work.value _ _ (keep _ mem)⟩⟩
 
 theorem stackWrite (g : Geometry p b) (fit : i+8 ≤ frame p)
     (fresh : ∀ j ∈ xs.map Prod.fst, i+8 ≤ j ∨ j+8 ≤ i)
     (store : u = written t (cell p b i) w) : Working p b m u ((i,w)::xs) ys := by
   have hit : inside (b.locals p) (cell p b i) 8 := inside_offset g.frameValid fit (by decide)
-  exact ⟨fun x hx => (writeElsewhere hit g.stateLocals store x hx).trans (h.arena x hx),
+  exact ⟨writeFixed (g.frameWord fit (by decide)) (by simp) store h.fixed,
+    fun x hx => (writeElsewhere hit g.stateLocals store x hx).trans (h.arena x hx),
     h.bank.push g.frameValid fit fresh store,
     h.work.keep g.workspace (writeElsewhere hit (fun x a b => g.localWork x b a) store)⟩
 
@@ -114,7 +125,8 @@ theorem workWrite (g : Geometry p b) (fit : i+8 ≤ 12336)
     (store : u = written t (workAt b i) w) : Working p b m u xs ((i,w)::ys) := by
   have hit := g.workHit fit (by decide)
   have sep : b.state.Disjoint b.workspace := (List.pairwise_cons.mp g.apart).1 _ (by simp)
-  exact ⟨fun x hx => (writeElsewhere hit sep store x hx).trans (h.arena x hx),
+  exact ⟨writeFixed hit (by simp) store h.fixed,
+    fun x hx => (writeElsewhere hit sep store x hx).trans (h.arena x hx),
     h.bank.keep g.frameValid (writeElsewhere hit g.localWork store),
     h.work.push g.workspace fit fresh store⟩
 
