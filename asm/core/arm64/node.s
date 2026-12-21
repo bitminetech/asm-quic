@@ -843,12 +843,16 @@ LOCAL_FUNCTION quic_conn_tell
     add     x0, x20, #QUIC_ACT_C_ADDR
     add     x1, x19, #C_ADDR
     mov     x2, #QUIC_ADDR_SIZE
-    COPY_BYTES 0
+    str     x2, [sp, #96]
+    add     x2, sp, #96
+    bl      quic_copy
     ldr     x2, [x19, #C_PEER_KEY_LEN]
     str     x2, [x20, #QUIC_ACT_KEY_LEN]
     add     x0, x20, #QUIC_ACT_KEY
     add     x1, x19, #C_PEER_KEY
-    COPY_BYTES 0
+    str     x2, [sp, #96]
+    add     x2, sp, #96
+    bl      quic_copy
     ldr     x9, [x19, #C_FLAGS]
     orr     x9, x9, #CF_KNOWN
     bic     x9, x9, #CF_TELL
@@ -865,6 +869,14 @@ LOCAL_FUNCTION quic_conn_tell
     mov     x0, x20
     STREAM_PTR COPY_LOCALS
     ldr     x20, [x0, #S_NEXT]
+    sub     x9, x19, x27
+    str     x9, [sp, #112]                  /* stream offset already at 120 */
+    ldr     x9, [x28, #SC_RESERVE]
+    str     x9, [sp, #128]
+    mov     x0, x27
+    add     x1, sp, #112
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, sp, #136
     bl      quic_stream_tell
     b       3b
 4:  ldr     x9, [x19, #C_FLAGS]             /* the end */
@@ -917,6 +929,7 @@ LOCAL_FUNCTION quic_conn_tell
     str     x9, [x19, #C_FLAGS]
 9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS + 32
 END_FUNCTION quic_conn_tell
+.space 128  /* retain downstream linked entries */
 
 /*
  * quic_conn_deadline(conn, node, wake) -> status

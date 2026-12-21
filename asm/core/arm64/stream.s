@@ -1100,15 +1100,23 @@ END_FUNCTION quic_on_max_stream_data
 /* ---------------------------------------------------------------- What the application hears */
 
 /*
- * quic_stream_tell(stream) -> 1 when the stream is over and freed; else 0
- * after STREAM_OPENED, STREAM_DATA of the bytes in order, STREAM_FIN,
- * STREAM_RESET and STREAM_ACKED go out while the action room allows; new
- * credit is given.
+ * quic_stream_tell(state, request, actions, freed) -> QUIC_OK.
+ * The request contains connection and stream offsets and reserved action bytes.
+ * Report OPENED, contiguous DATA, FIN or RESET and ACKED as space permits.
+ * Store the stream release decision in the output word.
  * x19 the connection. x20 stream, x21 the next segment.
  */
 LOCAL_FUNCTION quic_stream_tell
     ENTER   COPY_LOCALS + HEAP_FREE_LOCALS + 32
-    mov     x20, x0
+    mov     x27, x0
+    mov     x28, x2
+    mov     x26, x3
+    ldr     x19, [x1]
+    add     x19, x27, x19
+    ldr     x20, [x1, #8]
+    add     x20, x27, x20
+    ldr     x9, [x1, #16]
+    str     x9, [sp, #120]
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_TELL_OPEN
     b.eq    1f
@@ -1118,16 +1126,16 @@ LOCAL_FUNCTION quic_stream_tell
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_LOCAL
     b.eq    1f
-11: ldr     x0, [x28, #SC_ACTIONS]
-    add     x1, x28, #SC_RESERVE
-    add     x2, x28, #SC_ROOM
+11: mov     x0, x28
+    add     x1, sp, #120
+    add     x2, sp, #96
     bl      quic_room
-    ldr     x0, [x28, #SC_ROOM]
+    ldr     x0, [sp, #96]
     cmp     x0, #QUIC_ACT_OPENED_SIZE
     b.lo    8f
     mov     x0, #QUIC_ACTION_STREAM_OPENED
     mov     x1, #QUIC_ACT_OPENED_SIZE
-    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mov     x21, x0
     mov     x0, x27
     mov     x1, x20
@@ -1152,20 +1160,22 @@ LOCAL_FUNCTION quic_stream_tell
     ldr     x10, [x20, #S_RX_DONE]
     cmp     x9, x10
     b.ne    4f
-    ldr     x0, [x28, #SC_ACTIONS]
-    add     x1, x28, #SC_RESERVE
-    add     x2, x28, #SC_ROOM
+    mov     x0, x28
+    add     x1, sp, #120
+    add     x2, sp, #96
     bl      quic_room
-    ldr     x0, [x28, #SC_ROOM]
-    subs    x23, x0, #(QUIC_ACT_S_DATA + 8)
-    b.ls    8f
+    ldr     x0, [sp, #96]
+    cmp     x0, #(QUIC_ACT_S_DATA + 8)
+    b.lo    8f
+    and     x23, x0, #~7
+    sub     x23, x23, #QUIC_ACT_S_DATA
     ldr     x24, [x22, #R_LEN]
     cmp     x24, x23
     csel    x24, x24, x23, ls               /* the bytes that fit */
     add     x1, x24, #(QUIC_ACT_S_DATA + 7)
     and     x1, x1, #~7
     mov     x0, #QUIC_ACTION_STREAM_DATA
-    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mov     x25, x0
     mov     x0, x27
     mov     x1, x20
@@ -1174,8 +1184,9 @@ LOCAL_FUNCTION quic_stream_tell
     str     x24, [x25, #QUIC_ACT_S_COUNT]
     add     x0, x25, #QUIC_ACT_S_DATA
     add     x1, x22, #R_DATA
-    mov     x2, x24
-    COPY_BYTES 0
+    str     x24, [sp, #96]
+    add     x2, sp, #96
+    bl      quic_copy
     ldr     x9, [x20, #S_RX_DONE]
     add     x9, x9, x24
     str     x9, [x20, #S_RX_DONE]
@@ -1198,25 +1209,29 @@ LOCAL_FUNCTION quic_stream_tell
     add     x0, x22, #R_DATA
     add     x1, x0, x24
     mov     x2, x10
-    MOVE_BYTES_FORWARD
+31: ldrb    w9, [x1], #1
+    strb    w9, [x0], #1
+    subs    x2, x2, #1
+    b.ne    31b
     b       8f
 4:  ldr     x9, [x20, #S_FLAGS]             /* FIN */
+    tbnz    x9, #8, 5f                      /* SF_RX_DONE */
     tst     x9, #(SF_TOLD_FIN | SF_TOLD_RESET)
     b.ne    5f
     ldr     x10, [x20, #S_RX_FINAL]
     ldr     x11, [x20, #S_RX_DONE]
     cmp     x10, x11
     b.ne    5f
-    ldr     x0, [x28, #SC_ACTIONS]
-    add     x1, x28, #SC_RESERVE
-    add     x2, x28, #SC_ROOM
+    mov     x0, x28
+    add     x1, sp, #120
+    add     x2, sp, #96
     bl      quic_room
-    ldr     x0, [x28, #SC_ROOM]
+    ldr     x0, [sp, #96]
     cmp     x0, #QUIC_ACT_FIN_SIZE
     b.lo    8f
     mov     x0, #QUIC_ACTION_STREAM_FIN
     mov     x1, #QUIC_ACT_FIN_SIZE
-    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mov     x21, x0
     mov     x0, x27
     mov     x1, x20
@@ -1229,16 +1244,16 @@ LOCAL_FUNCTION quic_stream_tell
 5:  ldr     x9, [x20, #S_FLAGS]             /* RESET */
     tst     x9, #SF_TELL_RESET
     b.eq    6f
-    ldr     x0, [x28, #SC_ACTIONS]
-    add     x1, x28, #SC_RESERVE
-    add     x2, x28, #SC_ROOM
+    mov     x0, x28
+    add     x1, sp, #120
+    add     x2, sp, #96
     bl      quic_room
-    ldr     x0, [x28, #SC_ROOM]
+    ldr     x0, [sp, #96]
     cmp     x0, #QUIC_ACT_RESET_SIZE
     b.lo    8f
     mov     x0, #QUIC_ACTION_STREAM_RESET
     mov     x1, #QUIC_ACT_RESET_SIZE
-    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mov     x21, x0
     mov     x0, x27
     mov     x1, x20
@@ -1254,16 +1269,16 @@ LOCAL_FUNCTION quic_stream_tell
     ldr     x10, [x20, #S_ACK_TOLD]
     cmp     x9, x10
     b.eq    61f
-    ldr     x0, [x28, #SC_ACTIONS]
-    add     x1, x28, #SC_RESERVE
-    add     x2, x28, #SC_ROOM
+    mov     x0, x28
+    add     x1, sp, #120
+    add     x2, sp, #96
     bl      quic_room
-    ldr     x0, [x28, #SC_ROOM]
+    ldr     x0, [sp, #96]
     cmp     x0, #QUIC_ACT_ACKED_SIZE
     b.lo    8f
     mov     x0, #QUIC_ACTION_STREAM_ACKED
     mov     x1, #QUIC_ACT_ACKED_SIZE
-    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mov     x21, x0
     mov     x0, x27
     mov     x1, x20
@@ -1292,6 +1307,9 @@ LOCAL_FUNCTION quic_stream_tell
     str     x9, [x19, #C_PEER_DONE]
     ldr     x10, [x27, #(ST_CONFIG + QUIC_CFG_MAX_STREAMS)]
     add     x10, x10, x9
+    mov     x11, #(1 << 60)
+    cmp     x10, x11
+    csel    x10, x10, x11, ls
     ldr     x11, [x19, #C_PEER_MAX]
     cmp     x10, x11
     b.ls    7f
@@ -1307,8 +1325,11 @@ LOCAL_FUNCTION quic_stream_tell
     mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS + 32
+9:  str     x0, [x26]
+    mov     x0, #0
+    LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS + 32
 END_FUNCTION quic_stream_tell
+.space 64  /* retain downstream linked entries */
 
 /*
  * quic_stream_credit(config, connection, stream) -> status.

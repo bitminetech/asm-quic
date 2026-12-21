@@ -798,12 +798,16 @@ LOCAL_FUNCTION quic_conn_tell
     lea     QUIC_ACT_C_ADDR(%rbp), %rdi
     lea     C_ADDR(%rbx), %rsi
     mov     $QUIC_ADDR_SIZE, %edx
-    COPY_BYTES 0
+    mov     %rdx, 32(%rsp)
+    lea     32(%rsp), %rdx
+    call    quic_copy
     mov     C_PEER_KEY_LEN(%rbx), %rdx
     mov     %rdx, QUIC_ACT_KEY_LEN(%rbp)
     lea     QUIC_ACT_KEY(%rbp), %rdi
     lea     C_PEER_KEY(%rbx), %rsi
-    COPY_BYTES 0
+    mov     %rdx, 32(%rsp)
+    lea     32(%rsp), %rdx
+    call    quic_copy
     mov     C_FLAGS(%rbx), %rax
     or      $CF_KNOWN, %rax
     and     $~CF_TELL, %rax
@@ -818,7 +822,15 @@ LOCAL_FUNCTION quic_conn_tell
     mov     %rbp, %rdi
     STREAM_PTR COPY_LOCALS
     mov     S_NEXT(%rax), %rbp
-    mov     %rax, %rdi
+    mov     %rbx, %rcx
+    sub     %r15, %rcx
+    mov     %rcx, 48(%rsp)                  /* stream offset already at 56 */
+    mov     SC_RESERVE(%r14), %rcx
+    mov     %rcx, 64(%rsp)
+    mov     %r15, %rdi
+    lea     48(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     72(%rsp), %rcx
     call    quic_stream_tell
     jmp     3b
 4:  mov     C_FLAGS(%rbx), %rax             /* the end */
@@ -868,6 +880,7 @@ LOCAL_FUNCTION quic_conn_tell
 7:  andq    $~CF_GONE, C_FLAGS(%rbx)
 9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS + 32
 END_FUNCTION quic_conn_tell
+.space 48  /* retain downstream linked entries */
 
 /*
  * quic_conn_deadline(conn, node, wake) -> status

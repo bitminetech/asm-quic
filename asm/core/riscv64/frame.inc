@@ -379,17 +379,26 @@
 
 /* Marshal kind and size into the caller's 32-byte frame area. On success
  * reconstruct the action address locally from the returned offset. */
-.macro APPEND_ACTION slot, failed
+/* With direct=1 the list base itself occupies the scratch register. */
+.macro APPEND_ACTION slot, failed, direct=0
     sd      a0, \slot(sp)
     sd      a1, (\slot + 8)(sp)
+    .if \direct
+    mv      a0, s10
+    .else
     ld      a0, SC_ACTIONS(s10)
+    .endif
     addi    a1, sp, \slot
     addi    a2, sp, (\slot + 16)
     call    quic_action
     bnez    a0, \failed
     ld      a0, (\slot + 16)(sp)
+    .if \direct
+    add     a0, s10, a0
+    .else
     ld      t0, SC_ACTIONS(s10)
     add     a0, t0, a0
+    .endif
 .endm
 
 /* Marshal the connection offset in a dead local word. */

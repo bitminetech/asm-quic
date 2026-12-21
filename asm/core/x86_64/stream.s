@@ -1151,32 +1151,40 @@ END_FUNCTION quic_on_max_stream_data
 /* ---------------------------------------------------------------- What the application hears */
 
 /*
- * quic_stream_tell(stream) -> 1 when the stream is over and freed; else 0
- * after STREAM_OPENED, STREAM_DATA of the bytes in order, STREAM_FIN,
- * STREAM_RESET and STREAM_ACKED go out while the action room allows; new
- * credit is given.
+ * quic_stream_tell(state, request, actions, freed) -> QUIC_OK.
+ * The request contains connection and stream offsets and reserved action bytes.
+ * Report OPENED, contiguous DATA, FIN or RESET and ACKED as space permits.
+ * Store the stream release decision in the output word.
  * rbx the connection. rbp stream, r12 the next segment or an action,
  * r13 the segment, X24 the bytes, X25 the action.
  */
 LOCAL_FUNCTION quic_stream_tell
     ENTER   COPY_LOCALS + HEAP_FREE_LOCALS + 32
-    mov     %rdi, %rbp
-    testq   $SF_TELL_OPEN, S_FLAGS(%rbp)
+    mov     %rdi, %r15
+    mov     %rdx, %r14
+    mov     %rcx, X23(%rsp)
+    mov     (%rsi), %rbx
+    add     %r15, %rbx
+    mov     8(%rsi), %rbp
+    add     %r15, %rbp
+    mov     16(%rsi), %rax
+    mov     %rax, X26(%rsp)
+    testb   $SF_TELL_OPEN, S_FLAGS(%rbp)
     jz      1f
     cmpq    $-1, S_ID(%rbp)
     jne     11f
-    testq   $SF_LOCAL, S_FLAGS(%rbp)
+    testb   $SF_LOCAL, S_FLAGS(%rbp)
     jz      1f
-11: mov     SC_ACTIONS(%r14), %rdi
-    lea     SC_RESERVE(%r14), %rsi
-    lea     SC_ROOM(%r14), %rdx
+11: mov     %r14, %rdi
+    lea     X26(%rsp), %rsi
+    lea     32(%rsp), %rdx
     call    quic_room
-    mov     SC_ROOM(%r14), %rax
+    mov     32(%rsp), %rax
     cmp     $QUIC_ACT_OPENED_SIZE, %rax
     jb      8f
     mov     $QUIC_ACTION_STREAM_OPENED, %edi
     mov     $QUIC_ACT_OPENED_SIZE, %esi
-    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mov     %rax, %r12
     mov     %r15, %rdi
     mov     %rbp, %rsi
@@ -1189,7 +1197,7 @@ LOCAL_FUNCTION quic_stream_tell
     mov     S_TAG(%rbp), %rax
     mov     %rax, QUIC_ACT_S_TAG(%r12)
     andq    $~SF_TELL_OPEN, S_FLAGS(%rbp)
-1:  testq   $SF_TELL_OPEN, S_FLAGS(%rbp)    /* data in order */
+1:  testb   $SF_TELL_OPEN, S_FLAGS(%rbp)    /* data in order */
     jnz     8f
 2:  mov     S_RX_HEAD(%rbp), %r12
     test    %r12, %r12
@@ -1198,14 +1206,15 @@ LOCAL_FUNCTION quic_stream_tell
     mov     R_OFFSET(%r13), %rax
     cmp     S_RX_DONE(%rbp), %rax
     jne     4f
-    mov     SC_ACTIONS(%r14), %rdi
-    lea     SC_RESERVE(%r14), %rsi
-    lea     SC_ROOM(%r14), %rdx
+    mov     %r14, %rdi
+    lea     X26(%rsp), %rsi
+    lea     32(%rsp), %rdx
     call    quic_room
-    mov     SC_ROOM(%r14), %rax
+    mov     32(%rsp), %rax
     cmp     $(QUIC_ACT_S_DATA + 8), %rax
-    jbe     8f
-    sub     $(QUIC_ACT_S_DATA + 8), %rax
+    jb      8f
+    and     $-8, %rax
+    sub     $QUIC_ACT_S_DATA, %rax
     mov     R_LEN(%r13), %rcx
     cmp     %rax, %rcx
     jbe     21f                             /* the bytes that fit */
@@ -1214,19 +1223,19 @@ LOCAL_FUNCTION quic_stream_tell
     lea     (QUIC_ACT_S_DATA + 7)(%rcx), %rsi
     and     $-8, %rsi
     mov     $QUIC_ACTION_STREAM_DATA, %edi
-    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mov     %rax, X25(%rsp)
-    mov     X25(%rsp), %rcx
     mov     %r15, %rdi
     mov     %rbp, %rsi
-    lea     QUIC_ACT_STREAM(%rcx), %rdx
+    lea     QUIC_ACT_STREAM(%rax), %rdx
     call    quic_stream_handle
     mov     X25(%rsp), %rcx
     mov     X24(%rsp), %rdx
     mov     %rdx, QUIC_ACT_S_COUNT(%rcx)
     lea     QUIC_ACT_S_DATA(%rcx), %rdi
     lea     R_DATA(%r13), %rsi
-    COPY_BYTES 0
+    lea     X24(%rsp), %rdx
+    call    quic_copy
     mov     X24(%rsp), %rax
     add     %rax, S_RX_DONE(%rbp)
     add     %rax, C_RX_DONE(%rbx)
@@ -1247,39 +1256,39 @@ LOCAL_FUNCTION quic_stream_tell
     MOVE_BYTES_FORWARD
     jmp     8f
 4:  mov     S_FLAGS(%rbp), %rax             /* FIN */
-    test    $(SF_TOLD_FIN | SF_TOLD_RESET), %rax
+    test    $(SF_TOLD_FIN | SF_TOLD_RESET | SF_RX_DONE), %rax
     jnz     5f
     mov     S_RX_FINAL(%rbp), %rcx
     cmp     S_RX_DONE(%rbp), %rcx
     jne     5f
-    mov     SC_ACTIONS(%r14), %rdi
-    lea     SC_RESERVE(%r14), %rsi
-    lea     SC_ROOM(%r14), %rdx
+    mov     %r14, %rdi
+    lea     X26(%rsp), %rsi
+    lea     32(%rsp), %rdx
     call    quic_room
-    mov     SC_ROOM(%r14), %rax
+    mov     32(%rsp), %rax
     cmp     $QUIC_ACT_FIN_SIZE, %rax
     jb      8f
     mov     $QUIC_ACTION_STREAM_FIN, %edi
     mov     $QUIC_ACT_FIN_SIZE, %esi
-    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mov     %rax, %r12
     mov     %r15, %rdi
     mov     %rbp, %rsi
     lea     QUIC_ACT_STREAM(%r12), %rdx
     call    quic_stream_handle
     orq     $(SF_TOLD_FIN | SF_RX_DONE), S_FLAGS(%rbp)
-5:  testq   $SF_TELL_RESET, S_FLAGS(%rbp)   /* RESET */
+5:  testb   $SF_TELL_RESET, S_FLAGS(%rbp)   /* RESET */
     jz      6f
-    mov     SC_ACTIONS(%r14), %rdi
-    lea     SC_RESERVE(%r14), %rsi
-    lea     SC_ROOM(%r14), %rdx
+    mov     %r14, %rdi
+    lea     X26(%rsp), %rsi
+    lea     32(%rsp), %rdx
     call    quic_room
-    mov     SC_ROOM(%r14), %rax
+    mov     32(%rsp), %rax
     cmp     $QUIC_ACT_RESET_SIZE, %rax
     jb      8f
     mov     $QUIC_ACTION_STREAM_RESET, %edi
     mov     $QUIC_ACT_RESET_SIZE, %esi
-    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mov     %rax, %r12
     mov     %r15, %rdi
     mov     %rbp, %rsi
@@ -1294,16 +1303,16 @@ LOCAL_FUNCTION quic_stream_tell
 6:  mov     S_ACKED(%rbp), %rax             /* bytes the peer acknowledged */
     cmp     S_ACK_TOLD(%rbp), %rax
     je      61f
-    mov     SC_ACTIONS(%r14), %rdi
-    lea     SC_RESERVE(%r14), %rsi
-    lea     SC_ROOM(%r14), %rdx
+    mov     %r14, %rdi
+    lea     X26(%rsp), %rsi
+    lea     32(%rsp), %rdx
     call    quic_room
-    mov     SC_ROOM(%r14), %rax
+    mov     32(%rsp), %rax
     cmp     $QUIC_ACT_ACKED_SIZE, %rax
     jb      8f
     mov     $QUIC_ACTION_STREAM_ACKED, %edi
     mov     $QUIC_ACT_ACKED_SIZE, %esi
-    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mov     %rax, %r12
     mov     %r15, %rdi
     mov     %rbp, %rsi
@@ -1334,19 +1343,25 @@ LOCAL_FUNCTION quic_stream_tell
     mov     %rax, C_PEER_DONE(%rbx)
     CFG     %rcx, QUIC_CFG_MAX_STREAMS
     add     %rax, %rcx
+    movabs  $(1 << 60), %rdx
+    cmp     %rdx, %rcx
+    cmova   %rdx, %rcx
     cmp     C_PEER_MAX(%rbx), %rcx
     jbe     7f
     mov     %rcx, C_PEER_MAX(%rbx)
     orq     $CF_MAX_STREAMS, C_FLAGS(%rbx)
 7:  sub     %r15, %rbp
-    mov     %rbp, (%rsp)
-    mov     %rsp, %rsi
+    mov     %rbp, 32(%rsp)
+    lea     32(%rsp), %rsi
     mov     %r15, %rdi
     call    quic_stream_free
     mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS + 32
+9:  mov     X23(%rsp), %rcx
+    mov     %rax, (%rcx)
+    xor     %eax, %eax
+    LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS + 32
 END_FUNCTION quic_stream_tell
 
 /*

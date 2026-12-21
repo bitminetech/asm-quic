@@ -1119,15 +1119,23 @@ END_FUNCTION quic_on_max_stream_data
 /* ---------------------------------------------------------------- What the application hears */
 
 /*
- * quic_stream_tell(stream) -> 1 when the stream is over and freed; else 0
- * after STREAM_OPENED, STREAM_DATA of the bytes in order, STREAM_FIN,
- * STREAM_RESET and STREAM_ACKED go out while the action room allows; new
- * credit is given.
+ * quic_stream_tell(state, request, actions, freed) -> QUIC_OK.
+ * The request contains connection and stream offsets and reserved action bytes.
+ * Report OPENED, contiguous DATA, FIN or RESET and ACKED as space permits.
+ * Store the stream release decision in the output word.
  * s1 the connection. s2 stream, s3 the next segment.
  */
 LOCAL_FUNCTION quic_stream_tell
     ENTER   COPY_LOCALS + HEAP_FREE_LOCALS + 32
-    mv      s2, a0
+    mv      s9, a0
+    mv      s10, a2
+    mv      s8, a3
+    ld      s1, 0(a1)
+    add     s1, s1, s9
+    ld      s2, 8(a1)
+    add     s2, s2, s9
+    ld      t0, 16(a1)
+    sd      t0, (FL + 24)(sp)
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, SF_TELL_OPEN
     beqz    t0, 1f
@@ -1137,16 +1145,16 @@ LOCAL_FUNCTION quic_stream_tell
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, SF_LOCAL
     beqz    t0, 1f
-11: ld      a0, SC_ACTIONS(s10)
-    addi    a1, s10, SC_RESERVE
-    addi    a2, s10, SC_ROOM
+11: mv      a0, s10
+    addi    a1, sp, (FL + 24)
+    addi    a2, sp, FL
     call    quic_room
-    ld      a0, SC_ROOM(s10)
+    ld      a0, FL(sp)
     li      t0, QUIC_ACT_OPENED_SIZE
     bltu    a0, t0, 8f
     li      a0, QUIC_ACTION_STREAM_OPENED
     li      a1, QUIC_ACT_OPENED_SIZE
-    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mv      s3, a0
     mv      a0, s9
     mv      a1, s2
@@ -1170,21 +1178,22 @@ LOCAL_FUNCTION quic_stream_tell
     ld      t0, R_OFFSET(s4)
     ld      t1, S_RX_DONE(s2)
     bne     t0, t1, 4f
-    ld      a0, SC_ACTIONS(s10)
-    addi    a1, s10, SC_RESERVE
-    addi    a2, s10, SC_ROOM
+    mv      a0, s10
+    addi    a1, sp, (FL + 24)
+    addi    a2, sp, FL
     call    quic_room
-    ld      a0, SC_ROOM(s10)
+    ld      a0, FL(sp)
     li      t0, (QUIC_ACT_S_DATA + 8)
-    bgeu    t0, a0, 8f
-    sub     s5, a0, t0
+    bltu    a0, t0, 8f
+    andi    s5, a0, -8
+    addi    s5, s5, -QUIC_ACT_S_DATA
     ld      s6, R_LEN(s4)
     bgeu    s5, s6, 21f                     # the bytes that fit
     mv      s6, s5
 21: addi    a1, s6, (QUIC_ACT_S_DATA + 7)
     andi    a1, a1, -8
     li      a0, QUIC_ACTION_STREAM_DATA
-    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mv      s7, a0
     mv      a0, s9
     mv      a1, s2
@@ -1193,8 +1202,9 @@ LOCAL_FUNCTION quic_stream_tell
     sd      s6, QUIC_ACT_S_COUNT(s7)
     addi    a0, s7, QUIC_ACT_S_DATA
     addi    a1, s4, R_DATA
-    mv      a2, s6
-    COPY_BYTES 0
+    sd      s6, FL(sp)
+    addi    a2, sp, FL
+    call    quic_copy
     ld      t0, S_RX_DONE(s2)
     add     t0, t0, s6
     sd      t0, S_RX_DONE(s2)
@@ -1216,25 +1226,30 @@ LOCAL_FUNCTION quic_stream_tell
     addi    a0, s4, R_DATA
     add     a1, a0, s6
     mv      a2, t1
-    MOVE_BYTES_FORWARD
+31: lbu     t0, 0(a1)
+    sb      t0, 0(a0)
+    addi    a1, a1, 1
+    addi    a0, a0, 1
+    addi    a2, a2, -1
+    bnez    a2, 31b
     j       8f
 4:  ld      t0, S_FLAGS(s2)                 # FIN
     mv      t1, t0
-    ANDV    t1, (SF_TOLD_FIN | SF_TOLD_RESET)
+    ANDV    t1, (SF_TOLD_FIN | SF_TOLD_RESET | SF_RX_DONE)
     bnez    t1, 5f
     ld      t1, S_RX_FINAL(s2)
     ld      t2, S_RX_DONE(s2)
     bne     t1, t2, 5f
-    ld      a0, SC_ACTIONS(s10)
-    addi    a1, s10, SC_RESERVE
-    addi    a2, s10, SC_ROOM
+    mv      a0, s10
+    addi    a1, sp, (FL + 24)
+    addi    a2, sp, FL
     call    quic_room
-    ld      a0, SC_ROOM(s10)
+    ld      a0, FL(sp)
     li      t0, QUIC_ACT_FIN_SIZE
     bltu    a0, t0, 8f
     li      a0, QUIC_ACTION_STREAM_FIN
     li      a1, QUIC_ACT_FIN_SIZE
-    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mv      s3, a0
     mv      a0, s9
     mv      a1, s2
@@ -1246,16 +1261,16 @@ LOCAL_FUNCTION quic_stream_tell
 5:  ld      t0, S_FLAGS(s2)                 # RESET
     andi    t0, t0, SF_TELL_RESET
     beqz    t0, 6f
-    ld      a0, SC_ACTIONS(s10)
-    addi    a1, s10, SC_RESERVE
-    addi    a2, s10, SC_ROOM
+    mv      a0, s10
+    addi    a1, sp, (FL + 24)
+    addi    a2, sp, FL
     call    quic_room
-    ld      a0, SC_ROOM(s10)
+    ld      a0, FL(sp)
     li      t0, QUIC_ACT_RESET_SIZE
     bltu    a0, t0, 8f
     li      a0, QUIC_ACTION_STREAM_RESET
     li      a1, QUIC_ACT_RESET_SIZE
-    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mv      s3, a0
     mv      a0, s9
     mv      a1, s2
@@ -1270,16 +1285,16 @@ LOCAL_FUNCTION quic_stream_tell
 6:  ld      t0, S_ACKED(s2)                 # bytes the peer acknowledged
     ld      t1, S_ACK_TOLD(s2)
     beq     t0, t1, 61f
-    ld      a0, SC_ACTIONS(s10)
-    addi    a1, s10, SC_RESERVE
-    addi    a2, s10, SC_ROOM
+    mv      a0, s10
+    addi    a1, sp, (FL + 24)
+    addi    a2, sp, FL
     call    quic_room
-    ld      a0, SC_ROOM(s10)
+    ld      a0, FL(sp)
     li      t0, QUIC_ACT_ACKED_SIZE
     bltu    a0, t0, 8f
     li      a0, QUIC_ACTION_STREAM_ACKED
     li      a1, QUIC_ACT_ACKED_SIZE
-    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
+    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f, 1
     mv      s3, a0
     mv      a0, s9
     mv      a1, s2
@@ -1311,7 +1326,10 @@ LOCAL_FUNCTION quic_stream_tell
     SDX     t0, s1, C_PEER_DONE
     CFG     t1, QUIC_CFG_MAX_STREAMS
     add     t1, t1, t0
-    LDX     t2, s1, C_PEER_MAX
+    li      t2, (1 << 60)
+    bgeu    t2, t1, 62f
+    mv      t1, t2
+62: LDX     t2, s1, C_PEER_MAX
     bgeu    t2, t1, 7f
     SDX     t1, s1, C_PEER_MAX
     ld      t0, C_FLAGS(s1)
@@ -1325,8 +1343,11 @@ LOCAL_FUNCTION quic_stream_tell
     li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS + 32
+9:  sd      a0, 0(s8)
+    li      a0, 0
+    LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS + 32
 END_FUNCTION quic_stream_tell
+.space 112  /* retain downstream linked entries */
 
 /*
  * quic_stream_credit(config, connection, stream) -> status.

@@ -270,17 +270,26 @@
 
 /* Marshal kind and size into the caller's 32-byte frame area. On success
  * reconstruct the action address locally from the returned offset. */
-.macro APPEND_ACTION slot, failed
+/* With direct=1 the list base itself occupies the scratch register. */
+.macro APPEND_ACTION slot, failed, direct=0
     mov     %rdi, \slot(%rsp)
     mov     %rsi, (\slot + 8)(%rsp)
+    .if \direct
+    mov     %r14, %rdi
+    .else
     mov     SC_ACTIONS(%r14), %rdi
+    .endif
     lea     \slot(%rsp), %rsi
     lea     (\slot + 16)(%rsp), %rdx
     call    quic_action
     test    %rax, %rax
     jnz     \failed
     mov     (\slot + 16)(%rsp), %rax
+    .if \direct
+    add     %r14, %rax
+    .else
     add     SC_ACTIONS(%r14), %rax
+    .endif
 .endm
 
 /* The TLS dispatch and finish paths can lend X23. Frame parsing

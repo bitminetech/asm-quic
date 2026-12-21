@@ -428,6 +428,7 @@
 .set QSL_FIN, 16
 .set QSL_SIZE, 24
 
+/* quic_stream_tell (L0): docs/reference/streams.md#function-quic_stream_tell. */
 /* quic_stream_reset_acked (L0): pass the aligned LE u64 S_FLAGS word as
  * the sole state pointer using the core ABI, for a live stream whose sent
  * RESET_STREAM was acknowledged. Borrow exactly 8 readable/writable bytes

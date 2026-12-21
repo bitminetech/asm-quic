@@ -1613,29 +1613,42 @@ quic_on_max_stream_data(state, request, outcome) -> status
 
 ## Function `quic_stream_tell`
 
-Tells the application what happened on a stream.
+Reports stream events in order and releases a completed stream.
 
 ### Signature
 
 ```
-quic_stream_tell(stream) -> freed
+quic_stream_tell(state, request, actions, freed) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | a stream slot |
+| `state` | Input/output | Node state including the connection, stream and allocator |
+| `request` | Input | Three little-endian u64 words holding the connection and stream offsets from `state`, then the number of action bytes to reserve |
+| `actions` | Input/output | Action ByteList with a 24-byte header and a byte count |
+| `freed` | Output | Little-endian u64 set to 1 on release and 0 otherwise |
+
+### Caller must
+
+- Supply aligned, disjoint objects with valid extents, separate from the active stack. The action count must be a multiple of eight and fit the list.
+- Identify a live stream of the specified connection. Maintain valid slot links, counters, flow limits and allocator metadata. Receive segments must be ordered, nonempty and separately owned.
+- Save the next slot index before calling if traversing the stream list. A released slot no longer belongs to the connection.
 
 ### Function does
 
-- Adds STREAM_OPENED, STREAM_DATA of the bytes in order, STREAM_FIN, STREAM_RESET, and STREAM_ACKED with the bytes acknowledged since the last one, while the action room allows.
-- Gives new flow control credit.
-- Returns 1 when the stream is over and freed, else 0.
+- Returns `QUIC_OK`. Reports STREAM_OPENED before data. Defers a pending open for a peer stream without an ID.
+- Delivers contiguous STREAM_DATA up to the first gap. A 40-byte record fits up to eight data bytes. Each record uses a 32-byte prefix and rounds the payload up to eight bytes. It advances both delivery counters, compacts a partial head and returns exhausted blocks to the heap.
+- Reports STREAM_FIN at the final offset unless the receive side is already done. Reports a pending STREAM_RESET in place of FIN and reports newly acknowledged bytes in STREAM_ACKED.
+- Stops when the next record cannot fit after the reserve. Retains the remaining events for a later call.
+- Updates flow credit after processing the notifications. Releases a completed stream when both directions are done and no reset or stop remains pending. A peer release can raise MAX_STREAMS up to 2^60.
+
+The [Lean reference](../../lean/Reference/QuicStreamTell.lean) defines the event order, action bytes and release decision.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or appends a partial action record.
 
 ### Limits
 
@@ -1646,8 +1659,7 @@ quic_stream_tell(stream) -> freed
 - Role: L0.
 - Symbol: `quic_stream_tell`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `stream`.
+- Argument order: `state`, `request`, `actions`, `freed`.
 
 ## Function `quic_stream_credit`
 

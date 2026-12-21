@@ -1190,7 +1190,8 @@ static const scenario_entry SCENARIOS[] = {
     {"peer_id", run_peer_id, 0x61813c189bb2401fULL},
     {"timeout", run_timeout, 0x9e0b9e9770332633ULL},
     {"secp256k1", run_secp256k1, 0xe90be1cac9ba1e82ULL},
-    {"reset", run_reset, 0x9169e100f7a15498ULL},
+    /* Both resets publish RESET alone. Only the third stream publishes FIN. */
+    {"reset", run_reset, 0xa4f6817cc1d1bf38ULL},
     {"idle", run_idle, 0x6ea0ce32cdc1aef1ULL},
     {"garbage", run_garbage, 0xc1b107ae09169c51ULL},
     {"amplification_resume", run_amplification_resume, 0},
