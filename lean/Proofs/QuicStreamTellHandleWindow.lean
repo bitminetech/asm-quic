@@ -1,6 +1,6 @@
 import Proofs.QuicStreamTellCalls
 import Proofs.QuicStreamTellConn
-import Expected.QuicStreamHandleImages
+import Expected.QuicStreamTellStreamCall
 import Expected.QuicStreamTellRegions
 
 namespace Quic.StreamTell.Registered
@@ -14,9 +14,6 @@ open Quic.TPRead.Registered (readsImage)
 
 set_option maxRecDepth 50000
 set_option maxHeartbeats 15000000
-
-def streamSite (p : Profile) (j : Fin 5) : Site p :=
-  ⟨[2,6,11,14,17][j.val]'j.isLt,by cases p <;> revert j <;> decide⟩
 
 def spanStart {p : Profile} (i : Site p) (setup : Nat) := callOffset i - setup
 
