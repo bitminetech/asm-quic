@@ -1,0 +1,63 @@
+import Proofs.QuicConnTellX86FindSlot
+import Proofs.QuicConnTellX86VisitSetup
+import Proofs.QuicConnTellCosts
+
+namespace Quic.ConnTell.X86_64
+open X86
+open Quic.Baseline Quic.ConnTell.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+open Quic.HeapAlloc (Bytes)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 7000000
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os}
+
+open Quic.TPWrite.X86_64 (read_word)
+open Quic.StreamFree.Registered (subvalid)
+
+variable {s : Cpu}
+
+
+variable {prior : List Nat} {x : Stream} {xs : List Stream} {m : Bytes}
+    {slots : List (Nat × Address)} {tx : Nat → List Nat} {q : Request} {c : Cursor}
+
+def stageLog (a : Invocation os) (i : Nat) :=
+  nextSlotLog os.profile a.b i ++ (saveOffsetLog os.profile a.b ++ (saveReserveLog os.profile a.b ++ visitSetupLog a.b))
+
+def prepareLog (a : Invocation os) (rest : Children Cpu) (i : Nat) (log : StreamAtLog) :
+    List (Observation (lookupChildren a rest).Log) :=
+  lookupLog a rest log ++ (stageLog a i).map Observation.step
+
+theorem prepareVisit (e : Loaded l a) (image : LookupImage a) (rest : Children Cpu)
+    (act : Active a s 313) (ptr : s.regs.rbp = (StreamFree.word x.index))
+    (src : Walking a.b m q c prior (x::xs) tx) (bank : Installed os.profile a.b m (bytes s.mem) slots)
+    (fresh : VisitSpace os.profile slots) :
+    ∃ log t, Route engine os.profile a.b (lookupChildren a rest) (prepareLog a rest x.index log) s t ∧
+      VisitArgs a t ∧ t.regs.rbp = (successor xs) ∧
+      Installed os.profile a.b m (bytes t.mem) (visitSlots os.profile a.b m x.index slots) ∧
+      log.length ≤ 8 ∧ ∃ u v, LookupSeen a u v log := by
+  obtain ⟨log,v,lookup,av,bv,bound,seen⟩ := findSlot e image rest act ptr src bank fresh
+  have data := src.slot e.geometry bv
+  obtain ⟨w,p1,aw,next,eq⟩ := nextSlot e av bv data
+  rw [← eq] at bv
+  obtain ⟨y,p2,ay,ny,by'⟩ := saveOffset e aw next bv fresh
+  obtain ⟨z,p3,az,nz,bz⟩ := saveReserve e ay ny by' fresh
+  obtain ⟨t,p4,args,nt,mem⟩ := setupVisit e az nz
+  obtain ⟨u,checked⟩ := seen
+  refine ⟨log,t,lookup.append (.block (p1.append (p2.append (p3.append p4))) ?_),args,nt,?_,bound,u,v,checked⟩
+  · exact (nextSlotScope e data).append ((saveOffsetScope e).append
+      ((saveReserveScope e).append (visitSetupScope e)))
+  · rw [mem];exact bz
+
+theorem prepareCost (a : Invocation os) (rest : Children Cpu)
+    (i : Nat) (log : StreamAtLog) (count : rest.Log → Nat) (bound : log.length ≤ 8) :
+    cost (Sum.elim List.length count) (prepareLog a rest i log) ≤ 26 := by
+  have h := lookupCost a rest log count bound
+  have len : (stageLog a i).length ≤ 12 := by change 12 ≤ 12;decide
+  unfold prepareLog
+  erw [costAppend,costSteps]
+  exact Nat.add_le_add h len
+
+end Quic.ConnTell.X86_64
