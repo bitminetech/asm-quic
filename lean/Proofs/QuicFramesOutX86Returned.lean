@@ -23,6 +23,7 @@ open Quic.StreamFree.Registered (wordAt)
 structure Returned (a : Invocation os) (c : Children Cpu) (log : List (Observation c.Log))
     (t : Cpu) : Prop where
   route : Route engine os.profile a.b c log a.initial t
+  frame : Framed a t
   abi : restores a t
   value : t.regs.rax = 0
   delivered : Delivery a.b (byteView (bytes a.initial.mem)) (result a) 0
@@ -34,10 +35,10 @@ structure Returned (a : Invocation os) (c : Children Cpu) (log : List (Observati
 theorem completePath (e : Loaded l a) {c : Children Cpu} {log : List (Observation c.Log)}
     (run : Route engine os.profile a.b c log a.initial s) (h : Live a s 1242 (result a)) :
     ∃ t, Returned a c (log ++ (exitLog a).map Observation.step) t := by
-  obtain ⟨t,path,abi,value,delivery,keep⟩ := finish e c h
+  obtain ⟨t,path,frame,abi,value,delivery,keep⟩ := finish e c h
   have route := run.append path
   obtain ⟨first,unique⟩ := route.complete e.geometry.separate deterministic (congrArg some abi.1)
-  exact ⟨t,route,abi,value,delivery,keep,first,unique⟩
+  exact ⟨t,route,frame,abi,value,delivery,keep,first,unique⟩
 
 def deferredLog (a : Invocation os) := (phaseTrace a ++ closeGuardLog a.b) ++ exitLog a
 

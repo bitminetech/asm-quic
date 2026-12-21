@@ -53,7 +53,7 @@ theorem enter (e : Loaded l a) (c : Children Arm64.State) :
 theorem finish (e : Loaded l a) (c : Children Arm64.State)
     (h : Live a s 1160 (result a)) :
     ∃ t, Route engine os.profile a.b c ((exitLog a).map Observation.step) s t ∧
-      restores a t ∧ reg t 0 = 0 ∧
+      Framed a t ∧ restores a t ∧ reg t 0 = 0 ∧
       Delivery a.b (byteView (bytes a.initial.mem)) (result a) 0
         (wordAt (bytes t.mem)) (byteView (bytes t.mem)) ∧
       DataKeep os.profile a.b (bytes a.initial.mem) (bytes t.mem) := by
@@ -61,7 +61,11 @@ theorem finish (e : Loaded l a) (c : Children Arm64.State)
   obtain ⟨u,path,ready,code,reply⟩ := reportExit e c active bank
   obtain ⟨t,last,abi,value,mem⟩ := epilogue e ready c code
   have delivered := view.delivery e.geometry bank (u := (bytes t.mem)) (by rw [mem];exact reply)
-  refine ⟨t,?_,abi,value,delivered⟩
+  have frame : Framed a t := by
+    unfold Framed
+    rw [mem]
+    exact ready.frame
+  refine ⟨t,?_,frame,abi,value,delivered⟩
   rw [exitLog,List.map_append]
   exact .append path last
 

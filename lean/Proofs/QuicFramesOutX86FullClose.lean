@@ -68,6 +68,6 @@ theorem closeEventsReturn (e : Loaded l a) (img : Images a d ring) (phase : a.b.
         · cases x
       all_goals exact False.elim raw
   obtain ⟨first,unique⟩ := run.complete e.geometry.separate deterministic (congrArg some done.abi.1)
-  exact ⟨t,run,done.abi,done.value,done.delivered,done.keep,first,unique⟩
+  exact ⟨t,run,done.frame,done.abi,done.value,done.delivered,done.keep,first,unique⟩
 
 end Quic.FramesOut.X86_64
