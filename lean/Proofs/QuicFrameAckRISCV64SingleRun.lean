@@ -48,10 +48,10 @@ theorem SingleReady.execute (h : SingleReady a s wire) (e : Loaded l a)
       [.nested .single (.inr (.inr (.inl (varintLog a.b wire))))] s t ∧
       (varintLog a.b wire).length ≤ 67 ∧
       t.regs.get? .PC = some (resume a.b .first) ∧ ∃ d, Quic.Vget.RISCV64.NormalReturn (singleContext a s d) t ∧
-      t.mem = Quic.Vget.RISCV64.referenceMemory (singleContext a s d) := by
+      t.mem = Quic.Vget.RISCV64.referenceMemory (singleContext a s d) ∧ RetainsRegs s t := by
   obtain ⟨d,cert⟩ := h.certify e z
   have entry := cert.core
-  obtain ⟨t,fetch,mem,ret,bound,_⟩ := Quic.TPRead.RISCV64.Decoder.run entry
+  obtain ⟨t,fetch,mem,ret,bound,present⟩ := Quic.Vget.RISCV64.runWithRegisters _ entry
   rw [h.log d] at fetch bound
   have run : Quic.Vget.RISCV64.Fetched (a.b.child .single) s (varintLog a.b wire) t := fetch
   have done : t.regs.get? .PC = some (resume a.b .first) := ret.1
@@ -66,7 +66,7 @@ theorem SingleReady.execute (h : SingleReady a s wire) (e : Loaded l a)
   have witness : singleWitness a s t (varintLog a.b wire) := by
     have kind : (callSite (leafCall .linuxRV)).kind = .single := by rfl
     exact ⟨leafCall .linuxRV,kind,singleContext a s d,rfl,rfl,rfl,rfl,cert,(h.log d).symm,fetch,ret,mem,bound⟩
-  exact ⟨t,.call .single (Call.first.present .linuxRV) h.pc jump witness unique,Nat.le_trans bound (by decide),done,d,ret,mem⟩
+  exact ⟨t,.call .single (Call.first.present .linuxRV) h.pc jump witness unique,Nat.le_trans bound (by decide),done,d,ret,mem,present⟩
 
 theorem SingleReady.result (h : SingleReady a s wire) {d : SingleConfig}
 
