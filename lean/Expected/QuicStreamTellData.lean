@@ -7,7 +7,7 @@ open Quic.HeapAlloc (Bytes Heap Block readLE blockBytes headerBytes)
 def localBytes (b : Buffers) (mem : Bytes) : Bytes :=
   fun i => mem (b.arena.toNat + i)
 
-def wordAt (m : Bytes) (i : Nat) := BitVec.ofNat 64 (readLE m i 8)
+def read64At (m : Bytes) (i : Nat) := BitVec.ofNat 64 (readLE m i 8)
 
 def byteRun (m : Bytes) (base : Nat) (xs : List UInt8) : Prop :=
   ∀ i (hi : i < xs.length), m (base + i) = xs[i]
@@ -24,18 +24,18 @@ def readRequest (b : Buffers) (mem : Bytes) : Request :=
   let m := localBytes b mem
   let slot := b.layout.stream
   ⟨b.capacity,readLE mem (b.request.toNat + 16) 8,streamHandle b m,connHandle b m,
-    wordAt m (slot+32),wordAt m (slot+40),wordAt m (slot+56),wordAt m (slot+112),
-    ⟨wordAt m 128,wordAt m 120⟩,readLE m 136 8⟩
+    read64At m (slot+32),read64At m (slot+40),read64At m (slot+56),read64At m (slot+112),
+    ⟨read64At m 128,read64At m 120⟩,readLE m 136 8⟩
 
 def readCredit (b : Buffers) (m : Bytes) : StreamCredit.State :=
   let s := b.layout.stream
   let c := b.layout.conn
-  ⟨⟨wordAt m (s+312),wordAt m (s+336),wordAt m (s+48)⟩,wordAt m (s+328),
-    ⟨wordAt m (c+2144),wordAt m (c+2128),wordAt m (c+72)⟩⟩
+  ⟨⟨read64At m (s+312),read64At m (s+336),read64At m (s+48)⟩,read64At m (s+328),
+    ⟨read64At m (c+2144),read64At m (c+2128),read64At m (c+72)⟩⟩
 
 def readState (b : Buffers) (mem : Bytes) (queue : List Segment) : State :=
   let m := localBytes b mem
-  ⟨readLE mem (b.actions.toNat+16) 8, readCredit b m,wordAt m (b.layout.stream+344),
+  ⟨readLE mem (b.actions.toNat+16) 8, readCredit b m,read64At m (b.layout.stream+344),
    readLE m (b.layout.conn+2176) 8,readLE m (b.layout.conn+2168) 8,queue,[],[],false⟩
 
 structure SegmentAt (m : Bytes) (x : Segment) : Prop where
