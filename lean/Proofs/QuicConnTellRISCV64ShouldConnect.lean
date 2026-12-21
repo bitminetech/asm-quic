@@ -1,0 +1,297 @@
+import Proofs.QuicConnTellRISCV64Compare
+
+noncomputable section
+namespace Quic.ConnTell.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Quic.RISCV64.LinuxRAM
+open Quic.HeapAlloc (Bytes)
+open Quic.HeapFree.Registered (Event inside)
+open Quic.HeapFree.RISCV64 (reg mappedRead mappedBytesView StoreGrant patch)
+open Quic.Put24.Contract (Load)
+open Quic.ConnTell.Registered
+open Quic.StreamFree.Registered (wordAt written submem subvalid)
+open Quic.HeapAlloc.Registered (offset_nat)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 22000000
+
+variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
+
+open Quic.RISCV64.WordRAM
+
+def wantLog (b : Buffers) : List Event :=
+  [⟨address b.entry 38,fetchWidth (address b.entry 38) 38,[(.read,b.connection+72,8)]⟩,
+   ⟨address b.entry 42,fetchWidth (address b.entry 42) 42,[]⟩,
+   ⟨address b.entry 46,fetchWidth (address b.entry 46) 46,[]⟩]
+
+theorem wantScope (e : Loaded l a) : Scoped .linuxRV a.b (wantLog a.b) := by
+  have g := e.geometry
+  have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
+    unfold fetchWidth;split <;> decide
+  refine Scoped.cons (g.observed (d := 38)
+    (by change 38 + _ ≤ 536;have := (fw 38).2;omega) (fw 38).1 (singleAccess
+      (x := (.read,a.b.connection+72,8)) (show reads .linuxRV a.b (a.b.connection+72) 8 from .inl (g.connRead (d := 72) (by decide) (by decide))))) ?_
+  refine Scoped.cons (g.observed (d := 42)
+    (by change 42 + _ ≤ 536;have := (fw 42).2;omega) (fw 42).1 noAccess) ?_
+  refine Scoped.cons (g.observed (d := 46)
+    (by change 46 + _ ≤ 536;have := (fw 46).2;omega) (fw 46).1 noAccess) ?_
+  exact .empty
+
+
+theorem wantStep (e : Loaded l a) {u0 : RAMMachine} {v : Address}
+    (act : Active l a u0 38)
+    (input : wordAt (bytes a u0) (a.b.connection+72) = v) :
+    ∃ t, Path engine .linuxRV a.b (wantLog a.b) u0 t ∧
+      Active l a t (if v &&& 2 = 0 then 226 else 50) ∧
+      bytes a t = bytes a u0 ∧ HasWord t 5 v := by
+  have g := e.geometry
+  have p0 := act.atSite
+  have hit := g.connRead (d := 72) (n := 8) (by decide) (by decide)
+  have place : reg u0 .x9 = a.b.connection := by
+    have h : u0.regs.get? .x9 = some a.b.connection := act.connection
+    simp [reg,h]
+  have rd : canRead a.b (a.b.connection+72) 8 :=
+    ⟨by decide,g.connAligned (d := 72) (by decide) (by decide),.inl hit⟩
+  have val : mappedBytes (mapping a u0) (a.b.connection+72) 8 = v :=
+    (mappedWord (subvalid g.state hit) rfl).trans input
+  obtain ⟨mv0,p1⟩ := one_load8 e p0 (src := 9) (dst := 5) (by decide +kernel)
+    (inst38 u0 (e.controls _ p0.frame).2.2)
+    (.inr (validReg _ (by decide))) (validReg _ (by decide)) _ act.connection 72 rfl
+    (a.b.connection+72) rfl rd (.inl (by simp [xreg,duringCall,volatileReg,ScratchRegister]))
+  rw [val] at mv0 p1
+  let u1 := regStep l.actualEntry 38 u0 5 v
+  change At (a := a) l u1 42 at p1
+  have r0 := mv0.path
+  change Path engine .linuxRV a.b [⟨address l.actualEntry 38,
+    fetchWidth (address l.actualEntry 38) 38,[(.read,reg u0 .x9+72,8)]⟩] u0 u1 at r0
+  rw [← e.located.entry,place] at r0
+  have h1 : HasWord u1 5 v := word_set (validReg _ (by decide)) _
+  obtain ⟨mv1,p2⟩ := one_andi e (off := 42) p1 (src := 5) (dst := 6) (by decide +kernel)
+    (inst42 u1 (e.controls _ p1.frame).2.2)
+    (.inr (validReg _ (by decide))) (validReg _ (by decide))
+    (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ h1 2 rfl
+  let u2 := regStep l.actualEntry 42 u1 6 (v &&& 2)
+  change At (a := a) l u2 46 at p2
+  have r1 := mv1.path
+  change Path engine .linuxRV a.b [⟨address l.actualEntry 42,
+    fetchWidth (address l.actualEntry 42) 42,[]⟩] u1 u2 at r1
+  rw [← e.located.entry] at r1
+  have h2 : HasWord u2 6 (v &&& 2) := word_set (validReg _ (by decide)) _
+  have br := one_branch e p2 (lhs := 6) (rhs := 0) (target := 226) (by decide +kernel)
+    (inst46 u2 (e.controls _ p2.frame).2.2)
+    .eq 180 _ 0 (.inr (validReg _ (by decide))) (.inl rfl)
+    h2 rfl rfl (by unfold address;rw [BitVec.add_assoc];rfl) (by decide)
+  simp only [Quic.HeapFree.RISCV64.Condition.holds,decide_eq_true_eq] at br
+  by_cases take : v &&& 2 = 0
+  · rw [if_pos take,if_pos take] at br
+    rw [if_pos take]
+    obtain ⟨mv,p⟩ := br
+    let t := jumpStep l.actualEntry 46 u2 (address l.actualEntry 226)
+    change At (a := a) l t 226 at p
+    have r2 := mv.path
+    change Path engine .linuxRV a.b [⟨address l.actualEntry 46,
+      fetchWidth (address l.actualEntry 46) 46,[]⟩] u2 t at r2
+    rw [← e.located.entry] at r2
+    refine ⟨t,r0.append (r1.append (r2)),⟨p,?_,?_,?_,?_,?_⟩,rfl,?_⟩
+    all_goals apply jump_keeps _ (by decide) (by decide)
+    all_goals iterate 2 (first | apply HasWord.regKeep _ (by decide) | skip)
+    · exact act.sp
+    · exact act.arena
+    · exact act.actions
+    · exact act.reserve
+    · exact act.connection
+    · exact h1
+  · rw [if_neg take,if_neg take] at br
+    rw [if_neg take]
+    obtain ⟨mv,p⟩ := br
+    let t := skipStep l.actualEntry 46 u2
+    change At (a := a) l t 50 at p
+    have r2 := mv.path
+    change Path engine .linuxRV a.b [⟨address l.actualEntry 46,
+      fetchWidth (address l.actualEntry 46) 46,[]⟩] u2 t at r2
+    rw [← e.located.entry] at r2
+    refine ⟨t,r0.append (r1.append (r2)),⟨p,?_,?_,?_,?_,?_⟩,rfl,?_⟩
+    all_goals apply skip_keeps _ (by decide) (by decide)
+    all_goals iterate 2 (first | apply HasWord.regKeep _ (by decide) | skip)
+    · exact act.sp
+    · exact act.arena
+    · exact act.actions
+    · exact act.reserve
+    · exact act.connection
+    · exact h1
+
+def knownLog (b : Buffers) : List Event :=
+  [⟨address b.entry 50,fetchWidth (address b.entry 50) 50,[]⟩,
+   ⟨address b.entry 54,fetchWidth (address b.entry 54) 54,[]⟩]
+
+theorem knownScope (e : Loaded l a) : Scoped .linuxRV a.b (knownLog a.b) := by
+  have g := e.geometry
+  have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
+    unfold fetchWidth;split <;> decide
+  refine Scoped.cons (g.observed (d := 50)
+    (by change 50 + _ ≤ 536;have := (fw 50).2;omega) (fw 50).1 noAccess) ?_
+  refine Scoped.cons (g.observed (d := 54)
+    (by change 54 + _ ≤ 536;have := (fw 54).2;omega) (fw 54).1 noAccess) ?_
+  exact .empty
+
+
+theorem knownStep (e : Loaded l a) {u0 : RAMMachine} {v : Address}
+    (act : Active l a u0 50)
+    (prev : HasWord u0 5 v) :
+    ∃ t, Path engine .linuxRV a.b (knownLog a.b) u0 t ∧
+      Active l a t (if v &&& 1 ≠ 0 then 226 else 58) ∧
+      bytes a t = bytes a u0 := by
+  have g := e.geometry
+  have p0 := act.atSite
+  obtain ⟨mv0,p1⟩ := one_andi e (off := 50) p0 (src := 5) (dst := 6) (by decide +kernel)
+    (inst50 u0 (e.controls _ p0.frame).2.2)
+    (.inr (validReg _ (by decide))) (validReg _ (by decide))
+    (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ prev 1 rfl
+  let u1 := regStep l.actualEntry 50 u0 6 (v &&& 1)
+  change At (a := a) l u1 54 at p1
+  have r0 := mv0.path
+  change Path engine .linuxRV a.b [⟨address l.actualEntry 50,
+    fetchWidth (address l.actualEntry 50) 50,[]⟩] u0 u1 at r0
+  rw [← e.located.entry] at r0
+  have h1 : HasWord u1 6 (v &&& 1) := word_set (validReg _ (by decide)) _
+  have br := one_branch e p1 (lhs := 6) (rhs := 0) (target := 226) (by decide +kernel)
+    (inst54 u1 (e.controls _ p1.frame).2.2)
+    .ne 172 _ 0 (.inr (validReg _ (by decide))) (.inl rfl)
+    h1 rfl rfl (by unfold address;rw [BitVec.add_assoc];rfl) (by decide)
+  simp only [Quic.HeapFree.RISCV64.Condition.holds,decide_eq_true_eq] at br
+  by_cases take : v &&& 1 ≠ 0
+  · rw [if_pos take,if_pos take] at br
+    rw [if_pos take]
+    obtain ⟨mv,p⟩ := br
+    let t := jumpStep l.actualEntry 54 u1 (address l.actualEntry 226)
+    change At (a := a) l t 226 at p
+    have r1 := mv.path
+    change Path engine .linuxRV a.b [⟨address l.actualEntry 54,
+      fetchWidth (address l.actualEntry 54) 54,[]⟩] u1 t at r1
+    rw [← e.located.entry] at r1
+    refine ⟨t,r0.append (r1),⟨p,?_,?_,?_,?_,?_⟩,rfl⟩
+    all_goals apply jump_keeps _ (by decide) (by decide)
+    all_goals iterate 1 (first | apply HasWord.regKeep _ (by decide) | skip)
+    · exact act.sp
+    · exact act.arena
+    · exact act.actions
+    · exact act.reserve
+    · exact act.connection
+  · rw [if_neg take,if_neg take] at br
+    rw [if_neg take]
+    obtain ⟨mv,p⟩ := br
+    let t := skipStep l.actualEntry 54 u1
+    change At (a := a) l t 58 at p
+    have r1 := mv.path
+    change Path engine .linuxRV a.b [⟨address l.actualEntry 54,
+      fetchWidth (address l.actualEntry 54) 54,[]⟩] u1 t at r1
+    rw [← e.located.entry] at r1
+    refine ⟨t,r0.append (r1),⟨p,?_,?_,?_,?_,?_⟩,rfl⟩
+    all_goals apply skip_keeps _ (by decide) (by decide)
+    all_goals iterate 1 (first | apply HasWord.regKeep _ (by decide) | skip)
+    · exact act.sp
+    · exact act.arena
+    · exact act.actions
+    · exact act.reserve
+    · exact act.connection
+
+def phaseLog (b : Buffers) : List Event :=
+  [⟨address b.entry 58,fetchWidth (address b.entry 58) 58,[(.read,b.connection+8,8)]⟩,
+   ⟨address b.entry 62,fetchWidth (address b.entry 62) 62,[]⟩,
+   ⟨address b.entry 64,fetchWidth (address b.entry 64) 64,[]⟩]
+
+theorem phaseScope (e : Loaded l a) : Scoped .linuxRV a.b (phaseLog a.b) := by
+  have g := e.geometry
+  have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
+    unfold fetchWidth;split <;> decide
+  refine Scoped.cons (g.observed (d := 58)
+    (by change 58 + _ ≤ 536;have := (fw 58).2;omega) (fw 58).1 (singleAccess
+      (x := (.read,a.b.connection+8,8)) (show reads .linuxRV a.b (a.b.connection+8) 8 from .inl (g.connRead (d := 8) (by decide) (by decide))))) ?_
+  refine Scoped.cons (g.observed (d := 62)
+    (by change 62 + _ ≤ 536;have := (fw 62).2;omega) (fw 62).1 noAccess) ?_
+  refine Scoped.cons (g.observed (d := 64)
+    (by change 64 + _ ≤ 536;have := (fw 64).2;omega) (fw 64).1 noAccess) ?_
+  exact .empty
+
+
+theorem phaseStep (e : Loaded l a) {u0 : RAMMachine} {v : Address}
+    (act : Active l a u0 58)
+    (input : wordAt (bytes a u0) (a.b.connection+8) = v) :
+    ∃ t, Path engine .linuxRV a.b (phaseLog a.b) u0 t ∧
+      Active l a t (if v ≠ 2 then 226 else 68) ∧
+      bytes a t = bytes a u0 := by
+  have g := e.geometry
+  have p0 := act.atSite
+  have hit := g.connRead (d := 8) (n := 8) (by decide) (by decide)
+  have place : reg u0 .x9 = a.b.connection := by
+    have h : u0.regs.get? .x9 = some a.b.connection := act.connection
+    simp [reg,h]
+  have rd : canRead a.b (a.b.connection+8) 8 :=
+    ⟨by decide,g.connAligned (d := 8) (by decide) (by decide),.inl hit⟩
+  have val : mappedBytes (mapping a u0) (a.b.connection+8) 8 = v :=
+    (mappedWord (subvalid g.state hit) rfl).trans input
+  obtain ⟨mv0,p1⟩ := one_load8 e p0 (src := 9) (dst := 6) (by decide +kernel)
+    (inst58 u0 (e.controls _ p0.frame).2.2)
+    (.inr (validReg _ (by decide))) (validReg _ (by decide)) _ act.connection 8 rfl
+    (a.b.connection+8) rfl rd (.inl (by simp [xreg,duringCall,volatileReg,ScratchRegister]))
+  rw [val] at mv0 p1
+  let u1 := regStep l.actualEntry 58 u0 6 v
+  change At (a := a) l u1 62 at p1
+  have r0 := mv0.path
+  change Path engine .linuxRV a.b [⟨address l.actualEntry 58,
+    fetchWidth (address l.actualEntry 58) 58,[(.read,reg u0 .x9+8,8)]⟩] u0 u1 at r0
+  rw [← e.located.entry,place] at r0
+  have h1 : HasWord u1 6 v := word_set (validReg _ (by decide)) _
+  obtain ⟨mv1,p2⟩ := one_addi e (off := 62) p1 (src := 0) (dst := 7) (by decide +kernel)
+    (inst62 u1 (e.controls _ p1.frame).2.1)
+    (.inl rfl) (validReg _ (by decide))
+    (by simp [xreg,duringCall,volatileReg,ScratchRegister]) 0 rfl 2 rfl
+  let u2 := regStep l.actualEntry 62 u1 7 (2)
+  change At (a := a) l u2 64 at p2
+  have r1 := mv1.path
+  change Path engine .linuxRV a.b [⟨address l.actualEntry 62,
+    fetchWidth (address l.actualEntry 62) 62,[]⟩] u1 u2 at r1
+  rw [← e.located.entry] at r1
+  have h2 : HasWord u2 7 (2) := word_set (validReg _ (by decide)) _
+  have br := one_branch e p2 (lhs := 6) (rhs := 7) (target := 226) (by decide +kernel)
+    (inst64 u2 (e.controls _ p2.frame).2.2)
+    .ne 162 _ 2 (.inr (validReg _ (by decide))) (.inr (validReg _ (by decide)))
+    (h1.regKeep (by decide)) h2 rfl (by unfold address;rw [BitVec.add_assoc];rfl) (by decide)
+  simp only [Quic.HeapFree.RISCV64.Condition.holds,decide_eq_true_eq] at br
+  by_cases take : v ≠ 2
+  · rw [if_pos take,if_pos take] at br
+    rw [if_pos take]
+    obtain ⟨mv,p⟩ := br
+    let t := jumpStep l.actualEntry 64 u2 (address l.actualEntry 226)
+    change At (a := a) l t 226 at p
+    have r2 := mv.path
+    change Path engine .linuxRV a.b [⟨address l.actualEntry 64,
+      fetchWidth (address l.actualEntry 64) 64,[]⟩] u2 t at r2
+    rw [← e.located.entry] at r2
+    refine ⟨t,r0.append (r1.append (r2)),⟨p,?_,?_,?_,?_,?_⟩,rfl⟩
+    all_goals apply jump_keeps _ (by decide) (by decide)
+    all_goals iterate 2 (first | apply HasWord.regKeep _ (by decide) | skip)
+    · exact act.sp
+    · exact act.arena
+    · exact act.actions
+    · exact act.reserve
+    · exact act.connection
+  · rw [if_neg take,if_neg take] at br
+    rw [if_neg take]
+    obtain ⟨mv,p⟩ := br
+    let t := skipStep l.actualEntry 64 u2
+    change At (a := a) l t 68 at p
+    have r2 := mv.path
+    change Path engine .linuxRV a.b [⟨address l.actualEntry 64,
+      fetchWidth (address l.actualEntry 64) 64,[]⟩] u2 t at r2
+    rw [← e.located.entry] at r2
+    refine ⟨t,r0.append (r1.append (r2)),⟨p,?_,?_,?_,?_,?_⟩,rfl⟩
+    all_goals apply skip_keeps _ (by decide) (by decide)
+    all_goals iterate 2 (first | apply HasWord.regKeep _ (by decide) | skip)
+    · exact act.sp
+    · exact act.arena
+    · exact act.actions
+    · exact act.reserve
+    · exact act.connection
+
+end Quic.ConnTell.RISCV64
