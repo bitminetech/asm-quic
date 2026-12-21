@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckPair
 import Proofs.QuicFrameAckPairOutcome
 namespace Quic.FrameAck.Registered.PairCall
 open Quic.Baseline
