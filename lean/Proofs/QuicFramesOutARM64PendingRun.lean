@@ -51,6 +51,8 @@ structure PendingEvidence (a : Invocation os) (s t : Arm64.State) : Prop where
   frame : ∀ v, ¬ (pendingArgs os.profile a.b).outputRegion.Contains v →
     t.mem.read8 v = s.mem.read8 v
   value : read64 t.mem.read8 (scratchAt os.profile a.b 16) = pendingValue a.b (bytes a.initial.mem)
+  mem : t.mem = s.mem.write64 (scratchAt os.profile a.b 16)
+      (pendingValue a.b (bytes a.initial.mem))
 
 theorem AtPending.run (h : AtPending a s) (e : Loaded l a) (z : PendingImage a)
     (rest : Children Arm64.State) :
@@ -66,10 +68,12 @@ theorem AtPending.run (h : AtPending a s) (e : Loaded l a) (z : PendingImage a)
     (mem := s.mem.read8) (base := (queryLoad a).actualEntry) (stop := returnPC (queryLoad a))
     (sp := s.sp) key
   have raw : pendingRaw a s t := ⟨queryTrace a,run⟩
-  refine ⟨t,?_,abi,perm,frame,value.trans result⟩
+  refine ⟨t,?_,abi,perm,frame,value.trans result,?_⟩
   · refine Route.call .pending (Call.pending.present os.profile) (congrArg some h.pc) raw ?_
       (fun _ right => pendingUnique raw right)
     refine ⟨_,_,entry,run,?_⟩
     cases os <;> exact scope
+  · rw [← result]
+    exact Quic.AppPending.ARM64.registered_physical entry run
 
 end Quic.FramesOut.ARM64

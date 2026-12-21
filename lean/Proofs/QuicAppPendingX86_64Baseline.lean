@@ -54,11 +54,13 @@ theorem uniqueExecution {base stop : Val} {s t : Cpu} {es : List Access}
       obtain ⟨rfl, rfl⟩ := ih tail
       exact ⟨rfl, rfl⟩
 
-theorem registered_execution {os : OS} {l : Load os.profile}
+theorem registered_with_patch {os : OS} {l : Load os.profile}
     {a : Arguments} {slots : List Val} {s : Cpu} (e : Entry os l a slots s) :
     ∃ n es t, ExactSteps l.actualEntry n s t ∧ Executes l.actualEntry (returnPC l) es s t ∧
       es.length ≤ stepBound os.profile slots.length ∧ (registered os).abi l s t ∧
-      OutcomeAgrees (registered os) a slots s t ∧ (registered os).effects s t := by
+      OutcomeAgrees (registered os) a slots s t ∧ (registered os).effects s t ∧
+      t.mem = s.mem.writeSize .q a.output
+        (Quic.Expected.AppPending.expected s.mem.read a.state a.offset a.selector slots) := by
   let p := key os l a slots s
   have table : tablePointer s = p.tableAddress := by
     unfold tablePointer readWord
@@ -106,13 +108,13 @@ theorem registered_execution {os : OS} {l : Load os.profile}
     apply e.codeCanonical
     cases os <;> exact hi
   have ret : canonical (s.mem.readSize .q s.regs.rsp) = true := e.returnWord ▸ e.returnCanonical
-  obtain ⟨n, t, steps, bound, live, reached, saved, outcome⟩ :=
-    fetched_expected l.actualEntry s slots code e.image e.live (by simpa [address] using e.pc)
+  obtain ⟨n, t, steps, bound, live, reached, status, saved, mem⟩ :=
+    fetched_invocation l.actualEntry s slots code e.image e.live (by simpa [address] using e.pc)
       chain codeApart stackApart ret
   rw [e.returnWord] at reached
   obtain ⟨es, exec, length⟩ := liftSteps steps reached inside
   obtain ⟨df, oracle, others⟩ := quietSteps steps
-  refine ⟨n, es, t, steps, exec, ?_, ⟨reached, live, congrArg Regs.rsp saved, ?_⟩, ?_, oracle.symm⟩
+  refine ⟨n, es, t, steps, exec, ?_, ⟨reached, live, congrArg Regs.rsp saved, ?_⟩, ?_, oracle.symm, ?_⟩
   · rw [length]
     cases os <;> exact bound
   · refine ⟨?_, df, oracle, ?_⟩
@@ -126,8 +128,29 @@ theorem registered_execution {os : OS} {l : Load os.profile}
         rw [← e.live]
       rw [live]
       exact frame.trans original
-  · simpa only [OutcomeAgrees, registered, e.arguments.1, e.arguments.2.1,
+  · have outcome : Quic.Expected.AppPending.Outcome s.mem.read t.mem.read
+        s.regs.rdi s.regs.rsi s.regs.rdx s.regs.rcx t.regs.rax slots :=
+      ⟨status, by rw [mem, write64_bytes, entryPending_agrees]⟩
+    simpa only [OutcomeAgrees, registered, e.arguments.1, e.arguments.2.1,
       e.arguments.2.2.1, e.arguments.2.2.2] using outcome
+  · rw [mem,entryPending_agrees,e.arguments.1,e.arguments.2.1,e.arguments.2.2.1,e.arguments.2.2.2]
+
+theorem registered_execution {os : OS} {l : Load os.profile}
+    {a : Arguments} {slots : List Val} {s : Cpu} (e : Entry os l a slots s) :
+    ∃ n es t, ExactSteps l.actualEntry n s t ∧ Executes l.actualEntry (returnPC l) es s t ∧
+      es.length ≤ stepBound os.profile slots.length ∧ (registered os).abi l s t ∧
+      OutcomeAgrees (registered os) a slots s t ∧ (registered os).effects s t := by
+  obtain ⟨n, es, t, steps, run, bound, abi, outcome, effects, _⟩ := registered_with_patch e
+  exact ⟨n, es, t, steps, run, bound, abi, outcome, effects⟩
+
+theorem registered_physical {os : OS} {l : Load os.profile}
+    {a : Arguments} {slots : List Val} {s t : Cpu} {es : List Access}
+    (e : Entry os l a slots s) (run : Executes l.actualEntry (returnPC l) es s t) :
+    t.mem = s.mem.writeSize .q a.output
+        (Quic.Expected.AppPending.expected s.mem.read a.state a.offset a.selector slots) := by
+  obtain ⟨_, _, _, _, actual, _, _, _, _, memory⟩ := registered_with_patch e
+  rw [(uniqueExecution run actual).2]
+  exact memory
 
 theorem registered_outcome {os : OS} {l : Load os.profile}
     {a : Arguments} {slots : List Val} {s t : Cpu} {es : List Access}

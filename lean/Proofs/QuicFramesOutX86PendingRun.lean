@@ -10,7 +10,7 @@ open Quic.HeapFree.Registered (Event)
 open Quic.HeapAlloc (Bytes)
 
 set_option maxRecDepth 50000
-set_option maxHeartbeats 6000000
+set_option maxHeartbeats 500000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
@@ -52,6 +52,8 @@ structure PendingEvidence (a : Invocation os) (s t : Cpu) : Prop where
   frame : ∀ v, ¬ (pendingArgs os.profile a.b).outputRegion.Contains v →
     t.mem.read v = s.mem.read v
   value : read64 t.mem.read (scratchAt os.profile a.b 16) = pendingValue a.b (bytes a.initial.mem)
+  mem : t.mem = s.mem.writeSize .q (scratchAt os.profile a.b 16)
+      (pendingValue a.b (bytes a.initial.mem))
 
 theorem AtPending.run (h : AtPending a s) (e : Loaded l a) (z : PendingImage a)
     (rest : Children Cpu) :
@@ -67,10 +69,14 @@ theorem AtPending.run (h : AtPending a s) (e : Loaded l a) (z : PendingImage a)
     (mem := s.mem.read) (base := (queryLoad a).actualEntry) (stop := returnPC (queryLoad a))
     (sp := s.regs.rsp) key
   have raw : pendingRaw a s t := ⟨queryTrace a,run⟩
-  refine ⟨t,?_,abi,perm,frame,value.trans result⟩
+  refine ⟨t,?_,abi,perm,frame,value.trans result,?_⟩
   · refine Route.call .pending (Call.pending.present os.profile) (congrArg some h.pc) raw ?_
       (fun _ right => pendingUnique raw right)
     refine ⟨_,_,entry,run,?_⟩
     cases os <;> exact scope
+  · have store := Quic.AppPending.X86_64.registered_physical
+      (os := pendingOS os) (t := t) (es := queryTrace a) entry run
+    rw [result] at store
+    exact store
 
 end Quic.FramesOut.X86_64

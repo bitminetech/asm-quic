@@ -154,7 +154,7 @@ private theorem returnSize (os : Quic.Expected.AppPending.ARM64.OS) :
 
 open Quic.Expected.AppPending.ARM64 (OS Entry Executes registered key)
 
-theorem registered_execution {os : OS} {load : Load os.profile}
+theorem registered_with_patch {os : OS} {load : Load os.profile}
     {args : Arguments} {slots : List Word} {s : State}
     (e : Entry os load args slots s) :
     ∃ pcs es t, Path load.actualEntry (returnPC load) pcs s t ∧
@@ -162,7 +162,9 @@ theorem registered_execution {os : OS} {load : Load os.profile}
       es.length ≤ stepBound os.profile slots.length ∧
       (registered os).abi load s t ∧
       OutcomeAgrees (registered os) args slots s t ∧
-      (registered os).permissions s t ∧ (registered os).effects s t := by
+      (registered os).permissions s t ∧ (registered os).effects s t ∧
+      t.mem = s.mem.write64 args.output
+        (Quic.Expected.AppPending.expected s.mem.read8 args.state args.offset args.selector slots) := by
   let p := key os load args slots s
   have inCode (i : Nat) (hi : i < 4 * words.length) :
       (codeRegion os.profile p).Contains (address load.actualEntry i) :=
@@ -195,7 +197,7 @@ theorem registered_execution {os : OS} {load : Load os.profile}
       (show s.mem.canWrite (s.readReg64 (.gpr 3)) 8 = true by rw [output]; exact e.writable) separate
   obtain ⟨es, fetch, count⟩ := liftPath path ret
   rw [e.link] at path fetch ret
-  refine ⟨pcs, es, t, path, fetch, ?_, ⟨ret, live, sp, kept, vec⟩, ?_, ?_, quietPath path⟩
+  refine ⟨pcs, es, t, path, fetch, ?_, ⟨ret, live, sp, kept, vec⟩, ?_, ?_, quietPath path, ?_⟩
   · rw [count]
     cases os <;> exact bound
   · change Quic.Expected.AppPending.Outcome s.mem.read8 t.mem.read8 args.state args.offset
@@ -207,6 +209,33 @@ theorem registered_execution {os : OS} {load : Load os.profile}
     exact ⟨zero, rfl⟩
   · intro a
     rw [mem, samePerm64]
+  · have stateEq : s.readReg64 (.gpr 0) = args.state := e.arguments.1
+    have offsetEq : s.readReg64 (.gpr 1) = args.offset := e.arguments.2.1
+    have modeEq : s.readReg64 (.gpr 2) = args.selector := e.arguments.2.2.1
+    have outputEq : s.readReg64 (.gpr 3) = args.output := e.arguments.2.2.2
+    rw [← stateEq,← offsetEq,← modeEq,← outputEq,mem,entryPending_agrees]
+    rfl
+
+theorem registered_execution {os : OS} {load : Load os.profile}
+    {args : Arguments} {slots : List Word} {s : State}
+    (e : Entry os load args slots s) :
+    ∃ pcs es t, Path load.actualEntry (returnPC load) pcs s t ∧
+      Executes load.actualEntry (returnPC load) es s t ∧
+      es.length ≤ stepBound os.profile slots.length ∧
+      (registered os).abi load s t ∧
+      OutcomeAgrees (registered os) args slots s t ∧
+      (registered os).permissions s t ∧ (registered os).effects s t := by
+  obtain ⟨pcs, es, t, path, run, bound, abi, outcome, perms, effects, _⟩ := registered_with_patch e
+  exact ⟨pcs, es, t, path, run, bound, abi, outcome, perms, effects⟩
+
+theorem registered_physical {os : OS} {load : Load os.profile}
+    {args : Arguments} {slots : List Word} {s t : State} {es : List Access}
+    (e : Entry os load args slots s) (run : Executes load.actualEntry (returnPC load) es s t) :
+    t.mem = s.mem.write64 args.output
+        (Quic.Expected.AppPending.expected s.mem.read8 args.state args.offset args.selector slots) := by
+  obtain ⟨_, _, _, _, actual, _, _, _, _, _, memory⟩ := registered_with_patch e
+  rw [(uniqueExecution run actual).2]
+  exact memory
 
 theorem registered_outcome {os : OS} {load : Load os.profile}
     {args : Arguments} {slots : List Word} {s t : State} {es : List Access}
