@@ -42,6 +42,7 @@ NAMES = {
     "DropSpaceRecords": ("quic_drop_space_records", ["quic_discard_space", "quic_on_retry"]),
     "V3": ("quic_v3", ["quic_frames", "quic_frame_ack", "quic_frame_ack", "quic_frame_close"]),
     "V2": ("quic_v2", ["quic_frames"] * 4 + ["quic_frame_ack"]),
+    "StreamTell": ("quic_stream_tell", ["quic_conn_tell"]),
     "PacketBuild": ("quic_packet_build", ["quic_datagram"]),
     "FramesOut": ("quic_frames_out", ["quic_packet_build"]),
     "AppFrames": ("quic_app_frames", ["quic_frames_out"]),
@@ -313,7 +314,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             windows.append([code[a].hex() for a in span])
         encoded = json.dumps(windows, separators=(",", ":")).encode()
         require(hashlib.sha256(encoded).hexdigest() == window_hash, "caller window differs")
-    elif name in ("PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    elif name in ("StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         # Bind the entire registered continuation of each incoming call.
         require([(entry, pc, list(raw)) for _, pc, raw in calls] ==
                 [(base, pc, op) for base, pc, op, _ in reg], f"wrong {symbol} calls")
