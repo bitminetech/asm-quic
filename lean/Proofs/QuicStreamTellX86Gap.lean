@@ -35,7 +35,7 @@ theorem gapScope (e : Loaded l a) {x : Segment} (span : BlockSpan a.b x) : Scope
     (by rw [size os];decide) (by decide) noAccess) ?_
   exact .empty
 
-private theorem cursorEq (x y : Val) (f : Flags) :
+theorem cursorEq (x y : Val) (f : Flags) :
     Cc.e.eval (Flags.sub .q x y f) = decide (x = y) := by
   have mask (v : Val) : v &&& 18446744073709551615#64 = v := BitVec.and_allOnes
   simp [Cc.eval,Flags.sub,Flags.fromResult,Flags.subResult,Value.isZero,Value.trunc,Size.mask,mask]

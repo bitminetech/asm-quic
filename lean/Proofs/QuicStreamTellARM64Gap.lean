@@ -38,7 +38,7 @@ theorem gapScope (e : Loaded l a) {x : Segment} (span : BlockSpan a.b x) : Scope
     (by rw [size os];decide) (by decide) noAccess) ?_
   exact .empty
 
-private theorem cursorEq (x y : Address) :
+theorem cursorEq (x y : Address) :
     ConditionHolds .EQ (AddWithCarry64 x (~~~y) true).2 = decide (x = y) := by
   apply Bool.eq_iff_iff.mpr
   simp [ConditionHolds, AddWithCarry64, ← BitVec.toNat_inj]
