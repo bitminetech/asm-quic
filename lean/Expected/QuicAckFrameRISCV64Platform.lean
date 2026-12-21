@@ -59,7 +59,8 @@ structure Loaded (load : Load .linuxRV) (a : Invocation) : Prop where
   request : a.initial.regs.get? .x11 = some a.b.request
   state : a.initial.regs.get? .x12 = some a.b.state
   answer : a.initial.regs.get? .x13 = some a.b.answer
-  registers : ∀ r ∈ [.x2,.x5,.x6,.x7,.x8,.x9,.x10,.x11,.x12,.x13,.x14,.x15,.x18,.x19,.x20,.x21,.x22,.x23,.x24,.x25,.x26,.x27], (a.initial.regs.get? r).isSome
+  /-- Saved registers read by the prologue before their first assignment. -/
+  registers : ∀ r ∈ [.x8,.x9,.x18,.x19,.x20,.x21,.x22,.x23,.x24], (a.initial.regs.get? r).isSome
   incoming : callerBinding load a.b (mappedRead a.physical a.initial)
     (fun v n => ∀ i < n, (mapping a a.initial).executable (v + BitVec.ofNat 64 i))
   aligned : a.b.entry.toNat % 4 = 0

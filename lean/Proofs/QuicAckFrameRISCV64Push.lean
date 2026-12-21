@@ -27,7 +27,7 @@ theorem validReg (n : Nat) (h : n ∈ [1,2,5,6,7,8,9,10,11,12,13,14,15,18,19,20,
     ValidReg n := by simpa [ValidReg] using h
 
 theorem initial_reg (e : Loaded load a) (j : Register) [Inhabited (RegisterType j)]
-    (mem : j ∈ [.x2,.x5,.x6,.x7,.x8,.x9,.x10,.x11,.x12,.x13,.x14,.x15,.x18,.x19,.x20,.x21,.x22,.x23,.x24,.x25,.x26,.x27]) :
+    (mem : j ∈ [.x8,.x9,.x18,.x19,.x20,.x21,.x22,.x23,.x24]) :
     a.initial.regs.get? j = some (reg a.initial j) := by
   have known := e.registers j mem
   unfold reg
