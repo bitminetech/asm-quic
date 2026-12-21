@@ -19,12 +19,12 @@ variable {s : Cpu}
 
 open Quic.StreamFree.Registered (wordAt)
 
-def goneLog (b : Buffers) : List Event :=
+def pendingGoneLog (b : Buffers) : List Event :=
   [⟨b.entry+399,4,[(.read,b.connection+72,8)]⟩,
    ⟨b.entry+403,6,[]⟩,
    ⟨b.entry+409,6,[]⟩]
 
-theorem goneScope (e : Loaded l a) : Scoped os.profile a.b (goneLog a.b) := by
+theorem pendingGoneScope (e : Loaded l a) : Scoped os.profile a.b (pendingGoneLog a.b) := by
   have g := e.geometry
   refine Scoped.cons (g.observed (d := 399)
     (by rw [size os];decide) (by decide) (singleAccess
@@ -36,10 +36,10 @@ theorem goneScope (e : Loaded l a) : Scoped os.profile a.b (goneLog a.b) := by
   exact .empty
 
 
-theorem goneStep (e : Loaded l a) {u0 : Cpu} {v : Address}
+theorem pendingGoneStep (e : Loaded l a) {u0 : Cpu} {v : Address}
     (act : Active a u0 399)
     (input : wordAt (bytes u0.mem) (a.b.connection+72) = v) :
-    ∃ t, Path engine os.profile a.b (goneLog a.b) u0 t ∧
+    ∃ t, Path engine os.profile a.b (pendingGoneLog a.b) u0 t ∧
       Active a t (if v &&& 4 = 0 then 669 else 415) ∧
       bytes t.mem = bytes u0.mem ∧ t.regs.rax = v := by
   have g := e.geometry

@@ -101,7 +101,7 @@ theorem walkingPath (e : Loaded l a) (act : Active a s 268)
   exact ⟨u2,r0.append (r1),a2,mem2⟩
 
 def endingLog (b : Buffers) (q : Request) (c : Cursor) :=
-  goneLog b ++
+  pendingGoneLog b ++
   (if c.flags &&& 4 = 0 then [] else earlyLog b ++
     (if q.phase.toNat < 3 then [] else visibleLog b ++
       (if c.flags &&& 1 ≠ 0 then [] else inboundLog b)))
@@ -116,7 +116,7 @@ def endingPC (q : Request) (c : Cursor) :=
 theorem endingScope (e : Loaded l a) (q : Request) (c : Cursor) :
     Scoped os.profile a.b (endingLog a.b q c) := by
   unfold endingLog
-  refine Scoped.append (goneScope e) ?_
+  refine Scoped.append (pendingGoneScope e) ?_
   split
   · exact Scoped.empty
   refine Scoped.append (earlyScope e) ?_
@@ -132,7 +132,7 @@ theorem endingPath (e : Loaded l a) (act : Active a s 380)
     ∃ t, Path engine os.profile a.b (endingLog a.b q c) s t ∧
       Active a t (endingPC q c) ∧ bytes t.mem = bytes s.mem := by
   unfold endingLog endingPC ending
-  obtain ⟨u1,r0,a1,m1,f1⟩ := goneStep e act data.flags
+  obtain ⟨u1,r0,a1,m1,f1⟩ := pendingGoneStep e act data.flags
   have mem1 := m1
   by_cases h0 : c.flags &&& 4 = 0
   · simp only [if_pos h0,List.append_nil] at a1 ⊢

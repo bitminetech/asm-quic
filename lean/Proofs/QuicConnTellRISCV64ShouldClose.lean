@@ -19,12 +19,12 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
 
-def goneLog (b : Buffers) : List Event :=
+def pendingGoneLog (b : Buffers) : List Event :=
   [⟨address b.entry 312,fetchWidth (address b.entry 312) 312,[(.read,b.connection+72,8)]⟩,
    ⟨address b.entry 316,fetchWidth (address b.entry 316) 316,[]⟩,
    ⟨address b.entry 320,fetchWidth (address b.entry 320) 320,[]⟩]
 
-theorem goneScope (e : Loaded l a) : Scoped .linuxRV a.b (goneLog a.b) := by
+theorem pendingGoneScope (e : Loaded l a) : Scoped .linuxRV a.b (pendingGoneLog a.b) := by
   have g := e.geometry
   have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
     unfold fetchWidth;split <;> decide
@@ -38,10 +38,10 @@ theorem goneScope (e : Loaded l a) : Scoped .linuxRV a.b (goneLog a.b) := by
   exact .empty
 
 
-theorem goneStep (e : Loaded l a) {u0 : RAMMachine} {v : Address}
+theorem pendingGoneStep (e : Loaded l a) {u0 : RAMMachine} {v : Address}
     (act : Active l a u0 312)
     (input : wordAt (bytes a u0) (a.b.connection+72) = v) :
-    ∃ t, Path engine .linuxRV a.b (goneLog a.b) u0 t ∧
+    ∃ t, Path engine .linuxRV a.b (pendingGoneLog a.b) u0 t ∧
       Active l a t (if v &&& 4 = 0 then 504 else 324) ∧
       bytes a t = bytes a u0 ∧ HasWord t 5 v := by
   have g := e.geometry
