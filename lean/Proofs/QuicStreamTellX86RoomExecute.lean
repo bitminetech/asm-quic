@@ -26,6 +26,18 @@ open Quic.HeapFree.Registered (inside)
 
 variable {q : Request} {state : Quic.StreamTell.State}
 
+def RoomSeen (a : Invocation os) (i : Fin 5) (s t : Cpu) (es : RoomLog) : Prop :=
+  RoomCall (a.calls (roomSite os.profile i)) s es t ∧
+    (Room.X86_64.registered (roomOS os)).publicKey (roomLoad (a.calls (roomSite os.profile i))) s =
+      roomKey os.profile a.b a.calls i
+
+theorem RoomSeen.pair {other : Invocation os} {u v : Cpu} {xs ys : RoomLog}
+    (one : RoomSeen a i s t xs) (two : RoomSeen other i u v ys)
+    (same : a.b = other.b) (links : a.calls = other.calls) : xs = ys := by
+  obtain ⟨left,lkey⟩ := one
+  obtain ⟨right,rkey⟩ := two
+  exact roomPaired (i := i) left right same links lkey rkey
+
 structure RoomReturn (a : Invocation os) (s t : Cpu) (i : Fin 5)
     (q : Request) (state : Quic.StreamTell.State) (es : RoomLog) : Prop where
   bound : es.length ≤ 12
@@ -42,7 +54,7 @@ structure RoomReturn (a : Invocation os) (s t : Cpu) (i : Fin 5)
 theorem AtRoom.execute (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
     (data : RoomData os.profile a.b (bytes s.mem) q state) (rest : Children Cpu) :
     ∃ es t, Route engine os.profile a.b (roomChildren a rest) [.nested .room (.inl es)] s t ∧
-      RoomReturn a s t i q state es ∧ roomWitness a s t es := by
+      RoomReturn a s t i q state es ∧ RoomSeen a i s t es := by
   obtain ⟨log,t,run,_⟩ := roomTotal (k.admit e z data)
   have result := run.finish (roomEqual os)
   obtain ⟨size,count,reserve,_⟩ := k.words e.geometry data
@@ -53,7 +65,7 @@ theorem AtRoom.execute (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
   obtain ⟨pc,sp,live,keep,amb⟩ := result.abi
   have key := k.key e
   refine ⟨log,t,roomNested e rest (congrArg some k.pc) run key,⟨result.bound,Option.some.inj result.status,mem,
-    frame,pc.trans (roomTarget _).symm,?_,live,keep,amb⟩,i,run,key⟩
+    frame,pc.trans (roomTarget _).symm,?_,live,keep,amb⟩,run,key⟩
   change t.regs.rsp = s.regs.rsp + 8 at sp
   rw [sp,k.sp,childSP,xstack]
   exact BitVec.sub_add_cancel _ _

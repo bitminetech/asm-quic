@@ -20,6 +20,18 @@ set_option maxHeartbeats 5000000
 variable {a : Invocation} {l : Load .linuxRV} {s t : RAMMachine} {i : Fin 5}
     {q : Request} {state : Quic.StreamTell.State}
 
+def RoomSeen (a : Invocation) (i : Fin 5) (s t : RAMMachine) (es : RoomLog) : Prop :=
+  ∃ ctx, RoomCall (a.calls (roomSite .linuxRV i)) ctx s es t ∧
+    Room.RISCV64.registered.publicKey (a.calls (roomSite .linuxRV i)) ⟨ctx,s⟩ =
+      roomKey .linuxRV a.b a.calls i
+
+theorem RoomSeen.pair {other : Invocation} {u v : RAMMachine} {xs ys : RoomLog}
+    (one : RoomSeen a i s t xs) (two : RoomSeen other i u v ys)
+    (same : a.b = other.b) (links : a.calls = other.calls) : xs = ys := by
+  obtain ⟨_,left,lkey⟩ := one
+  obtain ⟨_,right,rkey⟩ := two
+  exact roomPaired (i := i) left right same links lkey rkey
+
 structure RoomReturn (a : Invocation) (s t : RAMMachine) (i : Fin 5)
     (q : Request) (state : Quic.StreamTell.State) (es : RoomLog) : Prop where
   bound : es.length ≤ 12
@@ -35,7 +47,7 @@ structure RoomReturn (a : Invocation) (s t : RAMMachine) (i : Fin 5)
 theorem AtRoom.execute (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
     (data : RoomData .linuxRV a.b (bytes a s) q state) (rest : Children RAMMachine) :
     ∃ es t, Route engine .linuxRV a.b (roomChildren a rest) [.nested .room (.inl es)] s t ∧
-      RoomReturn a s t i q state es ∧ roomWitness a s t es := by
+      RoomReturn a s t i q state es ∧ RoomSeen a i s t es := by
   obtain ⟨ctx,p,map,entry,key⟩ := k.admit e z data
   obtain ⟨log,t,run,_⟩ := roomTotal entry
   have result := run.finish Room.RISCV64.linux_equal
@@ -55,7 +67,7 @@ theorem AtRoom.execute (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
     (e.geometry.frameFit (d := 112) (by decide)) (roomWrite e.geometry)
     (BitVec.ofNat 64 (room q state))
   refine ⟨log,t,roomNested e rest k.pc run key,⟨result.bound,result.status,?_,result.abi.1,
-    result.abi.2,raw⟩,i,ctx,run,key⟩
+    result.abi.2,raw⟩,ctx,run,key⟩
   exact (bytes_mem_congr raw).trans wr
 
 end Quic.StreamTell.RISCV64
