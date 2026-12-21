@@ -15,6 +15,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 22000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -45,23 +46,23 @@ theorem retireGuardScope (e : Loaded l a) : Scoped .linuxRV a.b (retireGuardLog 
     (by change 282 + _ ≤ 752;have := (fw 282).2;omega) (fw 282).1 noAccess) ?_
   exact .empty
 
-theorem retireGuard (e : Loaded l a) (h : Indexed l a q k m u z n s 274)
+theorem retireGuard (e : Loaded l a) (h : Indexed (origin := origin) l a q k m u z n s 274)
     (count : wordAt u (a.b.connection+2216) = v) :
     ∃ t, Path engine .linuxRV a.b (retireGuardLog a.b) s t ∧
-      if v.toNat ≤ n.toNat then Sweep l a q k m u z t 456
-      else Indexed l a q k m u z n t 286 := by
+      if v.toNat ≤ n.toNat then Sweep (origin := origin) l a q k m u z t 456
+      else Indexed (origin := origin) l a q k m u z n t 286 := by
   have g := e.geometry
   have hit := g.connHit (d := 2216) (n := 8) (by decide) (by decide)
   have val := (h.sweep.bank.field g (d := 2216) (by decide)).trans count
   have act := h.sweep.active
   let u0 := s
-  have p0 : At (a := a) l u0 274 := act.atSite
+  have p0 : At (origin := origin) (a := a) l u0 274 := act.atSite
   obtain ⟨mv0,p1⟩ := one_addi e (off := 274) p0 (src := 9) (dst := 31) (by decide +kernel)
     (inst274 u0 (e.controls _ p0.frame).2.2)
     (.inr (validReg _ (by decide))) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ act.connection 2047 rfl
   let u1 := regStep l.actualEntry 274 u0 31 (a.b.connection+2047)
-  change At (a := a) l u1 278 at p1
+  change At (origin := origin) (a := a) l u1 278 at p1
   have r0 := mv0.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 274,
     fetchWidth (address l.actualEntry 274) 274,[]⟩] u0 u1 at r0
@@ -79,7 +80,7 @@ theorem retireGuard (e : Loaded l a) (h : Indexed l a q k m u z n s 274)
     _ src1 169 rfl (a.b.connection+2216) (by rw [BitVec.add_assoc];rfl) rd1 (.inl (by simp [xreg,duringCall,volatileReg,ScratchRegister]))
   rw [val1] at mv1 p2
   let u2 := regStep l.actualEntry 278 u1 5 (v)
-  change At (a := a) l u2 282 at p2
+  change At (origin := origin) (a := a) l u2 282 at p2
   have r1 := mv1.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 278,
     fetchWidth (address l.actualEntry 278) 278,[(.read,reg u1 .x31+169,8)]⟩] u1 u2 at r1
@@ -154,23 +155,23 @@ theorem growthGuardScope (e : Loaded l a) : Scoped .linuxRV a.b (growthGuardLog 
     (by change 552 + _ ≤ 752;have := (fw 552).2;omega) (fw 552).1 noAccess) ?_
   exact .empty
 
-theorem growthGuard (e : Loaded l a) (h : Indexed l a q k m u z n s 544)
+theorem growthGuard (e : Loaded l a) (h : Indexed (origin := origin) l a q k m u z n s 544)
     (count : wordAt u (a.b.connection+2216) = v) :
     ∃ t, Path engine .linuxRV a.b (growthGuardLog a.b) s t ∧
-      if v.toNat ≤ n.toNat then Sweep l a q k m u z t 638
-      else Indexed l a q k m u z n t 556 := by
+      if v.toNat ≤ n.toNat then Sweep (origin := origin) l a q k m u z t 638
+      else Indexed (origin := origin) l a q k m u z n t 556 := by
   have g := e.geometry
   have hit := g.connHit (d := 2216) (n := 8) (by decide) (by decide)
   have val := (h.sweep.bank.field g (d := 2216) (by decide)).trans count
   have act := h.sweep.active
   let u0 := s
-  have p0 : At (a := a) l u0 544 := act.atSite
+  have p0 : At (origin := origin) (a := a) l u0 544 := act.atSite
   obtain ⟨mv0,p1⟩ := one_addi e (off := 544) p0 (src := 9) (dst := 31) (by decide +kernel)
     (inst544 u0 (e.controls _ p0.frame).2.2)
     (.inr (validReg _ (by decide))) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ act.connection 2047 rfl
   let u1 := regStep l.actualEntry 544 u0 31 (a.b.connection+2047)
-  change At (a := a) l u1 548 at p1
+  change At (origin := origin) (a := a) l u1 548 at p1
   have r0 := mv0.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 544,
     fetchWidth (address l.actualEntry 544) 544,[]⟩] u0 u1 at r0
@@ -188,7 +189,7 @@ theorem growthGuard (e : Loaded l a) (h : Indexed l a q k m u z n s 544)
     _ src1 169 rfl (a.b.connection+2216) (by rw [BitVec.add_assoc];rfl) rd1 (.inl (by simp [xreg,duringCall,volatileReg,ScratchRegister]))
   rw [val1] at mv1 p2
   let u2 := regStep l.actualEntry 548 u1 5 (v)
-  change At (a := a) l u2 552 at p2
+  change At (origin := origin) (a := a) l u2 552 at p2
   have r1 := mv1.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 548,
     fetchWidth (address l.actualEntry 548) 548,[(.read,reg u1 .x31+169,8)]⟩] u1 u2 at r1

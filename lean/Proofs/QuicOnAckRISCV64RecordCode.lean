@@ -15,6 +15,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 7000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -26,7 +27,7 @@ variable {m : Bytes}
 variable {slots : List (Nat × Address)} {k : Pass} {i : Address}
 open Quic.StreamFree.Registered (readsImage)
 
-theorem AtRecord.linked (h : AtRecord a m slots k i s) (e : Loaded l a) :
+theorem AtRecord.linked (h : AtRecord (origin := origin) a m slots k i s) (e : Loaded l a) :
     let d := a.calls (k.call.index .linuxRV)
     RecordAt.Registered.LinkedCall .linuxRV d (mappedRead a.physical s) ∧
     inside (a.b.code .linuxRV) d.actualCall (RecordAt.Registered.callExtent .linuxRV) ∧
@@ -40,16 +41,16 @@ theorem AtRecord.linked (h : AtRecord a m slots k i s) (e : Loaded l a) :
     erw [fixed];rfl
   exact k.linked e.geometry e.incoming.1 e.located e.link im
 
-theorem AtRecord.pcEq (h : AtRecord a m slots k i s) : s.regs.get? .PC = some (a.b.child .recordAt) := by
+theorem AtRecord.pcEq (h : AtRecord (origin := origin) a m slots k i s) : s.regs.get? .PC = some (a.b.child .recordAt) := by
   rw [h.pc]
   cases k <;> rfl
 
-theorem AtRecord.writable (_h : AtRecord a m slots k i s) (e : Loaded l a) :
+theorem AtRecord.writable (_h : AtRecord (origin := origin) a m slots k i s) (e : Loaded l a) :
     canWrite a.b (recordOut .linuxRV a.b) 8 :=
   ⟨by decide,e.geometry.cellAlign (d := 168) (by decide) (by decide),
     .inr e.geometry.recordOutHit⟩
 
-theorem AtRecord.reserved (h : AtRecord a m slots k i s) (e : Loaded l a) (z : RecordImage a) :
+theorem AtRecord.reserved (h : AtRecord (origin := origin) a m slots k i s) (e : Loaded l a) (z : RecordImage a) :
     ∀ i < 8, ¬ z.footprint (a.physical (recordOut .linuxRV a.b) + BitVec.ofNat 64 i).toNat := by
   intro i hi
   rw [← e.writeLinear _ _ (h.writable e) i hi]

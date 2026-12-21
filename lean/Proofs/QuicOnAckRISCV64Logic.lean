@@ -28,15 +28,15 @@ theorem andi (s : RAMMachine) (imm : BitVec 12) (rs : regidx) (rd : Nat) (v : Ad
   erw [xregWrite _ rd known _]
   rfl
 
-theorem one_andi {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
-    {s : RAMMachine} {off src dst : Nat} (h : At (a := a) load s off) (site : off ∈ rvSites)
+theorem one_andi {origin : RAMMachine} {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
+    {s : RAMMachine} {off src dst : Nat} (h : At (origin := origin) (a := a) load s off) (site : off ∈ rvSites)
     {op : instruction} (dec : (decodeAt off).run s = .ok op s)
     (known : ReadableReg src) (writes : WritesReg dst) (allow : duringCall (xreg dst)) (v : Address) (has : HasWord s src v)
     (imm : BitVec 12)
     (encoding : Quic.HeapFree.RISCV64.expand (expand op) = .ITYPE (imm, r (BitVec.ofNat 5 src), r (BitVec.ofNat 5 dst), .ANDI)) :
     Runs a [observe (address load.actualEntry off) off s] s
         (regStep load.actualEntry off s dst (v &&& sign_extend (m := 64) imm)) ∧
-      At (a := a) load (regStep load.actualEntry off s dst (v &&& sign_extend (m := 64) imm)) (off + instructionWidth off) := by
+      At (origin := origin) (a := a) load (regStep load.actualEntry off s dst (v &&& sign_extend (m := 64) imm)) (off + instructionWidth off) := by
   apply one_reg entry h site dec writes _ (Or.inl allow)
   unfold executeLeaf
   rw [encoding]
@@ -51,8 +51,8 @@ theorem andReg (s : RAMMachine) (lhs rhs : regidx) (rd : Nat) (x y : Address)
   erw [xregWrite _ rd known _]
   rfl
 
-theorem one_and {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
-    {s : RAMMachine} {off lhs rhs dst : Nat} (h : At (a := a) load s off) (site : off ∈ rvSites)
+theorem one_and {origin : RAMMachine} {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
+    {s : RAMMachine} {off lhs rhs dst : Nat} (h : At (origin := origin) (a := a) load s off) (site : off ∈ rvSites)
     {op : instruction} (dec : (decodeAt off).run s = .ok op s)
     (leftKnown : ReadableReg lhs) (rightKnown : ReadableReg rhs) (writes : WritesReg dst) (allow : duringCall (xreg dst))
     (x y : Address) (left : HasWord s lhs x) (right : HasWord s rhs y)
@@ -60,7 +60,7 @@ theorem one_and {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
       r (BitVec.ofNat 5 dst), .AND)) :
     let t := regStep load.actualEntry off s dst (x &&& y)
     Runs a [observe (address load.actualEntry off) off s] s t ∧
-      At (a := a) load t (off + instructionWidth off) := by
+      At (origin := origin) (a := a) load t (off + instructionWidth off) := by
   apply one_reg entry h site dec writes _ (Or.inl allow)
   unfold executeLeaf
   rw [encoding]

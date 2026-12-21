@@ -15,6 +15,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 7000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -57,7 +58,7 @@ def recordValues (a : Invocation) (s : RAMMachine) :=
 
 def recordState (c : RecordAt.RISCV64.Context) (s : RAMMachine) : RecordAt.RISCV64.State := ⟨c,s⟩
 
-theorem AtRecord.context (h : AtRecord a m slots k i s) (e : Loaded l a) (z : RecordImage a)
+theorem AtRecord.context (h : AtRecord (origin := origin) a m slots k i s) (e : Loaded l a) (z : RecordImage a)
     (scan : Scannable a.b m i) :
     ∃ c : RecordAt.RISCV64.Context, c.p = recordCall a s k ∧ c.mapping = mapping a s ∧
       c.stack = childSP .linuxRV a.b := by
@@ -121,7 +122,7 @@ theorem AtRecord.context (h : AtRecord a m slots k i s) (e : Loaded l a) (z : Re
   · intro v off
     exact (e.reads s frame _ _ (load v off)).2.2.1
 
-theorem AtRecord.entry (h : AtRecord a m slots k i s) (e : Loaded l a) (z : RecordImage a)
+theorem AtRecord.entry (h : AtRecord (origin := origin) a m slots k i s) (e : Loaded l a) (z : RecordImage a)
     (scan : Scannable a.b m i) :
     ∃ c : RecordAt.RISCV64.Context, c.p = recordCall a s k ∧ c.mapping = mapping a s ∧
       c.stack = childSP .linuxRV a.b ∧

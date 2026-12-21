@@ -15,6 +15,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 22000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -45,15 +46,15 @@ theorem retirePointerScope (e : Loaded l a) : Scoped .linuxRV a.b (retirePointer
     (by change 304 + _ ≤ 752;have := (fw 304).2;omega) (fw 304).1 noAccess) ?_
   exact .empty
 
-theorem retirePointer (e : Loaded l a) (act : Active l a q s 300)
+theorem retirePointer (e : Loaded l a) (act : Active (origin := origin) l a q s 300)
     (bank : Installed .linuxRV a.b u (bytes a s) ((168,v)::scanSlots a q k m z n))
     (ix : HasWord s 22 n) (batch : HasWord s 23 z.flags) (sel : HasWord s 24 (k.ptr a.b)) :
     ∃ t, Path engine .linuxRV a.b (retirePointerLog a.b) s t ∧
-      Indexed l a q k m u z (n+1) t 306 ∧ HasWord t 10 (a.b.arena+v) := by
+      Indexed (origin := origin) l a q k m u z (n+1) t 306 ∧ HasWord t 10 (a.b.arena+v) := by
   have g := e.geometry
   have hit := g.frameWord (off := 168) (w := 8) (by decide) (by decide)
   let u0 := s
-  have p0 : At (a := a) l u0 300 := act.atSite
+  have p0 : At (origin := origin) (a := a) l u0 300 := act.atSite
   have src0 : HasWord u0 2 (a.b.fp .linuxRV) := act.sp
   have base0 : reg u0 .x2 = a.b.fp .linuxRV := by
     change u0.regs.get? .x2 = some (a.b.fp .linuxRV) at src0
@@ -66,7 +67,7 @@ theorem retirePointer (e : Loaded l a) (act : Active l a q s 300)
     _ src0 168 rfl (cell .linuxRV a.b 168) rfl rd0 (.inl (by simp [xreg,duringCall,volatileReg,ScratchRegister]))
   rw [val0] at mv0 p1
   let u1 := regStep l.actualEntry 300 u0 10 (v)
-  change At (a := a) l u1 302 at p1
+  change At (origin := origin) (a := a) l u1 302 at p1
   have r0 := mv0.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 300,
     fetchWidth (address l.actualEntry 300) 300,[(.read,reg u0 .x2+168,8)]⟩] u0 u1 at r0
@@ -79,7 +80,7 @@ theorem retirePointer (e : Loaded l a) (act : Active l a q s 300)
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ _ h1 ar rfl
   rw [BitVec.add_comm v a.b.arena] at mv1 p2
   let u2 := regStep l.actualEntry 302 u1 10 (a.b.arena+v)
-  change At (a := a) l u2 304 at p2
+  change At (origin := origin) (a := a) l u2 304 at p2
   have r1 := mv1.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 302,
     fetchWidth (address l.actualEntry 302) 302,[]⟩] u1 u2 at r1
@@ -91,7 +92,7 @@ theorem retirePointer (e : Loaded l a) (act : Active l a q s 300)
     (.inr (validReg _ (by decide))) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ count 1 rfl
   let u3 := regStep l.actualEntry 304 u2 22 (n+1)
-  change At (a := a) l u3 306 at p3
+  change At (origin := origin) (a := a) l u3 306 at p3
   have r2 := mv2.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 304,
     fetchWidth (address l.actualEntry 304) 304,[]⟩] u2 u3 at r2
@@ -127,15 +128,15 @@ theorem growthPointerScope (e : Loaded l a) : Scoped .linuxRV a.b (growthPointer
     (by change 574 + _ ≤ 752;have := (fw 574).2;omega) (fw 574).1 noAccess) ?_
   exact .empty
 
-theorem growthPointer (e : Loaded l a) (act : Active l a q s 570)
+theorem growthPointer (e : Loaded l a) (act : Active (origin := origin) l a q s 570)
     (bank : Installed .linuxRV a.b u (bytes a s) ((168,v)::scanSlots a q k m z n))
     (ix : HasWord s 22 n) (batch : HasWord s 23 z.flags) (sel : HasWord s 24 (k.ptr a.b)) :
     ∃ t, Path engine .linuxRV a.b (growthPointerLog a.b) s t ∧
-      Indexed l a q k m u z (n+1) t 576 ∧ HasWord t 10 (a.b.arena+v) := by
+      Indexed (origin := origin) l a q k m u z (n+1) t 576 ∧ HasWord t 10 (a.b.arena+v) := by
   have g := e.geometry
   have hit := g.frameWord (off := 168) (w := 8) (by decide) (by decide)
   let u0 := s
-  have p0 : At (a := a) l u0 570 := act.atSite
+  have p0 : At (origin := origin) (a := a) l u0 570 := act.atSite
   have src0 : HasWord u0 2 (a.b.fp .linuxRV) := act.sp
   have base0 : reg u0 .x2 = a.b.fp .linuxRV := by
     change u0.regs.get? .x2 = some (a.b.fp .linuxRV) at src0
@@ -148,7 +149,7 @@ theorem growthPointer (e : Loaded l a) (act : Active l a q s 570)
     _ src0 168 rfl (cell .linuxRV a.b 168) rfl rd0 (.inl (by simp [xreg,duringCall,volatileReg,ScratchRegister]))
   rw [val0] at mv0 p1
   let u1 := regStep l.actualEntry 570 u0 10 (v)
-  change At (a := a) l u1 572 at p1
+  change At (origin := origin) (a := a) l u1 572 at p1
   have r0 := mv0.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 570,
     fetchWidth (address l.actualEntry 570) 570,[(.read,reg u0 .x2+168,8)]⟩] u0 u1 at r0
@@ -161,7 +162,7 @@ theorem growthPointer (e : Loaded l a) (act : Active l a q s 570)
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ _ h1 ar rfl
   rw [BitVec.add_comm v a.b.arena] at mv1 p2
   let u2 := regStep l.actualEntry 572 u1 10 (a.b.arena+v)
-  change At (a := a) l u2 574 at p2
+  change At (origin := origin) (a := a) l u2 574 at p2
   have r1 := mv1.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 572,
     fetchWidth (address l.actualEntry 572) 572,[]⟩] u1 u2 at r1
@@ -173,7 +174,7 @@ theorem growthPointer (e : Loaded l a) (act : Active l a q s 570)
     (.inr (validReg _ (by decide))) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ count 1 rfl
   let u3 := regStep l.actualEntry 574 u2 22 (n+1)
-  change At (a := a) l u3 576 at p3
+  change At (origin := origin) (a := a) l u3 576 at p3
   have r2 := mv2.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 574,
     fetchWidth (address l.actualEntry 574) 574,[]⟩] u2 u3 at r2

@@ -17,6 +17,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 7000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -30,19 +31,19 @@ variable {slots : List (Nat × Address)} {k : Pass} {i : Address} {q : Request}
 def recordSlots (slots : List (Nat × Address)) (i : Address) :=
   (recordInOffset .linuxRV,i)::slots
 
-structure AtRecord (a : Invocation) (m : Bytes) (slots : List (Nat × Address)) (k : Pass) (i : Address) (s : RAMMachine) : Prop
-    extends Launched a m (recordSlots slots i) k.call s where
+structure AtRecord (a : Invocation) (m : Bytes) (slots : List (Nat × Address)) (k : Pass) (i : Address) (s : RAMMachine) (origin : RAMMachine := a.initial) : Prop
+    extends Launched (origin := origin) a m (recordSlots slots i) k.call s where
   conn : HasWord s 10 a.b.connection
   arg : HasWord s 11 (recordIn .linuxRV a.b)
   out : HasWord s 12 (recordOut .linuxRV a.b)
 
-theorem enterRecord (e : Loaded l a) (z : RecordImage a) (h : Active l a q s (callOffset k.call))
+theorem enterRecord (e : Loaded l a) (z : RecordImage a) (h : Active (origin := origin) l a q s (callOffset k.call))
     (bank : Installed .linuxRV a.b m (bytes a s) (recordSlots slots i))
     (conn : HasWord s 10 a.b.connection)
     (arg : HasWord s 11 (recordIn .linuxRV a.b))
     (out : HasWord s 12 (recordOut .linuxRV a.b)) :
     let t := callStep l.actualEntry (callOffset k.call) (a.b.child k.call.kind) s
-    Path engine .linuxRV a.b [callEvent a.b k.call] s t ∧ AtRecord a m slots k i t := by
+    Path engine .linuxRV a.b [callEvent a.b k.call] s t ∧ AtRecord (origin := origin) a m slots k i t := by
   intro t
   have can : (a.b.child k.call.kind).toNat % 4 = 0 := by
     rw [show k.call.kind = .recordAt by cases k <;> rfl]
@@ -52,7 +53,7 @@ theorem enterRecord (e : Loaded l a) (z : RecordImage a) (h : Active l a q s (ca
 
 open Quic.StreamFree.Registered (wordAt)
 
-theorem AtRecord.input (h : AtRecord a m slots k i s) (e : Loaded l a) :
+theorem AtRecord.input (h : AtRecord (origin := origin) a m slots k i s) (e : Loaded l a) :
     RecordAt.Registered.Input.mk (mappedBytes (mapping a s) (a.b.connection+2192) 8)
       (mappedBytes (mapping a s) (a.b.connection+2200) 8) (mappedBytes (mapping a s) (a.b.connection+2208) 8)
       (mappedBytes (mapping a s) (recordIn .linuxRV a.b) 8) = recordInput a.b m i := by

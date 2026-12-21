@@ -46,7 +46,7 @@ theorem bltu_effect (s : RAMMachine) (pc target lhs rhs : Address) (imm : BitVec
     simp [execute_BTYPE,run_bind,left,right,cmd,h,run_pure,run_read s .PC pc atPC,
       dest,jump,RETIRE_SUCCESS]
 
-theorem one_bltu {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
+theorem one_bltu {origin : RAMMachine} {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
     {s : RAMMachine} {off target lhs rhs : Nat} (h : At (origin := origin) (a := a) load s off) (site : off ∈ rvSites)
     {op : instruction} (dec : (decodeAt off).run s = .ok op s)
     (imm : BitVec 13) (x y : Address)
@@ -73,15 +73,15 @@ theorem one_bltu {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
   · simp only [taken, if_false] at effect ⊢
     exact one_skip entry h site dec (by unfold executeLeaf; rw [encoding]; exact effect)
 
-theorem one_slli {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
-    {s : RAMMachine} {off src dst : Nat} (h : At (a := a) load s off) (site : off ∈ rvSites)
+theorem one_slli {origin : RAMMachine} {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
+    {s : RAMMachine} {off src dst : Nat} (h : At (origin := origin) (a := a) load s off) (site : off ∈ rvSites)
     {op : instruction} (dec : (decodeAt off).run s = .ok op s)
     (known : ReadableReg src) (writes : WritesReg dst) (allow : duringCall (xreg dst)) (v : Address) (has : HasWord s src v)
     (imm : BitVec 6)
     (encoding : Quic.HeapFree.RISCV64.expand (expand op) = .SHIFTIOP (imm, r (BitVec.ofNat 5 src), r (BitVec.ofNat 5 dst), .SLLI)) :
     Runs a [observe (address load.actualEntry off) off s] s
         (regStep load.actualEntry off s dst (v <<< imm.toNat)) ∧
-      At (a := a) load (regStep load.actualEntry off s dst (v <<< imm.toNat)) (off + instructionWidth off) := by
+      At (origin := origin) (a := a) load (regStep load.actualEntry off s dst (v <<< imm.toNat)) (off + instructionWidth off) := by
   apply one_reg entry h site dec writes _ (Or.inl allow)
   unfold executeLeaf
   rw [encoding]

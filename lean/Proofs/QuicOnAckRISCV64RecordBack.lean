@@ -15,6 +15,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 7000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -26,10 +27,10 @@ variable {m : Bytes}
 open Quic.StreamFree.Registered (written)
 variable {slots : List (Nat × Address)} {k : Pass} {i : Address} {q : Request} {t : RAMMachine}
 
-theorem recordBack (act : Active l a q s (callOffset k.call)) (e : Loaded l a)
+theorem recordBack (act : Active (origin := origin) l a q s (callOffset k.call)) (e : Loaded l a)
     (fresh : ∀ d ∈ slots.map Prod.fst, 168+8 ≤ d ∨ d+8 ≤ 168) :
     let u := callStep l.actualEntry (callOffset k.call) (a.b.child k.call.kind) s
-    AtRecord a m slots k i u → RecordEvidence a k (recordInput a.b m i).word u t → Active l a q t (callOffset k.call + 4) ∧
+    AtRecord (origin := origin) a m slots k i u → RecordEvidence a k (recordInput a.b m i).word u t → Active (origin := origin) l a q t (callOffset k.call + 4) ∧
       Installed .linuxRV a.b m (bytes a t) ((168,(recordInput a.b m i).word) :: slots) ∧
       (∀ v, HasWord s 22 v → HasWord t 22 v) ∧ (∀ v, HasWord s 23 v → HasWord t 23 v) ∧
       (∀ v, HasWord s 24 v → HasWord t 24 v) := by
@@ -52,7 +53,7 @@ theorem recordBack (act : Active l a q s (callOffset k.call)) (e : Loaded l a)
       rw [memory];exact resident.2 i hi
     · intro i hi
       rw [memory];exact resident.retains i hi
-  have frame : CallFrame a t := by
+  have frame : CallFrame (origin := origin) a t := by
     refine ⟨fun r hr => (h.frame.regs r hr).trans (returned.1 r fun h => hr (.inl (.inl h))),
       fun i hi => (h.frame.ram i hi).trans (returned.2 i hi),
       fun i hi => returned.retains i (h.frame.retains i hi),?_⟩

@@ -20,6 +20,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 22000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -34,13 +35,13 @@ def scanSlots (a : Invocation) (q : Request) (k : SpaceID) (m : Bytes) (z : Evid
   localSlots a q k m z
 
 structure Indexed (l : Load .linuxRV) (a : Invocation) (q : Request) (k : SpaceID) (m u : Bytes)
-    (z : Evidence) (n : Address) (s : RAMMachine) (i : Nat) : Prop where
-  sweep : Sweep l a q k m u z s i
+    (z : Evidence) (n : Address) (s : RAMMachine) (i : Nat) (origin : RAMMachine := a.initial) : Prop where
+  sweep : Sweep (origin := origin) l a q k m u z s i
   index : HasWord s 22 n
 
 variable {i : Nat}
 
-theorem Indexed.bank (h : Indexed l a q k m u z n s i) (e : Loaded l a) :
+theorem Indexed.bank (h : Indexed (origin := origin) l a q k m u z n s i) (e : Loaded l a) :
     Installed .linuxRV a.b u (bytes a s) (scanSlots a q k m z n) := by
   exact h.sweep.bank
 
@@ -55,18 +56,18 @@ theorem retireInitScope (e : Loaded l a) : Scoped .linuxRV a.b (retireInitLog a.
     (by change 272 + _ ≤ 752;have := (fw 272).2;omega) (fw 272).1 noAccess) ?_
   exact .empty
 
-theorem retireInit (e : Loaded l a) (h : Sweep l a q k m u z s 272) :
+theorem retireInit (e : Loaded l a) (h : Sweep (origin := origin) l a q k m u z s 272) :
     ∃ t, Path engine .linuxRV a.b (retireInitLog a.b) s t ∧
-      Indexed l a q k m u z 0 t 274 := by
+      Indexed (origin := origin) l a q k m u z 0 t 274 := by
   have act := h.active
   let u0 := s
-  have p0 : At (a := a) l u0 272 := act.atSite
+  have p0 : At (origin := origin) (a := a) l u0 272 := act.atSite
   obtain ⟨mv0,p1⟩ := one_addi e (off := 272) p0 (src := 0) (dst := 22) (by decide +kernel)
     (inst272 u0 (e.controls _ p0.frame).2.1)
     (.inl rfl) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) 0 rfl 0 rfl
   let u1 := regStep l.actualEntry 272 u0 22 (0)
-  change At (a := a) l u1 274 at p1
+  change At (origin := origin) (a := a) l u1 274 at p1
   have r0 := mv0.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 272,
     fetchWidth (address l.actualEntry 272) 272,[]⟩] u0 u1 at r0
@@ -95,18 +96,18 @@ theorem growthInitScope (e : Loaded l a) : Scoped .linuxRV a.b (growthInitLog a.
     (by change 542 + _ ≤ 752;have := (fw 542).2;omega) (fw 542).1 noAccess) ?_
   exact .empty
 
-theorem growthInit (e : Loaded l a) (h : Sweep l a q k m u z s 542) :
+theorem growthInit (e : Loaded l a) (h : Sweep (origin := origin) l a q k m u z s 542) :
     ∃ t, Path engine .linuxRV a.b (growthInitLog a.b) s t ∧
-      Indexed l a q k m u z 0 t 544 := by
+      Indexed (origin := origin) l a q k m u z 0 t 544 := by
   have act := h.active
   let u0 := s
-  have p0 : At (a := a) l u0 542 := act.atSite
+  have p0 : At (origin := origin) (a := a) l u0 542 := act.atSite
   obtain ⟨mv0,p1⟩ := one_addi e (off := 542) p0 (src := 0) (dst := 22) (by decide +kernel)
     (inst542 u0 (e.controls _ p0.frame).2.1)
     (.inl rfl) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) 0 rfl 0 rfl
   let u1 := regStep l.actualEntry 542 u0 22 (0)
-  change At (a := a) l u1 544 at p1
+  change At (origin := origin) (a := a) l u1 544 at p1
   have r0 := mv0.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 542,
     fetchWidth (address l.actualEntry 542) 542,[]⟩] u0 u1 at r0

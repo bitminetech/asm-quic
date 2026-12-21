@@ -16,6 +16,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 22000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -38,10 +39,10 @@ def retireSlotLog (α : Type) (a : Invocation) :=
     (retirePointerLog a.b).map Observation.step
 
 theorem retireSlot (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMachine)
-    (h : Indexed l a q k m u z (BitVec.ofNat 64 i) s 274) (view : RingView a.b u ring count) (ok : i < count) :
+    (h : Indexed (origin := origin) l a q k m u z (BitVec.ofNat 64 i) s 274) (view : RingView a.b u ring count) (ok : i < count) :
     ∃ t, Route engine .linuxRV a.b (spaceChildren a (recordChildren a rest))
       (retireSlotLog rest.Log a) s t ∧
-      Indexed l a q k m u z (BitVec.ofNat 64 (i+1)) t 306 ∧ HasWord t 10 (slotPtr a.b ring i) := by
+      Indexed (origin := origin) l a q k m u z (BitVec.ofNat 64 (i+1)) t 306 ∧ HasWord t 10 (slotPtr a.b ring i) := by
   obtain ⟨t,guard,ready⟩ := retireGuard e h (v := ringCount a.b u) rfl
   rw [view.size,view.index (Nat.le_of_lt ok),if_neg (Nat.not_le.mpr ok)] at ready
   obtain ⟨scan,word⟩ := view.lookup e.geometry ok
@@ -53,8 +54,8 @@ theorem retireSlot (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMa
     (.block post (retirePointerScope e)),step,ptr⟩
 
 theorem retireStop (e : Loaded l a)
-    (h : Indexed l a q k m u z (BitVec.ofNat 64 count) s 274) (view : RingView a.b u ring count) :
-    ∃ t, Path engine .linuxRV a.b (retireGuardLog a.b) s t ∧ Sweep l a q k m u z t 456 := by
+    (h : Indexed (origin := origin) l a q k m u z (BitVec.ofNat 64 count) s 274) (view : RingView a.b u ring count) :
+    ∃ t, Path engine .linuxRV a.b (retireGuardLog a.b) s t ∧ Sweep (origin := origin) l a q k m u z t 456 := by
   obtain ⟨t,guard,ready⟩ := retireGuard e h (v := ringCount a.b u) rfl
   rw [view.size,view.index (Nat.le_refl _),if_pos (Nat.le_refl _)] at ready
   exact ⟨t,guard,ready⟩
@@ -65,10 +66,10 @@ def growthSlotLog (α : Type) (a : Invocation) :=
     (growthPointerLog a.b).map Observation.step
 
 theorem growthSlot (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMachine)
-    (h : Indexed l a q k m u z (BitVec.ofNat 64 i) s 544) (view : RingView a.b u ring count) (ok : i < count) :
+    (h : Indexed (origin := origin) l a q k m u z (BitVec.ofNat 64 i) s 544) (view : RingView a.b u ring count) (ok : i < count) :
     ∃ t, Route engine .linuxRV a.b (spaceChildren a (recordChildren a rest))
       (growthSlotLog rest.Log a) s t ∧
-      Indexed l a q k m u z (BitVec.ofNat 64 (i+1)) t 576 ∧ HasWord t 10 (slotPtr a.b ring i) := by
+      Indexed (origin := origin) l a q k m u z (BitVec.ofNat 64 (i+1)) t 576 ∧ HasWord t 10 (slotPtr a.b ring i) := by
   obtain ⟨t,guard,ready⟩ := growthGuard e h (v := ringCount a.b u) rfl
   rw [view.size,view.index (Nat.le_of_lt ok),if_neg (Nat.not_le.mpr ok)] at ready
   obtain ⟨scan,word⟩ := view.lookup e.geometry ok
@@ -80,8 +81,8 @@ theorem growthSlot (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMa
     (.block post (growthPointerScope e)),step,ptr⟩
 
 theorem growthStop (e : Loaded l a)
-    (h : Indexed l a q k m u z (BitVec.ofNat 64 count) s 544) (view : RingView a.b u ring count) :
-    ∃ t, Path engine .linuxRV a.b (growthGuardLog a.b) s t ∧ Sweep l a q k m u z t 638 := by
+    (h : Indexed (origin := origin) l a q k m u z (BitVec.ofNat 64 count) s 544) (view : RingView a.b u ring count) :
+    ∃ t, Path engine .linuxRV a.b (growthGuardLog a.b) s t ∧ Sweep (origin := origin) l a q k m u z t 638 := by
   obtain ⟨t,guard,ready⟩ := growthGuard e h (v := ringCount a.b u) rfl
   rw [view.size,view.index (Nat.le_refl _),if_pos (Nat.le_refl _)] at ready
   exact ⟨t,guard,ready⟩

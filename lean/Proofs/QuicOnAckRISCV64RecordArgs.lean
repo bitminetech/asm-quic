@@ -15,6 +15,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 22000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -50,24 +51,24 @@ theorem retireArgsScope (e : Loaded l a) : Scoped .linuxRV a.b (retireArgsLog a.
   exact .empty
 
 theorem retireArgs (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMachine)
-    (h : Indexed l a q k m u z n s 286)
+    (h : Indexed (origin := origin) l a q k m u z n s 286)
     (scan : Scannable a.b u n) :
     ∃ t, Route engine .linuxRV a.b (spaceChildren a (recordChildren a rest))
       ((retireArgsLog a.b).map Observation.step ++ recordRoute rest.Log a .retire) s t ∧
-      Active l a q t 300 ∧
+      Active (origin := origin) l a q t 300 ∧
       Installed .linuxRV a.b u (bytes a t) ((168,(recordInput a.b u n).word)::scanSlots a q k m z n) ∧
       HasWord t 22 n ∧ HasWord t 23 z.flags ∧ HasWord t 24 (k.ptr a.b) := by
   have g := e.geometry
   have act := h.sweep.active
   let u0 := s
-  have p0 : At (a := a) l u0 286 := act.atSite
+  have p0 : At (origin := origin) (a := a) l u0 286 := act.atSite
   obtain ⟨mv0,p1⟩ := one_add e p0 (lhs := 0) (rhs := 22) (dst := 10) (by decide +kernel)
     (inst286 u0 (e.controls _ p0.frame).2.1)
     (.inl rfl) (.inr (validReg _ (by decide))) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) 0 _ rfl h.index rfl
   rw [show (0 : Address)+n = n by simp] at mv0 p1
   let u1 := regStep l.actualEntry 286 u0 10 (n)
-  change At (a := a) l u1 288 at p1
+  change At (origin := origin) (a := a) l u1 288 at p1
   have r0 := mv0.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 286,
     fetchWidth (address l.actualEntry 286) 286,[]⟩] u0 u1 at r0
@@ -80,7 +81,7 @@ theorem retireArgs (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMa
   obtain ⟨mv1,p2⟩ := one_store8 e p1 (base := 2) (src := 10) (by decide +kernel)
     (inst288 u1 (e.controls _ p1.frame).2.1) (.inr (validReg _ (by decide))) (.inr (validReg _ (by decide)))
     _ (n) (cell .linuxRV a.b 160) sp1 h1 160 rfl rfl ok1.1 ok1.1.2.1
-  change At (a := a) l u2 290 at p2
+  change At (origin := origin) (a := a) l u2 290 at p2
   have sp2 : HasWord u2 2 (a.b.fp .linuxRV) := sp1.storeKeep
   have m1 := slot_store (off := 288) (w := n) (s := u1) e ok1
   have r1 := mv1.path
@@ -95,7 +96,7 @@ theorem retireArgs (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMa
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) 0 _ rfl c rfl
   rw [show (0 : Address)+a.b.connection = a.b.connection by simp] at mv2 p3
   let u3 := regStep l.actualEntry 290 u2 10 (a.b.connection)
-  change At (a := a) l u3 292 at p3
+  change At (origin := origin) (a := a) l u3 292 at p3
   have r2 := mv2.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 290,
     fetchWidth (address l.actualEntry 290) 290,[]⟩] u2 u3 at r2
@@ -107,7 +108,7 @@ theorem retireArgs (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMa
     (.inr (validReg _ (by decide))) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ sp3 160 rfl
   let u4 := regStep l.actualEntry 292 u3 11 (recordIn .linuxRV a.b)
-  change At (a := a) l u4 294 at p4
+  change At (origin := origin) (a := a) l u4 294 at p4
   have r3 := mv3.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 292,
     fetchWidth (address l.actualEntry 292) 292,[]⟩] u3 u4 at r3
@@ -119,13 +120,13 @@ theorem retireArgs (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMa
     (.inr (validReg _ (by decide))) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ sp4 168 rfl
   let u5 := regStep l.actualEntry 294 u4 12 (recordOut .linuxRV a.b)
-  change At (a := a) l u5 296 at p5
+  change At (origin := origin) (a := a) l u5 296 at p5
   have r4 := mv4.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 294,
     fetchWidth (address l.actualEntry 294) 294,[]⟩] u4 u5 at r4
   rw [← e.located.entry] at r4
   have h5 : HasWord u5 12 (recordOut .linuxRV a.b) := word_set (validReg _ (by decide)) _
-  have ready : Active l a q u5 296 ∧ HasWord u5 22 n ∧ HasWord u5 23 z.flags ∧ HasWord u5 24 (k.ptr a.b) := by
+  have ready : Active (origin := origin) l a q u5 296 ∧ HasWord u5 22 n ∧ HasWord u5 23 z.flags ∧ HasWord u5 24 (k.ptr a.b) := by
     refine ⟨⟨p5,?_,?_,?_,?_,?_,?_,?_⟩,?_,?_,?_⟩
     all_goals iterate 3 (apply HasWord.regKeep _ (by decide))
     all_goals apply HasWord.storeKeep
@@ -171,24 +172,24 @@ theorem growthArgsScope (e : Loaded l a) : Scoped .linuxRV a.b (growthArgsLog a.
   exact .empty
 
 theorem growthArgs (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMachine)
-    (h : Indexed l a q k m u z n s 556)
+    (h : Indexed (origin := origin) l a q k m u z n s 556)
     (scan : Scannable a.b u n) :
     ∃ t, Route engine .linuxRV a.b (spaceChildren a (recordChildren a rest))
       ((growthArgsLog a.b).map Observation.step ++ recordRoute rest.Log a .growth) s t ∧
-      Active l a q t 570 ∧
+      Active (origin := origin) l a q t 570 ∧
       Installed .linuxRV a.b u (bytes a t) ((168,(recordInput a.b u n).word)::scanSlots a q k m z n) ∧
       HasWord t 22 n ∧ HasWord t 23 z.flags ∧ HasWord t 24 (k.ptr a.b) := by
   have g := e.geometry
   have act := h.sweep.active
   let u0 := s
-  have p0 : At (a := a) l u0 556 := act.atSite
+  have p0 : At (origin := origin) (a := a) l u0 556 := act.atSite
   obtain ⟨mv0,p1⟩ := one_add e p0 (lhs := 0) (rhs := 22) (dst := 10) (by decide +kernel)
     (inst556 u0 (e.controls _ p0.frame).2.1)
     (.inl rfl) (.inr (validReg _ (by decide))) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) 0 _ rfl h.index rfl
   rw [show (0 : Address)+n = n by simp] at mv0 p1
   let u1 := regStep l.actualEntry 556 u0 10 (n)
-  change At (a := a) l u1 558 at p1
+  change At (origin := origin) (a := a) l u1 558 at p1
   have r0 := mv0.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 556,
     fetchWidth (address l.actualEntry 556) 556,[]⟩] u0 u1 at r0
@@ -201,7 +202,7 @@ theorem growthArgs (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMa
   obtain ⟨mv1,p2⟩ := one_store8 e p1 (base := 2) (src := 10) (by decide +kernel)
     (inst558 u1 (e.controls _ p1.frame).2.1) (.inr (validReg _ (by decide))) (.inr (validReg _ (by decide)))
     _ (n) (cell .linuxRV a.b 160) sp1 h1 160 rfl rfl ok1.1 ok1.1.2.1
-  change At (a := a) l u2 560 at p2
+  change At (origin := origin) (a := a) l u2 560 at p2
   have sp2 : HasWord u2 2 (a.b.fp .linuxRV) := sp1.storeKeep
   have m1 := slot_store (off := 558) (w := n) (s := u1) e ok1
   have r1 := mv1.path
@@ -216,7 +217,7 @@ theorem growthArgs (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMa
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) 0 _ rfl c rfl
   rw [show (0 : Address)+a.b.connection = a.b.connection by simp] at mv2 p3
   let u3 := regStep l.actualEntry 560 u2 10 (a.b.connection)
-  change At (a := a) l u3 562 at p3
+  change At (origin := origin) (a := a) l u3 562 at p3
   have r2 := mv2.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 560,
     fetchWidth (address l.actualEntry 560) 560,[]⟩] u2 u3 at r2
@@ -228,7 +229,7 @@ theorem growthArgs (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMa
     (.inr (validReg _ (by decide))) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ sp3 160 rfl
   let u4 := regStep l.actualEntry 562 u3 11 (recordIn .linuxRV a.b)
-  change At (a := a) l u4 564 at p4
+  change At (origin := origin) (a := a) l u4 564 at p4
   have r3 := mv3.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 562,
     fetchWidth (address l.actualEntry 562) 562,[]⟩] u3 u4 at r3
@@ -240,13 +241,13 @@ theorem growthArgs (e : Loaded l a) (img : RecordImage a) (rest : Children RAMMa
     (.inr (validReg _ (by decide))) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ sp4 168 rfl
   let u5 := regStep l.actualEntry 564 u4 12 (recordOut .linuxRV a.b)
-  change At (a := a) l u5 566 at p5
+  change At (origin := origin) (a := a) l u5 566 at p5
   have r4 := mv4.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 564,
     fetchWidth (address l.actualEntry 564) 564,[]⟩] u4 u5 at r4
   rw [← e.located.entry] at r4
   have h5 : HasWord u5 12 (recordOut .linuxRV a.b) := word_set (validReg _ (by decide)) _
-  have ready : Active l a q u5 566 ∧ HasWord u5 22 n ∧ HasWord u5 23 z.flags ∧ HasWord u5 24 (k.ptr a.b) := by
+  have ready : Active (origin := origin) l a q u5 566 ∧ HasWord u5 22 n ∧ HasWord u5 23 z.flags ∧ HasWord u5 24 (k.ptr a.b) := by
     refine ⟨⟨p5,?_,?_,?_,?_,?_,?_,?_⟩,?_,?_,?_⟩
     all_goals iterate 3 (apply HasWord.regKeep _ (by decide))
     all_goals apply HasWord.storeKeep

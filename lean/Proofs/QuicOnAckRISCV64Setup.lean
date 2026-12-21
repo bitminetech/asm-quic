@@ -21,8 +21,8 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
 
-structure Active (l : Load .linuxRV) (a : Invocation) (q : Request) (t : RAMMachine) (i : Nat) : Prop where
-  atSite : At (a := a) l t i
+structure Active (l : Load .linuxRV) (a : Invocation) (q : Request) (t : RAMMachine) (i : Nat) (origin : RAMMachine := a.initial) : Prop where
+  atSite : At (origin := origin) (a := a) l t i
   sp : HasWord t 2 (a.b.fp .linuxRV)
   arena : HasWord t 25 (a.b.arena)
   ranges : HasWord t 19 a.b.ranges

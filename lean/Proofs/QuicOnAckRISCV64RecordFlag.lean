@@ -15,6 +15,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 22000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -25,10 +26,10 @@ variable {q : Request} {k : SpaceID} {m : Bytes}
 
 variable {u : Bytes} {z : Evidence} {v n : Address} {row : Receipt} {rs : List Range}
 
-theorem upper310 (e : Loaded l a) (h : At (a := a) l s 310) :
+theorem upper310 (e : Loaded l a) (h : At (origin := origin) (a := a) l s 310) :
     Runs a [observe (address l.actualEntry 310) 310 s] s
         (regStep l.actualEntry 310 s 6 16777216) ∧
-      At (a := a) l (regStep l.actualEntry 310 s 6 16777216) 314 := by
+      At (origin := origin) (a := a) l (regStep l.actualEntry 310 s 6 16777216) 314 := by
   apply one_reg e h (by decide +kernel) (inst310 s (e.controls _ h.frame).2.2)
     (validReg _ (by decide)) _ (.inl (by simp [xreg,duringCall,volatileReg,ScratchRegister]))
   unfold executeLeaf
@@ -62,10 +63,10 @@ theorem retireFlagScope (e : Loaded l a) (data : RowData a.b u v row) : Scoped .
     (by change 318 + _ ≤ 752;have := (fw 318).2;omega) (fw 318).1 noAccess) ?_
   exact .empty
 
-theorem retireFlag (e : Loaded l a) (h : Indexed l a q k m u z n s 306)
+theorem retireFlag (e : Loaded l a) (h : Indexed (origin := origin) l a q k m u z n s 306)
     (ptr : HasWord s 10 v) (data : RowData a.b u v row) :
     ∃ t, Path engine .linuxRV a.b (retireFlagLog a.b v) s t ∧
-      Indexed l a q k m u z n t (if row.info &&& 16777216 = 0 then 274 else 322) ∧
+      Indexed (origin := origin) l a q k m u z n t (if row.info &&& 16777216 = 0 then 274 else 322) ∧
       HasWord t 10 v ∧ HasWord t 5 row.info := by
   have g := e.geometry
   have act := h.sweep.active
@@ -85,7 +86,7 @@ theorem retireFlag (e : Loaded l a) (h : Indexed l a q k m u z n s 306)
     _ src0 16 rfl (v+16) rfl rd0 (.inl (by simp [xreg,duringCall,volatileReg,ScratchRegister]))
   rw [val0] at mv0 p1
   let u1 := regStep l.actualEntry 306 u0 5 (row.info)
-  change At (a := a) l u1 310 at p1
+  change At (origin := origin) (a := a) l u1 310 at p1
   have r0 := mv0.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 306,
     fetchWidth (address l.actualEntry 306) 306,[(.read,reg u0 .x10+16,8)]⟩] u0 u1 at r0
@@ -93,7 +94,7 @@ theorem retireFlag (e : Loaded l a) (h : Indexed l a q k m u z n s 306)
   have h1 : HasWord u1 5 (row.info) := word_set (validReg _ (by decide)) _
   obtain ⟨mv1,p2⟩ := upper310 e p1
   let u2 := regStep l.actualEntry 310 u1 6 (16777216)
-  change At (a := a) l u2 314 at p2
+  change At (origin := origin) (a := a) l u2 314 at p2
   have r1 := mv1.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 310,
     fetchWidth (address l.actualEntry 310) 310,[]⟩] u1 u2 at r1
@@ -105,7 +106,7 @@ theorem retireFlag (e : Loaded l a) (h : Indexed l a q k m u z n s 306)
     (.inr (validReg _ (by decide))) (.inr (validReg _ (by decide))) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ _ inf h2 rfl
   let u3 := regStep l.actualEntry 314 u2 6 (row.info &&& 16777216)
-  change At (a := a) l u3 318 at p3
+  change At (origin := origin) (a := a) l u3 318 at p3
   have r2 := mv2.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 314,
     fetchWidth (address l.actualEntry 314) 314,[]⟩] u2 u3 at r2
@@ -164,10 +165,10 @@ theorem retireFlag (e : Loaded l a) (h : Indexed l a q k m u z n s 306)
     · exact h.index
     · exact ptr
 
-theorem upper580 (e : Loaded l a) (h : At (a := a) l s 580) :
+theorem upper580 (e : Loaded l a) (h : At (origin := origin) (a := a) l s 580) :
     Runs a [observe (address l.actualEntry 580) 580 s] s
         (regStep l.actualEntry 580 s 6 134217728) ∧
-      At (a := a) l (regStep l.actualEntry 580 s 6 134217728) 584 := by
+      At (origin := origin) (a := a) l (regStep l.actualEntry 580 s 6 134217728) 584 := by
   apply one_reg e h (by decide +kernel) (inst580 s (e.controls _ h.frame).2.2)
     (validReg _ (by decide)) _ (.inl (by simp [xreg,duringCall,volatileReg,ScratchRegister]))
   unfold executeLeaf
@@ -201,10 +202,10 @@ theorem growthFlagScope (e : Loaded l a) (data : RowData a.b u v row) : Scoped .
     (by change 588 + _ ≤ 752;have := (fw 588).2;omega) (fw 588).1 noAccess) ?_
   exact .empty
 
-theorem growthFlag (e : Loaded l a) (h : Indexed l a q k m u z n s 576)
+theorem growthFlag (e : Loaded l a) (h : Indexed (origin := origin) l a q k m u z n s 576)
     (ptr : HasWord s 10 v) (data : RowData a.b u v row) :
     ∃ t, Path engine .linuxRV a.b (growthFlagLog a.b v) s t ∧
-      Indexed l a q k m u z n t (if row.info &&& 134217728 = 0 then 544 else 592) ∧
+      Indexed (origin := origin) l a q k m u z n t (if row.info &&& 134217728 = 0 then 544 else 592) ∧
       HasWord t 10 v ∧ HasWord t 5 row.info ∧ HasWord t 6 134217728 := by
   have g := e.geometry
   have act := h.sweep.active
@@ -224,7 +225,7 @@ theorem growthFlag (e : Loaded l a) (h : Indexed l a q k m u z n s 576)
     _ src0 16 rfl (v+16) rfl rd0 (.inl (by simp [xreg,duringCall,volatileReg,ScratchRegister]))
   rw [val0] at mv0 p1
   let u1 := regStep l.actualEntry 576 u0 5 (row.info)
-  change At (a := a) l u1 580 at p1
+  change At (origin := origin) (a := a) l u1 580 at p1
   have r0 := mv0.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 576,
     fetchWidth (address l.actualEntry 576) 576,[(.read,reg u0 .x10+16,8)]⟩] u0 u1 at r0
@@ -232,7 +233,7 @@ theorem growthFlag (e : Loaded l a) (h : Indexed l a q k m u z n s 576)
   have h1 : HasWord u1 5 (row.info) := word_set (validReg _ (by decide)) _
   obtain ⟨mv1,p2⟩ := upper580 e p1
   let u2 := regStep l.actualEntry 580 u1 6 (134217728)
-  change At (a := a) l u2 584 at p2
+  change At (origin := origin) (a := a) l u2 584 at p2
   have r1 := mv1.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 580,
     fetchWidth (address l.actualEntry 580) 580,[]⟩] u1 u2 at r1
@@ -244,7 +245,7 @@ theorem growthFlag (e : Loaded l a) (h : Indexed l a q k m u z n s 576)
     (.inr (validReg _ (by decide))) (.inr (validReg _ (by decide))) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ _ inf h2 rfl
   let u3 := regStep l.actualEntry 584 u2 7 (row.info &&& 134217728)
-  change At (a := a) l u3 588 at p3
+  change At (origin := origin) (a := a) l u3 588 at p3
   have r2 := mv2.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 584,
     fetchWidth (address l.actualEntry 584) 584,[]⟩] u2 u3 at r2

@@ -25,15 +25,15 @@ variable {q : Request} {k : SpaceID} {m : Bytes}
 
 variable {u : Bytes} {z : Evidence} {v n : Address} {row : Receipt} {rs : List Range}
 
-theorem one_srli {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
-    {s : RAMMachine} {off src dst : Nat} (h : At (a := a) load s off) (site : off ∈ rvSites)
+theorem one_srli {origin : RAMMachine} {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
+    {s : RAMMachine} {off src dst : Nat} (h : At (origin := origin) (a := a) load s off) (site : off ∈ rvSites)
     {op : instruction} (dec : (decodeAt off).run s = .ok op s)
     (known : ReadableReg src) (writes : WritesReg dst) (allow : duringCall (xreg dst)) (v : Address) (has : HasWord s src v)
     (imm : BitVec 6)
     (encoding : Quic.HeapFree.RISCV64.expand (expand op) = .SHIFTIOP (imm, r (BitVec.ofNat 5 src), r (BitVec.ofNat 5 dst), .SRLI)) :
     Runs a [observe (address load.actualEntry off) off s] s
         (regStep load.actualEntry off s dst (v >>> imm.toNat)) ∧
-      At (a := a) load (regStep load.actualEntry off s dst (v >>> imm.toNat)) (off + instructionWidth off) := by
+      At (origin := origin) (a := a) load (regStep load.actualEntry off s dst (v >>> imm.toNat)) (off + instructionWidth off) := by
   apply one_reg entry h site dec writes _ (Or.inl allow)
   unfold executeLeaf
   rw [encoding]

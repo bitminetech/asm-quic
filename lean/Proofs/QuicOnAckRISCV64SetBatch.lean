@@ -34,8 +34,8 @@ theorem orReg (s : RAMMachine) (lhs rhs : regidx) (rd : Nat) (x y : Address)
   erw [xregWrite _ rd known _]
   rfl
 
-theorem one_or {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
-    {s : RAMMachine} {off lhs rhs dst : Nat} (h : At (a := a) load s off) (site : off ∈ rvSites)
+theorem one_or {origin : RAMMachine} {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
+    {s : RAMMachine} {off lhs rhs dst : Nat} (h : At (origin := origin) (a := a) load s off) (site : off ∈ rvSites)
     {op : instruction} (dec : (decodeAt off).run s = .ok op s)
     (leftKnown : ReadableReg lhs) (rightKnown : ReadableReg rhs) (writes : WritesReg dst) (allow : duringCall (xreg dst))
     (x y : Address) (left : HasWord s lhs x) (right : HasWord s rhs y)
@@ -43,7 +43,7 @@ theorem one_or {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
       r (BitVec.ofNat 5 dst), .OR)) :
     let t := regStep load.actualEntry off s dst (x ||| y)
     Runs a [observe (address load.actualEntry off) off s] s t ∧
-      At (a := a) load t (off + instructionWidth off) := by
+      At (origin := origin) (a := a) load t (off + instructionWidth off) := by
   apply one_reg entry h site dec writes _ (Or.inl allow)
   unfold executeLeaf
   rw [encoding]

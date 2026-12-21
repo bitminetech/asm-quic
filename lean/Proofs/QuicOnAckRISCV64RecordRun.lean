@@ -18,6 +18,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 7000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -63,7 +64,7 @@ structure RecordEvidence (a : Invocation) (k : Pass) (value : Address) (s t : RA
   present : RetainsRegs s t
   mem : t.mem = (patch s (a.physical (recordOut .linuxRV a.b)) 8 value).mem
 
-theorem AtRecord.run (h : AtRecord a m slots k i s) (e : Loaded l a) (z : RecordImage a)
+theorem AtRecord.run (h : AtRecord (origin := origin) a m slots k i s) (e : Loaded l a) (z : RecordImage a)
     (scan : Scannable a.b m i) (rest : Children RAMMachine) :
     ∃ t, Route engine .linuxRV a.b (spaceChildren a (recordChildren a rest))
       [.nested .recordAt (.inr (.inl (recordTrace a.b k)))] s t ∧ RecordEvidence a k (recordInput a.b m i).word s t := by

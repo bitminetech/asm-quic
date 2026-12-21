@@ -32,8 +32,8 @@ def localSlots (a : Invocation) (q : Request) (k : SpaceID) (m : Bytes) (z : Evi
   | some w => (112,w)::stageSlots a q k m z.flags
 
 structure Sweep (l : Load .linuxRV) (a : Invocation) (q : Request) (k : SpaceID) (m u : Bytes)
-    (z : Evidence) (s : RAMMachine) (i : Nat) : Prop where
-  active : Active l a q s i
+    (z : Evidence) (s : RAMMachine) (i : Nat) (origin : RAMMachine := a.initial) : Prop where
+  active : Active (origin := origin) l a q s i
   bank : Installed .linuxRV a.b u (bytes a s) (localSlots a q k m z)
   batch : HasWord s 23 z.flags
   selected : HasWord s 24 (k.ptr a.b)

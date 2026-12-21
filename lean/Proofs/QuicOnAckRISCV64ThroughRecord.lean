@@ -15,6 +15,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 22000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -27,14 +28,14 @@ def recordRoute (α : Type) (a : Invocation) (k : Pass) :
 theorem lookupRecord (e : Loaded l a) (z : RecordImage a) (rest : Children RAMMachine)
     {q : Request} {m : Bytes} {slots : List (Nat × Address)} (k : Pass)
     {i : Address} (scan : Scannable a.b m i)
-    (act : Active l a q s (callOffset k.call))
+    (act : Active (origin := origin) l a q s (callOffset k.call))
     (bank : Installed .linuxRV a.b m (bytes a s) (recordSlots slots i))
     (fresh : ∀ d ∈ slots.map Prod.fst, 168+8 ≤ d ∨ d+8 ≤ 168)
     (conn : HasWord s 10 a.b.connection)
     (arg : HasWord s 11 (recordIn .linuxRV a.b))
     (out : HasWord s 12 (recordOut .linuxRV a.b)) :
     ∃ t, Route engine .linuxRV a.b (spaceChildren a (recordChildren a rest)) (recordRoute rest.Log a k) s t ∧
-      Active l a q t (callOffset k.call + 4) ∧
+      Active (origin := origin) l a q t (callOffset k.call + 4) ∧
       Installed .linuxRV a.b m (bytes a t) ((168,(recordInput a.b m i).word)::slots) ∧
       (∀ v, HasWord s 22 v → HasWord t 22 v) ∧ (∀ v, HasWord s 23 v → HasWord t 23 v) ∧
       (∀ v, HasWord s 24 v → HasWord t 24 v) := by

@@ -15,6 +15,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 28000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 def callOffset : Call → Nat
@@ -49,11 +50,11 @@ theorem callScope (e : Loaded l a) (j : Call) :
   refine Scoped.cons (e.geometry.observed (d := callOffset j)
     (by change callOffset j + _ ≤ 752; omega) fw.1 noAccess) .empty
 
-theorem invokePath (j : Call) (e : Loaded l a) (atCall : At (a := a) l s (callOffset j))
+theorem invokePath (j : Call) (e : Loaded l a) (atCall : At (origin := origin) (a := a) l s (callOffset j))
     (dest : (a.b.child j.kind).toNat % 4 = 0) :
     let t := callStep l.actualEntry (callOffset j) (a.b.child j.kind) s
     Path engine .linuxRV a.b [callEvent a.b j] s t ∧
-      t.regs.get? .PC = some (a.b.child j.kind) ∧ CallFrame a t ∧
+      t.regs.get? .PC = some (a.b.child j.kind) ∧ CallFrame (origin := origin) a t ∧
       t.regs.get? .x1 = some (resume a.b j) := by
   cases j
   · have target : a.b.entry + (-3328) = a.b.child (Call.choose).kind :=

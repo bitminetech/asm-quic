@@ -17,6 +17,7 @@ open Quic.HeapAlloc.Registered (offset_nat)
 set_option maxRecDepth 50000
 set_option maxHeartbeats 7000000
 
+variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
@@ -28,18 +29,18 @@ variable {m : Bytes}
 variable {slots : List (Nat × Address)}
 
 structure Launched (a : Invocation) (m : Bytes) (slots : List (Nat × Address))
-    (j : Call) (s : RAMMachine) : Prop where
-  frame : CallFrame a s
+    (j : Call) (s : RAMMachine) (origin : RAMMachine := a.initial) : Prop where
+  frame : CallFrame (origin := origin) a s
   bank : Installed .linuxRV a.b m (bytes a s) slots
   pc : s.regs.get? .PC = some (a.b.child j.kind)
   sp : HasWord s 2 (childSP .linuxRV a.b)
   link : s.regs.get? .x1 = some (resume a.b j)
 
-theorem launch {q : Request} (j : Call) (e : Loaded l a) (act : Active l a q s (callOffset j))
+theorem launch {q : Request} (j : Call) (e : Loaded l a) (act : Active (origin := origin) l a q s (callOffset j))
     (bank : Installed .linuxRV a.b m (bytes a s) slots)
     (dest : (a.b.child j.kind).toNat % 4 = 0) :
     let t := callStep l.actualEntry (callOffset j) (a.b.child j.kind) s
-    Path engine .linuxRV a.b [callEvent a.b j] s t ∧ Launched a m slots j t := by
+    Path engine .linuxRV a.b [callEvent a.b j] s t ∧ Launched (origin := origin) a m slots j t := by
   intro t
   obtain ⟨path,pc,f,ret⟩ := invokePath j e act.atSite dest
   have sp : HasWord s 2 (childSP .linuxRV a.b) := by
