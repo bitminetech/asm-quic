@@ -715,6 +715,10 @@ Returns `QUIC_OK`, including when notifications have to wait for more room.
 
 The [Lean reference](../../lean/Reference/QuicConnTell.lean) specifies the notification order, encoded bytes and updated cursor. The [linked tests](../../tests/verification/check_conn_tell_linked_vectors.py) compare the resulting arena and action storage against [Lean records](../../tests/verification/QuicConnTellReferenceVectors.lean).
 
+### Proofs
+
+- The `equal` statements cover connection events, stream traversal and release, action bytes and paired execution traces on all seven targets. [x86-64](../../lean/Expected/QuicConnTellX86Machine.lean) · [ARM64](../../lean/Expected/QuicConnTellARM64Machine.lean) · [RV64](../../lean/Expected/QuicConnTellRISCV64Machine.lean) · [Assumptions and checks](../formal/quic-conn-tell.md)
+
 ## Function `quic_conn_deadline`
 
 Accumulates the earliest wakeup for one connection.

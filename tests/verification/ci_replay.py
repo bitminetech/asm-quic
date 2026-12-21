@@ -42,6 +42,7 @@ import check_stream_frame_linked as stream_frame
 import check_stream_out_linked as stream_out
 import check_frames_out_linked as frames_out
 import check_stream_tell_linked as stream_tell
+import check_conn_tell_linked as conn_tell
 import check_packet_build_linked as packet_build
 import check_app_frames_linked as app_frames
 import check_connection_transitions as transitions
@@ -997,7 +998,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
+    if name in ("ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
     if name in ("CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Complete"
@@ -1088,7 +1089,7 @@ def expected_module_name(name, suffix):
         return "QuicRecordSent" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "FrameClose":
         return "QuicFrameClose" + suffix.replace("X86_64", "X86") + "Machine"
-    if name in ("StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    if name in ("ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Machine"
     if name == "OnResetStream":
         return "QuicOnResetStream" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1325,6 +1326,13 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_stream_tell_linked.py",
                        "tests/verification/check_stream_tell_linked_vectors.py",
                        "tests/verification/tp_linked_core.py"])
+    if name == "ConnTell":
+        inputs.extend(["tests/verification/QuicConnTellReferenceVectors.lean",
+                       "tests/verification/quic_conn_tell_vectors.c",
+                       "tests/verification/check_conn_tell_linux.sh",
+                       "tests/verification/check_conn_tell_linked.py",
+                       "tests/verification/check_conn_tell_linked_vectors.py",
+                       "tests/verification/tp_linked_core.py"])
     if name == "PacketBuild":
         inputs.extend(["tests/verification/QuicPacketBuildReferenceVectors.lean",
                        "tests/verification/quic_packet_build_vectors.c",
@@ -1474,6 +1482,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "StreamTell":
         model, registrations = stream_tell.extract(job, isa)
         placements = stream_tell.check(args, manifest, model, registrations, prior)
+    elif name == "ConnTell":
+        model, registrations = conn_tell.extract(job, isa)
+        placements = conn_tell.check(args, manifest, model, registrations, prior)
     elif name == "PacketBuild":
         model, registrations = packet_build.extract(job, isa)
         placements = packet_build.check(args, manifest, model, registrations, prior)
