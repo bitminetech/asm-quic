@@ -1,3 +1,4 @@
+import Expected.QuicConnTellVisitCall
 import Proofs.QuicConnTellValid
 import Proofs.QuicStreamFreeDirectory
 import Expected.QuicConnTellShared
@@ -44,12 +45,6 @@ theorem Pending.focus (src : Pending l h tx prior (x::xs)) :
   exact ⟨⟨⟨b.connBound,b.ownerBound,b.streamBound,b.extent⟩,
     ⟨f.connTable,f.connCount,f.streamTable,f.streamCount,f.live⟩,
     src.unique,relabel src.links _ _ _⟩,owns.send,owns.receive,(splitBlocks src).1⟩
-
-def visitor (p : Profile) (b : Buffers) (ret : Address)
-    (child : StreamTell.Registered.Callee → Address)
-    (prior : List Nat) (x : Stream) (xs : List Stream) : StreamTell.Registered.Buffers :=
-  ⟨b.child .streamTell,childSP p b,ret,b.arena,scratchAt p b 16,b.actions,scratchAt p b 40,
-    b.extent,b.capacity,b.layout.focus prior x.index (xs.map Stream.index),child⟩
 
 variable {p : Profile} {b : Buffers} {ret : Address} {child : StreamTell.Registered.Callee → Address}
     {q : Request} {c : Cursor}
