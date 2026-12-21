@@ -346,6 +346,15 @@
 .set QDG_LEN, 0
 .set QDG_DATA, 8
 
+/* quic_packet_build(state, request, datagram, packet).
+ * Contract: docs/reference/packets.md#function-quic_packet_build.
+ * The connection word aliases the expired history request in quic_datagram.
+ */
+.set QPB_CONN, 0                        /* connection offset from state */
+.set QPB_SPACE, 8                       /* packet number space ID */
+.set QPB_START, 16                      /* packet offset in the datagram */
+.set QPB_REQUEST_SIZE, 24
+
 /* quic_frames_out(state, request, packet, datagram, advance).
  * Contract: docs/reference/packets.md#function-quic_frames_out.
  */
@@ -356,7 +365,7 @@
 
 /* quic_record_sent(state, request): docs/reference/recovery.md#function-quic_record_sent.
  * After sealing, the packet builder reuses the expired payload count and
- * length pointer as the connection offset and sealed size. */
+ * length field offset as the connection offset and sealed size. */
 .set QRS_CONN, 0
 .set QRS_PN, 8
 .set QRS_SPACE, 16

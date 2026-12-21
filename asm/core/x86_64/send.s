@@ -9,14 +9,14 @@
 .set TAG_LEN, 16
 
 /* One packet of the datagram being built, PK_SIZE bytes on the stack of quic_datagram. */
-.set PK_START, 0                        /* its first byte */
+.set PK_START, 0                        /* byte offset from datagram base */
 .set PK_HEADER, 8                       /* header bytes */
 .set PK_PAYLOAD, 16                     /* payload bytes */
 .set PK_PN, 24
 .set PK_SPACE, 32
 .set PK_FLAGS, 40                       /* SRF_* */
 .set PK_NREFS, 48
-.set PK_LEN_AT, 56                      /* the 2-byte Length field of a long header, or 0 */
+.set PK_LEN_AT, 56                      /* datagram offset of the long Length field, or 0 */
 .set PK_REFS, 64                        /* SR_MAX_FRAMES refs */
 .set PK_SIZE, 64 + 16 * SR_MAX_FRAMES
 
@@ -164,8 +164,9 @@ END_FUNCTION quic_conn_output
  */
 .set DGM_PACKETS, 0
 .set DGM_HISTORY_REQUEST, 3 * PK_SIZE
-.set DGM_OUTCOME, DGM_HISTORY_REQUEST + QHR_SIZE
-.set DGM_FRAME, DGM_OUTCOME + 16
+.set DGM_BUILD, DGM_HISTORY_REQUEST
+.set DGM_OUTCOME, DGM_BUILD + QPB_REQUEST_SIZE
+.set DGM_FRAME, DGM_OUTCOME + 8
 LOCAL_FUNCTION quic_datagram
     ENTER   SPACE_PTR_LOCALS, DGM_FRAME
     cmpq    $MAX_DATAGRAM, QDG_MAX(%rsi)
@@ -216,32 +217,35 @@ LOCAL_FUNCTION quic_datagram
     cmpq    $0, X24(%rsp)
     je      9f
     jmp     3f
-13: mov     %rbp, %rdx
-    sub     %r13, %rdx
-    add     %r12, %rdx
-    imul    $PK_SIZE, X24(%rsp), %rcx
-    lea     (32 + DGM_PACKETS)(%rsp,%rcx), %rcx
+13: mov     %r13, %rdx
+    sub     %rbp, %rdx
+    lea     (32 + DGM_BUILD)(%rsp), %rsi
     mov     X23(%rsp), %rdi
-    mov     %r13, %rsi
-    call    quic_packet_build
-    test    %rax, %rax
-    jz      2f
+    mov     %rdi, QPB_SPACE(%rsi)
+    mov     %rdx, QPB_START(%rsi)
     imul    $PK_SIZE, X24(%rsp), %rcx
     lea     (32 + DGM_PACKETS)(%rsp,%rcx), %rcx
-    mov     PK_HEADER(%rcx), %rax
-    add     PK_PAYLOAD(%rcx), %rax
+    mov     %r15, %rdi
+    mov     %rbp, %rdx
+    call    quic_packet_build
+    imul    $PK_SIZE, X24(%rsp), %rcx
+    lea     (32 + DGM_PACKETS)(%rsp,%rcx), %rcx
+    mov     PK_PAYLOAD(%rcx), %rax
+    test    %rax, %rax
+    je      2f
+    add     PK_HEADER(%rcx), %rax
     add     $TAG_LEN, %rax
     add     %rax, %r13
     incq    X24(%rsp)
-    xor     %eax, %eax
-    testq   $SRF_ELICIT, PK_FLAGS(%rcx)
-    setne   %al
+    mov     PK_FLAGS(%rcx), %eax
+    shr     $1, %eax                      /* SRF_ELICIT is bit 1 */
+    and     $1, %eax
     add     %rax, X26(%rsp)
     cmpq    $SPACE_INITIAL, X23(%rsp)
     jne     2f
     cmpq    $0, C_ROLE(%rbx)
     je      11f
-    testq   $SRF_ELICIT, PK_FLAGS(%rcx)
+    testb   $SRF_ELICIT, PK_FLAGS(%rcx)
     jz      2f
 11: movq    $1, X25(%rsp)
 2:  incq    X23(%rsp)
@@ -262,9 +266,7 @@ LOCAL_FUNCTION quic_datagram
     lea     (32 + DGM_PACKETS)(%rsp,%rax), %rax
     mov     %rcx, SC_FRAME(%r14)
     mov     %rax, (SC_FRAME + 8)(%r14)
-    mov     PK_START(%rax), %rdi
-    add     PK_HEADER(%rax), %rdi
-    add     PK_PAYLOAD(%rax), %rdi
+    lea     -TAG_LEN(%r13), %rdi            /* pad before the last tag */
     mov     %rcx, %rsi
     ZERO_BYTES 0, DGM_FRAME, 1                       /* PADDING frames */
     mov     SC_FRAME(%r14), %rcx
@@ -279,6 +281,7 @@ LOCAL_FUNCTION quic_datagram
     imul    $PK_SIZE, %rax, %rax
     lea     (32 + DGM_PACKETS)(%rsp,%rax), %rdi
     mov     %rdi, X26(%rsp)
+    mov     %rbp, %rsi
     call    quic_packet_finish
     mov     C_SENT_CAP(%rbx), %rax
     shl     $7, %rax
@@ -312,7 +315,7 @@ LOCAL_FUNCTION quic_datagram
 END_FUNCTION quic_datagram
 
 /*
- * quic_packet_finish(packet): the Length of a long header, then protection,
+ * quic_packet_finish(packet, datagram): the Length of a long header, then protection,
  * then the record of an ack-eliciting or padded packet. A client drops its
  * Initial keys when it sends its first Handshake packet (RFC 9001 section 4.9.1).
  * rbp the packet, r12 the space record, r13 the packet size.
@@ -320,17 +323,17 @@ END_FUNCTION quic_datagram
 LOCAL_FUNCTION quic_packet_finish
     ENTER   SPACE_PTR_LOCALS, 32, 2
     mov     %rdi, %rbp
-    mov     PK_LEN_AT(%rbp), %rdi
-    test    %rdi, %rdi
+    mov     %rsi, %r13
+    cmpq    $0, PK_LEN_AT(%rbp)
     jz      1f
     mov     PK_PAYLOAD(%rbp), %rsi
     add     $(PN_LEN + TAG_LEN), %rsi
     mov     %rsi, 32(%rsp)
-    mov     %rdi, 48(%rsp)
     lea     32(%rsp), %rdi
     lea     40(%rsp), %rsi
     call    quic_vput2
-    mov     48(%rsp), %rax
+    mov     PK_LEN_AT(%rbp), %eax
+    add     %r13, %rax
     mov     40(%rsp), %cl
     mov     %cl, 0(%rax)
     mov     41(%rsp), %cl
@@ -340,6 +343,7 @@ LOCAL_FUNCTION quic_packet_finish
     mov     %rax, %r12
     lea     SP_TX_KEYS(%r12), %rdi
     mov     PK_START(%rbp), %rsi
+    add     %r13, %rsi
     mov     PK_HEADER(%rbp), %rdx
     mov     PK_PAYLOAD(%rbp), %rcx
     mov     PK_PN(%rbp), %r8
@@ -379,25 +383,26 @@ END_FUNCTION quic_packet_finish
 /* ---------------------------------------------------------------- Packets */
 
 /*
- * quic_packet_build(space, dst, room, packet) -> 1 when a packet of the space
- * with at least one frame is built at dst, unprotected, with room for its
- * tag; else 0 and nothing is kept. The packet fields go to packet.
- * rbp space, r12 dst, r13 room, r14 packet, X24 position, X25 token length,
- * X26 the space record.
+ * quic_packet_build(state, request, datagram, packet) -> QUIC_OK.
+ * Use offsets for the packet start and long header Length field. A zero
+ * payload leaves the packet number available for a later send.
  */
 LOCAL_FUNCTION quic_packet_build
     ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, 48
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
+    mov     %rdi, %r15
+    mov     QPB_CONN(%rsi), %rbx
+    add     %r15, %rbx
+    mov     QPB_SPACE(%rsi), %rbp
+    mov     QPB_START(%rsi), %r12
     mov     %rdx, %r13
     mov     %rcx, %r14
-    mov     %rbp, %rsi
-    SPACE_PTR 0, 48
+    SPACE_PTR 0, 48, %rbp
     mov     %rax, X26(%rsp)
     mov     %r14, %rdi
     mov     $PK_SIZE, %esi
     ZERO_BYTES SPACE_PTR_LOCALS, 48
     mov     %r12, PK_START(%r14)
+    add     %r13, %r12
     mov     %rbp, PK_SPACE(%r14)
     mov     X26(%rsp), %rcx
     mov     SP_NEXT_PN(%rcx), %rcx
@@ -416,7 +421,7 @@ LOCAL_FUNCTION quic_packet_build
     movb    %dl, 5(%rdi)
     add     $6, %rdi
     lea     (C_RCID + QUIC_CID_ID)(%rbx), %rsi
-    COPY_BYTES SPACE_PTR_LOCALS, 48
+    MOVE_BYTES_FORWARD
     movb    $8, (%rax)
     mov     C_LCID(%rbx), %rcx
     mov     %rcx, 1(%rax)
@@ -428,7 +433,11 @@ LOCAL_FUNCTION quic_packet_build
     cmpq    $0, C_ROLE(%rbx)
     jne     12f
     mov     C_TOKEN_LEN(%rbx), %rsi
-12: mov     %rsi, X25(%rsp)
+12: lea     (MAX_DATAGRAM - TAG_LEN - 8)(%r13), %rcx
+    sub     %rax, %rcx                      /* reserve token width, Length and packet number */
+    cmp     %rcx, %rsi
+    ja      8f
+    mov     %rsi, X25(%rsp)
     mov     %rax, %rdi
     QUIC_VPUT_WIRE 32
     mov     %rax, X24(%rsp)
@@ -438,10 +447,12 @@ LOCAL_FUNCTION quic_packet_build
     mov     C_TOKEN(%rbx), %rsi
     add     %r15, %rsi
     mov     X25(%rsp), %rdx
-    COPY_BYTES SPACE_PTR_LOCALS, 48
+    MOVE_BYTES_FORWARD
     mov     %rax, X24(%rsp)
 1:  mov     X24(%rsp), %rax                 /* Length: written when the payload is known */
-    mov     %rax, PK_LEN_AT(%r14)
+    mov     %rax, %rcx
+    sub     %r13, %rcx
+    mov     %rcx, PK_LEN_AT(%r14)
     add     $2, %rax
     mov     %rax, X24(%rsp)
     jmp     3f
@@ -452,7 +463,7 @@ LOCAL_FUNCTION quic_packet_build
     inc     %rdi
     mov     (C_RCID + QUIC_CID_LENGTH)(%rbx), %rdx
     lea     (C_RCID + QUIC_CID_ID)(%rbx), %rsi
-    COPY_BYTES SPACE_PTR_LOCALS, 48
+    MOVE_BYTES_FORWARD
     mov     %rax, X24(%rsp)
 3:  mov     PK_PN(%r14), %rax
     bswap   %eax
@@ -462,7 +473,7 @@ LOCAL_FUNCTION quic_packet_build
     mov     %rdx, %rax
     sub     %r12, %rax
     mov     %rax, PK_HEADER(%r14)
-    lea     -MAX_DATAGRAM(%r12,%r13), %rcx
+    mov     %r13, %rcx
     sub     %rcx, %rdx
     mov     %rdx, (32 + QFO_START)(%rsp)
     mov     %rbx, %rax
@@ -482,11 +493,10 @@ LOCAL_FUNCTION quic_packet_build
     mov     %rax, PK_PAYLOAD(%r14)
     mov     X26(%rsp), %rcx
     incq    SP_NEXT_PN(%rcx)
-    mov     $1, %eax
-    jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 48
+    LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 48
 END_FUNCTION quic_packet_build
+    .space  112, 0  /* Keep following linked helpers at their established addresses. */
 
 /*
  * quic_may_elicit(connection, packet_fields, space_flags, needs_ref, allowed)

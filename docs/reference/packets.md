@@ -1227,14 +1227,15 @@ Protects and records a built packet.
 ### Signature
 
 ```
-quic_packet_finish(packet)
+quic_packet_finish(packet, datagram)
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `packet` | input | the packet fields |
+| `packet` | in/out | 160-byte packet record, with datagram offsets for the packet start and long header Length |
+| `datagram` | in/out | Aligned 1,200-byte datagram containing the packet and space for its tag |
 
 ### Function does
 
@@ -1249,7 +1250,7 @@ quic_packet_finish(packet)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -1257,35 +1258,49 @@ quic_packet_finish(packet)
 - Symbol: `quic_packet_finish`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `packet`.
+- Argument order: `packet`, `datagram`.
 
 ## Function `quic_packet_build`
 
-Builds one packet.
+Builds the unprotected header and frames of one packet.
 
 ### Signature
 
 ```
-quic_packet_build(space, dst, room, packet) -> built
+quic_packet_build(state, request, datagram, packet) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
-| `dst` | output | `room` bytes |
-| `room` | input | u64 |
-| `packet` | output | the packet fields |
+| `state` | in/out | State arena with the connection, number spaces, Retry token and frame data |
+| `request` | input | Three little-endian u64 words giving the connection offset from state, space ID and start offset from the datagram base |
+| `datagram` | in/out | Aligned 1,200-byte datagram, including earlier coalesced packets |
+| `packet` | output | 160-byte packet record |
+
+### Returns
+
+- Returns `QUIC_OK`. A nonzero payload count at byte 16 identifies a built packet.
+
+### Caller must
+
+- Supply stable, 8-byte-aligned, nonwrapping regions. Keep writable regions exclusive and disjoint from each other, the request, code, constants and the callee stack, including physical aliases.
+- Supply a live connection with a destination ID of at most 20 bytes, an eight-byte local ID, public client or server role and key phase 0 or 1. Provide readable Retry token storage for a nonempty client token.
+- Select space 0 (Initial), 1 (Handshake) or 2 (Application), a next packet number below 2^62 and a start offset at most 1,104. Meet the arena, scheduling and queue requirements of [the frame writer](#function-quic_frames_out).
+- Treat offsets, sizes, space ID, role, key phase, packet number, packet record and frame scheduling data as public. Protect identifiers, token bytes, frame payloads and unused datagram room. Only send a packet after filling the Length where applicable and applying packet protection.
 
 ### Function does
 
-- Writes the header with a 4-byte packet number, then the frames, leaving room for the tag.
-- Returns 1 when the packet holds a frame, else 0 and nothing is kept.
+- Initializes the record with the start offset, header and payload sizes, packet number and space at bytes 0, 8, 16, 24 and 32. The flags, reference count and datagram offset of Length occupy bytes 40, 48 and 56. The last 96 bytes hold up to six recovery references.
+- Writes the destination ID in each header. A long header also carries version 1, the local ID and, for Initial, the client's Retry token or an empty token. Reserves two bytes for Length in a long header and records zero for the Length offset in a short header.
+- Limits the Initial token to 1,161 bytes minus the start offset and destination ID length. A larger token leaves only the long header through the local ID in provisional room, with zero header and payload counts. No frame work or packet number is consumed.
+- Writes the low four packet number bytes in network order. Invokes the frame writer after the header with 16 bytes reserved for the tag. Increments the space's next packet number exactly when the writer reports a nonempty payload.
 
 ### Function never
 
-- Makes an OS call.
+- Changes earlier packets or the reserved tag room, retains argument pointers or makes an OS call.
+- Commits an empty packet. Header and provisional frame bytes may remain in unused room.
 
 ### Limits
 
@@ -1296,9 +1311,11 @@ quic_packet_build(space, dst, room, packet) -> built
 - Role: L0.
 - Symbol: `quic_packet_build`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Passes the state, a stack request, the packet, the aligned datagram base and a stack result word to `quic_frames_out`.
-- Argument order: `space`, `dst`, `room`, `packet`.
+- Argument order: `state`, `request`, `datagram`, `packet`.
+
+### Reference
+
+- [Header construction, frame selection and packet number commitment](../../lean/Reference/QuicPacketBuild.lean).
 
 ## Function `quic_may_elicit`
 
