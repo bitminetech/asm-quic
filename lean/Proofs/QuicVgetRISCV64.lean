@@ -1,5 +1,5 @@
 import Proofs.QuicVgetRISCV64Decode
-import Proofs.RISCV64WordRAM
+import Proofs.RISCV64RegisterPresence
 import Proofs.QuicVgetReference
 
 noncomputable section
@@ -291,16 +291,22 @@ private theorem const10 (s : RAMMachine) (imm : BitVec 12) :
   rfl
 
 private def Kept (s t : RAMMachine) : Prop :=
-  ∀ r : Register, r ≠ .PC → r ≠ .nextPC → r ≠ .x10 → r ≠ .x13 → r ≠ .x14 →
-    r ≠ .x15 → r ≠ .x16 → r ≠ .x17 → t.regs.get? r = s.regs.get? r
+  (∀ r : Register, r ≠ .PC → r ≠ .nextPC → r ≠ .x10 → r ≠ .x13 → r ≠ .x14 →
+    r ≠ .x15 → r ≠ .x16 → r ≠ .x17 → t.regs.get? r = s.regs.get? r) ∧ RetainsRegs s t
+
+private def Complete (c : Context) (t : RAMMachine) : Prop :=
+  t.regs.get? .PC = some c.target ∧
+  t.regs.get? .x10 = some (statusWord (available c) (readByte c) c.input) ∧ Kept c.initial t
 
 private theorem keptTrans {s t u : RAMMachine} (a : Kept s t) (b : Kept t u) : Kept s u := by
+  refine ⟨?_,fun r hr => b.2 r (a.2 r hr)⟩
   intro r hp hn h10 h13 h14 h15 h16 h17
-  exact (b r hp hn h10 h13 h14 h15 h16 h17).trans (a r hp hn h10 h13 h14 h15 h16 h17)
+  exact (b.1 r hp hn h10 h13 h14 h15 h16 h17).trans (a.1 r hp hn h10 h13 h14 h15 h16 h17)
 
 private theorem keptPut (s : RAMMachine) (r : Register) (v : RegisterType r)
     (scratch : r = .PC ∨ r = .nextPC ∨ r = .x10 ∨ r = .x13 ∨ r = .x14 ∨ r = .x15 ∨ r = .x16 ∨ r = .x17) :
     Kept s (put s r v) := by
+  refine ⟨?_,(RetainsRegs.refl s).set r v⟩
   intro q hp hn h10 h13 h14 h15 h16 h17
   apply read_put_other
   rcases scratch with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> assumption
@@ -377,7 +383,7 @@ private theorem executeError (c : Context) (e : Entry c) (s : RAMMachine) (ready
 
 private theorem executeEmpty (c : Context) (e : Entry c) (empty : available c = 0#64) :
     ∃ t, Fetched c.base c.initial (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
-      NormalReturn c t ∧ (expectedTrace c).length ≤ expectedSteps := by
+      Complete c t ∧ (expectedTrace c).length ≤ expectedSteps := by
   let a := after c.initial (addr c 2) .x15 (available c)
   let s := branchState a (addr c 4) (addr c 56) true
   have ha := firstBranch c e
@@ -642,10 +648,10 @@ private theorem classify (c : Context) (e : Entry c) (nonzero : available c ≠ 
 private theorem executeShort (c : Context) (e : Entry c) (nz : available c ≠ 0#64)
     (short : (available c).toNat < selectedWidth c) :
     ∃ t, Fetched c.base c.initial (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
-      NormalReturn c t ∧ (expectedTrace c).length ≤ expectedSteps := by
+      Complete c t ∧ (expectedTrace c).length ≤ expectedSteps := by
   obtain ⟨s, data, pre⟩ := classify c e nz
   have ready : Ready c s 56 := by simpa only [if_pos short] using data.ready
-  have link := (data.kept .x1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans e.link
+  have link := (data.kept.1 .x1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans e.link
   obtain ⟨t, tail, mem, pc, status, regs⟩ := executeError c e s ready link
   have shape : expectedTrace c = prefixTrace c ++ [event c 56, event c 58] := by
     simp [expectedTrace, path, nz, Nat.not_le_of_lt short, prefixTrace, event]
@@ -678,6 +684,7 @@ private def stored (s : RAMMachine) (pc physical word : Address) : RAMMachine :=
   put (patchWord (put s .nextPC pc) physical word) .PC pc
 
 private theorem storedKept (s : RAMMachine) (pc physical word : Address) : Kept s (stored s pc physical word) := by
+  refine ⟨?_,(((RetainsRegs.refl s).set .nextPC pc).wordStore physical word).set .PC pc⟩
   intro r hp hn _ _ _ _ _ _
   simp [stored, patchRegs, read_put_other, hp, hn]
 
@@ -765,7 +772,7 @@ private theorem setup (c : Context) (e : Entry c) (s : RAMMachine) (data : Class
   let a := stored s (addr c 24) c.physical w
   let u := after a (addr c 28) .x15 (firstPayload (readByte c c.input))
   have ready : Ready c s 22 := by simpa only [if_neg (Nat.not_lt_of_ge fit)] using data.ready
-  have out := (data.kept .x12 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans e.outputReg
+  have out := (data.kept.1 .x12 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans e.outputReg
   let p := put s .nextPC (addr c 24)
   have src : (rX_bits (reg 14)).run p = .ok w p := by
     have h := (read_put_other s .nextPC .x14 (addr c 24) (by decide)).trans data.width
@@ -1007,7 +1014,7 @@ private theorem finish (c : Context) (e : Entry c) (s : RAMMachine) (w : Nat)
     (branchMem _ _ _ true).trans inv.mem
   have b15 : b.regs.get? .x15 = some value :=
     (branchRegs _ _ _ _ .x15 (by decide) (by decide)).trans inv.acc
-  have b12 := (bk .x12 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans e.outputReg
+  have b12 := (bk.1 .x12 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans e.outputReg
   let p := put b .nextPC (addr c 52)
   have src : (rX_bits (reg 15)).run p = .ok value p := by
     have hh := (read_put_other b .nextPC .x15 (addr c 52) (by decide)).trans b15
@@ -1030,7 +1037,7 @@ private theorem finish (c : Context) (e : Entry c) (s : RAMMachine) (w : Nat)
   have qr : Ready c q 54 ∧ Prefix c a q [event c 52] := aluWrite e 52 2 sr.1 (by decide) _ rfl .x10 0#64
     (by simp [ScratchRegister]) (by decide) (by decide) (const10 _ 0)
   have qk : Kept c.initial q := keptTrans (keptTrans bk (storedKept _ _ _ _)) (keptAfter _ _ .x10 _ (by simp))
-  have link := (qk .x1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans e.link
+  have link := (qk.1 .x1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans e.link
   have ret : Prefix c q t [event c 54] := linkReturn e 54 qr.1 (by decide) rfl (by decide) (by decide) link
   refine ⟨t, ?_, ?_, read_put _ _ _, ?_, keptTrans qk (keptBranch _ _ _ true)⟩
   · exact branch.2 (sr.2 (qr.2 (ret (.done _))))
@@ -1072,7 +1079,7 @@ private theorem loopTrace_eq (c : Context) (start count : Nat) :
 private theorem executeSuccess (c : Context) (e : Entry c) (nz : available c ≠ 0#64)
     (fits : selectedWidth c ≤ (available c).toNat) :
     ∃ t, Fetched c.base c.initial (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
-      NormalReturn c t ∧ (expectedTrace c).length ≤ expectedSteps := by
+      Complete c t ∧ (expectedTrace c).length ≤ expectedSteps := by
   let w := selectedWidth c
   have ranges : 1 ≤ w ∧ w ≤ 8 := by
     simpa only [w, widthEq c nz] using width_bounds (readByte c c.input)
@@ -1099,13 +1106,25 @@ private theorem executeSuccess (c : Context) (e : Entry c) (nz : available c ≠
     simp [prefixTrace, setupTrace, len, expectedSteps]
     omega
 
-private theorem contract : Contract := by
-  intro c e
+private theorem complete (c : Context) (e : Entry c) :
+    ∃ t, Fetched c.base c.initial (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
+      Complete c t ∧ (expectedTrace c).length ≤ expectedSteps := by
   by_cases hz : available c = 0#64
   · exact executeEmpty c e hz
   by_cases fits : selectedWidth c ≤ (available c).toNat
   · exact executeSuccess c e hz fits
   · exact executeShort c e hz (Nat.lt_of_not_ge fits)
+
+theorem runWithRegisters (c : Context) (e : Entry c) :
+    ∃ t, Fetched c.base c.initial (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
+      NormalReturn c t ∧ (expectedTrace c).length ≤ expectedSteps ∧ RetainsRegs c.initial t := by
+  obtain ⟨t,steps,mem,⟨pc,code,regs,present⟩,limit⟩ := complete c e
+  exact ⟨t,steps,mem,⟨pc,code,regs⟩,limit,present⟩
+
+private theorem contract : Contract := by
+  intro c e
+  obtain ⟨t,steps,mem,ret,limit,_⟩ := runWithRegisters c e
+  exact ⟨t,steps,mem,ret,limit⟩
 
 theorem public_trace : PublicTrace := by
   intro a b _ _ base wire count out _ length selector
