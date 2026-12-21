@@ -606,11 +606,8 @@ LOCAL_FUNCTION quic_on_close
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION quic_on_close
-/* Retain the following scheduler's linked entry after reducing the frame. */
-.space 32
-
-/* Retain the next linked entry after shortening the save sequence. */
-.space 4
+/* Preserve the timer entry after passing the notification arguments. */
+.space 24
 
 /* ---------------------------------------------------------------- Connections each step */
 
@@ -632,6 +629,10 @@ LOCAL_FUNCTION quic_connections
     lwu     t0, C_USED(s1)
     beqz    t0, 1b
     call    quic_conn_timers
+    mv      a0, s9
+    addi    a1, sp, (FL + 8)
+    addi    a2, s10, SC_RESERVE
+    ld      a3, SC_ACTIONS(s10)
     call    quic_conn_tell
     ld      t0, C_STATE(s1)
     li      t1, CS_DONE
@@ -798,11 +799,17 @@ LOCAL_FUNCTION quic_phase_start
 END_FUNCTION quic_phase_start
 
 /*
- * quic_conn_tell(): CONNECTED, then the stream actions, then CLOSED or
+ * quic_conn_tell(state, offset, reserve, actions) -> status
+ * CONNECTED, then the stream actions, then CLOSED or
  * DIAL_FAILED, while the action room allows. s1 the connection.
  */
 LOCAL_FUNCTION quic_conn_tell
     ENTER   COPY_LOCALS + STREAM_PTR_LOCALS + 32
+    mv      s9, a0
+    ld      s1, 0(a1)
+    add     s1, s1, s9
+    mv      s3, a2
+    mv      s10, a3
     ld      t0, C_FLAGS(s1)
     andi    t1, t0, CF_TELL
     beqz    t1, 2f
@@ -811,16 +818,16 @@ LOCAL_FUNCTION quic_conn_tell
     ld      t1, C_STATE(s1)
     li      t2, CS_ACTIVE
     bne     t1, t2, 2f
-    ld      a0, SC_ACTIONS(s10)
-    addi    a1, s10, SC_RESERVE
-    addi    a2, s10, SC_ROOM
+    mv      a0, s10
+    mv      a1, s3
+    addi    a2, sp, FL
     call    quic_room
-    ld      a0, SC_ROOM(s10)
+    ld      a0, FL(sp)
     li      t0, QUIC_ACT_CONNECTED_SIZE
     bltu    a0, t0, 9f
     li      a0, QUIC_ACTION_CONNECTED
     li      a1, QUIC_ACT_CONNECTED_SIZE
-    APPEND_ACTION (FL + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
+    APPEND_ACTION (FL + COPY_LOCALS + STREAM_PTR_LOCALS), 9f, 1
     mv      s2, a0
     mv      a0, s9
     mv      a1, s1
@@ -864,11 +871,11 @@ LOCAL_FUNCTION quic_conn_tell
     ld      s2, S_NEXT(a0)
     sub     t0, s1, s9
     sd      t0, (FL + 16)(sp)              # stream offset already at FL + 24
-    ld      t0, SC_RESERVE(s10)
+    ld      t0, 0(s3)
     sd      t0, (FL + 32)(sp)
     mv      a0, s9
     addi    a1, sp, (FL + 16)
-    ld      a2, SC_ACTIONS(s10)
+    mv      a2, s10
     addi    a3, sp, (FL + 40)
     call    quic_stream_tell
     j       3b
@@ -882,30 +889,30 @@ LOCAL_FUNCTION quic_conn_tell
     bnez    t1, 5f
     ld      t1, C_ROLE(s1)
     bnez    t1, 7f                          # a peer's connection that never came up: nothing to tell
-    ld      a0, SC_ACTIONS(s10)
-    addi    a1, s10, SC_RESERVE
-    addi    a2, s10, SC_ROOM
+    mv      a0, s10
+    mv      a1, s3
+    addi    a2, sp, FL
     call    quic_room
-    ld      a0, SC_ROOM(s10)
+    ld      a0, FL(sp)
     li      t0, QUIC_ACT_CLOSED_SIZE
     bltu    a0, t0, 9f
     li      a0, QUIC_ACTION_DIAL_FAILED
     li      a1, QUIC_ACT_CLOSED_SIZE
-    APPEND_ACTION (FL + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
+    APPEND_ACTION (FL + COPY_LOCALS + STREAM_PTR_LOCALS), 9f, 1
     mv      s2, a0
     ld      t0, C_TAG(s1)
     sd      t0, QUIC_ACT_TAG(s2)
     j       6f
-5:  ld      a0, SC_ACTIONS(s10)
-    addi    a1, s10, SC_RESERVE
-    addi    a2, s10, SC_ROOM
+5:  mv      a0, s10
+    mv      a1, s3
+    addi    a2, sp, FL
     call    quic_room
-    ld      a0, SC_ROOM(s10)
+    ld      a0, FL(sp)
     li      t0, QUIC_ACT_CLOSED_SIZE
     bltu    a0, t0, 9f
     li      a0, QUIC_ACTION_CLOSED
     li      a1, QUIC_ACT_CLOSED_SIZE
-    APPEND_ACTION (FL + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
+    APPEND_ACTION (FL + COPY_LOCALS + STREAM_PTR_LOCALS), 9f, 1
     mv      s2, a0
     mv      a0, s9
     mv      a1, s1
@@ -920,9 +927,10 @@ LOCAL_FUNCTION quic_conn_tell
 7:  ld      t0, C_FLAGS(s1)
     andi    t0, t0, ~CF_GONE
     sd      t0, C_FLAGS(s1)
-9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS + 32
+9:  li      a0, 0
+    LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS + 32
 END_FUNCTION quic_conn_tell
-.space 96  /* retain downstream linked entries */
+.space 136  /* retain downstream linked entries */
 
 /*
  * quic_conn_deadline(conn, node, wake) -> status

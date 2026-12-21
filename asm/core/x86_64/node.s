@@ -589,8 +589,6 @@ LOCAL_FUNCTION quic_on_close
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION quic_on_close
-/* Retain the following scheduler's linked entry after reducing the frame. */
-.space 16
 
 /* ---------------------------------------------------------------- Connections each step */
 
@@ -612,6 +610,10 @@ LOCAL_FUNCTION quic_connections
     cmpl    $0, C_USED(%rbx)
     je      1b
     call    quic_conn_timers
+    mov     %r15, %rdi
+    lea     40(%rsp), %rsi
+    lea     SC_RESERVE(%r14), %rdx
+    mov     SC_ACTIONS(%r14), %rcx
     call    quic_conn_tell
     cmpq    $CS_DONE, C_STATE(%rbx)
     jne     2f
@@ -760,12 +762,18 @@ LOCAL_FUNCTION quic_phase_start
 END_FUNCTION quic_phase_start
 
 /*
- * quic_conn_tell(): CONNECTED, then the stream actions, then CLOSED or
+ * quic_conn_tell(state, offset, reserve, actions) -> status
+ * CONNECTED, then the stream actions, then CLOSED or
  * DIAL_FAILED, while the action room allows. rbx the connection,
  * rbp the action, then the next stream.
  */
 LOCAL_FUNCTION quic_conn_tell
     ENTER   COPY_LOCALS + STREAM_PTR_LOCALS + 32
+    mov     %rdi, %r15
+    mov     (%rsi), %rbx
+    add     %r15, %rbx
+    mov     %rdx, %r12
+    mov     %rcx, %r14
     mov     C_FLAGS(%rbx), %rax
     test    $CF_TELL, %rax
     jz      2f
@@ -773,16 +781,16 @@ LOCAL_FUNCTION quic_conn_tell
     jnz     2f
     cmpq    $CS_ACTIVE, C_STATE(%rbx)
     jne     2f
-    mov     SC_ACTIONS(%r14), %rdi
-    lea     SC_RESERVE(%r14), %rsi
-    lea     SC_ROOM(%r14), %rdx
+    mov     %r14, %rdi
+    mov     %r12, %rsi
+    lea     32(%rsp), %rdx
     call    quic_room
-    mov     SC_ROOM(%r14), %rax
+    mov     32(%rsp), %rax
     cmp     $QUIC_ACT_CONNECTED_SIZE, %rax
     jb      9f
     mov     $QUIC_ACTION_CONNECTED, %edi
     mov     $QUIC_ACT_CONNECTED_SIZE, %esi
-    APPEND_ACTION (32 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
+    APPEND_ACTION (32 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f, 1
     mov     %rax, %rbp
     mov     %r15, %rdi
     mov     %rbx, %rsi
@@ -825,11 +833,11 @@ LOCAL_FUNCTION quic_conn_tell
     mov     %rbx, %rcx
     sub     %r15, %rcx
     mov     %rcx, 48(%rsp)                  /* stream offset already at 56 */
-    mov     SC_RESERVE(%r14), %rcx
+    mov     (%r12), %rcx
     mov     %rcx, 64(%rsp)
     mov     %r15, %rdi
     lea     48(%rsp), %rsi
-    mov     SC_ACTIONS(%r14), %rdx
+    mov     %r14, %rdx
     lea     72(%rsp), %rcx
     call    quic_stream_tell
     jmp     3b
@@ -842,30 +850,30 @@ LOCAL_FUNCTION quic_conn_tell
     jnz     5f
     cmpq    $0, C_ROLE(%rbx)
     jne     7f                              /* a peer's connection that never came up: nothing to tell */
-    mov     SC_ACTIONS(%r14), %rdi
-    lea     SC_RESERVE(%r14), %rsi
-    lea     SC_ROOM(%r14), %rdx
+    mov     %r14, %rdi
+    mov     %r12, %rsi
+    lea     32(%rsp), %rdx
     call    quic_room
-    mov     SC_ROOM(%r14), %rax
+    mov     32(%rsp), %rax
     cmp     $QUIC_ACT_CLOSED_SIZE, %rax
     jb      9f
     mov     $QUIC_ACTION_DIAL_FAILED, %edi
     mov     $QUIC_ACT_CLOSED_SIZE, %esi
-    APPEND_ACTION (32 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
+    APPEND_ACTION (32 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f, 1
     mov     %rax, %rbp
     mov     C_TAG(%rbx), %rax
     mov     %rax, QUIC_ACT_TAG(%rbp)
     jmp     6f
-5:  mov     SC_ACTIONS(%r14), %rdi
-    lea     SC_RESERVE(%r14), %rsi
-    lea     SC_ROOM(%r14), %rdx
+5:  mov     %r14, %rdi
+    mov     %r12, %rsi
+    lea     32(%rsp), %rdx
     call    quic_room
-    mov     SC_ROOM(%r14), %rax
+    mov     32(%rsp), %rax
     cmp     $QUIC_ACT_CLOSED_SIZE, %rax
     jb      9f
     mov     $QUIC_ACTION_CLOSED, %edi
     mov     $QUIC_ACT_CLOSED_SIZE, %esi
-    APPEND_ACTION (32 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
+    APPEND_ACTION (32 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f, 1
     mov     %rax, %rbp
     mov     %r15, %rdi
     mov     %rbx, %rsi
@@ -878,7 +886,8 @@ LOCAL_FUNCTION quic_conn_tell
     mov     C_ERROR(%rbx), %rax
     mov     %rax, QUIC_ACT_ERROR(%rbp)
 7:  andq    $~CF_GONE, C_FLAGS(%rbx)
-9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS + 32
+9:  xor     %eax, %eax
+    LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS + 32
 END_FUNCTION quic_conn_tell
 .space 48  /* retain downstream linked entries */
 

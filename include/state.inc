@@ -153,6 +153,7 @@
 .set C_PEER_DONE, C_PEER_MAX + 8        /* peer streams that are over */
 /* quic_stream_find (L0): docs/reference/streams.md#function-quic_stream_find
  * quic_assign_ids (L0): docs/reference/streams.md#function-quic_assign_ids */
+/* quic_conn_tell (L0): docs/reference/node.md#function-quic_conn_tell. */
 .set C_STREAM_HEAD, C_PEER_DONE + 8     /* the first stream of the connection, a slot index, or NONE */
 /*
  * Recovery (RFC 9002).

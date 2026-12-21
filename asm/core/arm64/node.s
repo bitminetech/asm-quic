@@ -609,8 +609,6 @@ LOCAL_FUNCTION quic_on_close
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION quic_on_close
-/* Retain the following scheduler's linked entry after reducing the frame. */
-.space 16
 
 /* ---------------------------------------------------------------- Connections each step */
 
@@ -633,6 +631,10 @@ LOCAL_FUNCTION quic_connections
     ldr     w9, [x19, #C_USED]
     cbz     w9, 1b
     bl      quic_conn_timers
+    mov     x0, x27
+    add     x1, sp, #104
+    add     x2, x28, #SC_RESERVE
+    ldr     x3, [x28, #SC_ACTIONS]
     bl      quic_conn_tell
     ldr     x9, [x19, #C_STATE]
     cmp     x9, #CS_DONE
@@ -805,11 +807,17 @@ LOCAL_FUNCTION quic_phase_start
 END_FUNCTION quic_phase_start
 
 /*
- * quic_conn_tell(): CONNECTED, then the stream actions, then CLOSED or
+ * quic_conn_tell(state, offset, reserve, actions) -> status
+ * CONNECTED, then the stream actions, then CLOSED or
  * DIAL_FAILED, while the action room allows. x19 the connection.
  */
 LOCAL_FUNCTION quic_conn_tell
     ENTER   COPY_LOCALS + STREAM_PTR_LOCALS + 32
+    mov     x27, x0
+    ldr     x19, [x1]
+    add     x19, x27, x19
+    mov     x21, x2
+    mov     x28, x3
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_TELL
     b.eq    2f
@@ -818,16 +826,16 @@ LOCAL_FUNCTION quic_conn_tell
     ldr     x10, [x19, #C_STATE]
     cmp     x10, #CS_ACTIVE
     b.ne    2f
-    ldr     x0, [x28, #SC_ACTIONS]
-    add     x1, x28, #SC_RESERVE
-    add     x2, x28, #SC_ROOM
+    mov     x0, x28
+    mov     x1, x21
+    add     x2, sp, #96
     bl      quic_room
-    ldr     x0, [x28, #SC_ROOM]
+    ldr     x0, [sp, #96]
     cmp     x0, #QUIC_ACT_CONNECTED_SIZE
     b.lo    9f
     mov     x0, #QUIC_ACTION_CONNECTED
     mov     x1, #QUIC_ACT_CONNECTED_SIZE
-    APPEND_ACTION (96 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
+    APPEND_ACTION (96 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f, 1
     mov     x20, x0
     mov     x0, x27
     mov     x1, x19
@@ -871,11 +879,11 @@ LOCAL_FUNCTION quic_conn_tell
     ldr     x20, [x0, #S_NEXT]
     sub     x9, x19, x27
     str     x9, [sp, #112]                  /* stream offset already at 120 */
-    ldr     x9, [x28, #SC_RESERVE]
+    ldr     x9, [x21]
     str     x9, [sp, #128]
     mov     x0, x27
     add     x1, sp, #112
-    ldr     x2, [x28, #SC_ACTIONS]
+    mov     x2, x28
     add     x3, sp, #136
     bl      quic_stream_tell
     b       3b
@@ -889,30 +897,30 @@ LOCAL_FUNCTION quic_conn_tell
     b.ne    5f
     ldr     x10, [x19, #C_ROLE]
     cbnz    x10, 7f                         /* a peer's connection that never came up: nothing to tell */
-    ldr     x0, [x28, #SC_ACTIONS]
-    add     x1, x28, #SC_RESERVE
-    add     x2, x28, #SC_ROOM
+    mov     x0, x28
+    mov     x1, x21
+    add     x2, sp, #96
     bl      quic_room
-    ldr     x0, [x28, #SC_ROOM]
+    ldr     x0, [sp, #96]
     cmp     x0, #QUIC_ACT_CLOSED_SIZE
     b.lo    9f
     mov     x0, #QUIC_ACTION_DIAL_FAILED
     mov     x1, #QUIC_ACT_CLOSED_SIZE
-    APPEND_ACTION (96 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
+    APPEND_ACTION (96 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f, 1
     mov     x20, x0
     ldr     x9, [x19, #C_TAG]
     str     x9, [x20, #QUIC_ACT_TAG]
     b       6f
-5:  ldr     x0, [x28, #SC_ACTIONS]
-    add     x1, x28, #SC_RESERVE
-    add     x2, x28, #SC_ROOM
+5:  mov     x0, x28
+    mov     x1, x21
+    add     x2, sp, #96
     bl      quic_room
-    ldr     x0, [x28, #SC_ROOM]
+    ldr     x0, [sp, #96]
     cmp     x0, #QUIC_ACT_CLOSED_SIZE
     b.lo    9f
     mov     x0, #QUIC_ACTION_CLOSED
     mov     x1, #QUIC_ACT_CLOSED_SIZE
-    APPEND_ACTION (96 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
+    APPEND_ACTION (96 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f, 1
     mov     x20, x0
     mov     x0, x27
     mov     x1, x19
@@ -927,9 +935,10 @@ LOCAL_FUNCTION quic_conn_tell
 7:  ldr     x9, [x19, #C_FLAGS]
     bic     x9, x9, #CF_GONE
     str     x9, [x19, #C_FLAGS]
-9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS + 32
+9:  mov     x0, #0
+    LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS + 32
 END_FUNCTION quic_conn_tell
-.space 128  /* retain downstream linked entries */
+.space 116  /* retain downstream linked entries */
 
 /*
  * quic_conn_deadline(conn, node, wake) -> status

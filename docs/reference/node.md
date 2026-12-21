@@ -662,32 +662,58 @@ quic_conn_timers()
 
 ## Function `quic_conn_tell`
 
-Tells the application what happened on a connection.
+Reports connection and stream events to the application.
 
 ### Signature
 
 ```
-quic_conn_tell()
+quic_conn_tell(state, offset, reserve, actions) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | Input/output | Node state including the connection, streams and allocator |
+| `offset` | Input | Little-endian u64 byte offset of the connection from the state base |
+| `reserve` | Input | Little-endian u64 byte count to keep available in the action list |
+| `actions` | Input/output | Action ByteList with a 24-byte header and an aligned byte count |
+
+### Returns
+
+Returns `QUIC_OK`, including when notifications have to wait for more room.
+
+### Caller must
+
+- Supply aligned buffers of the declared extents. Keep writable storage separate from other arguments, code and stack. The action payload starts at offset 24 and its existing count must fit.
+- Select a live connection with a 32-byte address, a role of 0 or 1 and a peer key of at most 128 bytes. Maintain a valid stream directory with an acyclic list of live slots owned by this connection.
+- Supply disjoint stream queues, valid allocator links and sufficient flow-control credit for all buffered data. Each active stream must meet the [stream notifier's requirements](streams.md#function-quic_stream_tell).
 
 ### Function does
 
-- Adds CONNECTED, then the stream actions, then CLOSED or DIAL_FAILED, while the action room allows.
+- Appends a pending CONNECTED before reporting any streams. The 216-byte record includes the handle, tag, direction, socket, address and peer key with zero padding. If it cannot fit, leaves the event pending.
+- Visits the active, known connection's streams in list order. Saves each successor before delivery can release a slot. Each visit uses the remaining action capacity and updated connection credit.
+- For a closing connection with a pending termination, appends CLOSED if known or DIAL_FAILED for an unknown outbound connection. Clears the pending flag on publication or silently for an unknown inbound connection. Keeps the flag if the required 48 bytes do not fit.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, releases the connection, spends reserved action space or overwrites earlier records.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Own stack use is 160 bytes on x86-64 including the return address, 160 bytes on ARM64 and 176 bytes on RISC-V.
+- Including nested calls the bounds are 456 bytes on x86-64, 448 bytes on ARM64 and 496 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_conn_tell`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
+- Argument order: `state`, `offset`, `reserve`, `actions`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/QuicConnTell.lean) specifies the notification order, encoded bytes and updated cursor. The [linked tests](../../tests/verification/check_conn_tell_linked_vectors.py) compare the resulting arena and action storage against [Lean records](../../tests/verification/QuicConnTellReferenceVectors.lean).
 
 ## Function `quic_conn_deadline`
 

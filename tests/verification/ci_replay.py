@@ -709,6 +709,11 @@ IMAGES = {
         "riscv64": "4060fd4103a4a19fa049e3741c8095d5879fc7624ea1764f3f2c6ca4bef05771",
         "x86_64": "d5a24cd77b2c1044141f3143264218ea1c4aaab76d5bb2c073a975f1196e265f"
     },
+    "ConnTell": {
+        "x86_64": "62c8c2698d3df908d4b256300accdc7f299e0999e94f16bacabbdaabd7a309ab",
+        "arm64": "36c17f3d635ab5ee373f07bd5872ec1a1cff98f1f3e9fe8e46e0aa0b69e689e0",
+        "riscv64": "d3f1f664ac13c59cee834a1efab0251425d115981b3201e826ae208bc3986b90",
+    },
     "StreamTell": {
         "x86_64": "aefaaa47e06c379826bfd9e41a282c06a7c9305720275ed269bbe92e3c8e1f76",
         "arm64": "a093f64352d84dbb4d755767e2e7955efb92b085f41529df879858330a4eff88",
