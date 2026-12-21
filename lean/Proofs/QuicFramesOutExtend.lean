@@ -37,7 +37,7 @@ theorem DataView.append (h : DataView p b orig m q) (g : Geometry p b)
     (state (g.connectionRead (i := 224) (by decide))).trans h.retirement,
     (congrArg BitVec.toNat (state (g.connectionRead (i := 2120) (by decide)))).trans h.charged,
     ?_,?_,(sameWord g.record (g.packetRead (d := 40) (by decide)) pkt).trans h.packetFlags,
-    (sameWord g.record (g.packetRead (d := 48) (by decide)) pkt).trans h.used,?_,?_⟩
+    (sameWord g.record (g.packetRead (d := 48) (by decide)) pkt).trans h.used,?_,?_,?_⟩
   · change b.start + (q.app.wire ++ xs).length ≤ 1184
     rw [List.length_append,← Nat.add_assoc]
     exact fit
@@ -60,6 +60,8 @@ theorem DataView.append (h : DataView p b orig m q) (g : Geometry p b)
     have loc : (address b.output i).toNat = b.output.toNat + i :=
       offset_nat g.wire (d := i) (w := 1) (by change _ ≤ 1184;omega) (by decide)
     exact (put.kept _ (.inl (by rw [loc,g.atByteNat (by omega)];omega))).trans (h.leading i hi)
+  · intro none x hx d fit
+    exact (state (g.streamRead hx fit)).trans (h.unvisited none x hx d fit)
 
 theorem Installed.extendView (bank : Installed p b m t slots) (g : Geometry p b)
     (h : DataView p b orig m q) {xs : List UInt8}

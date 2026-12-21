@@ -51,6 +51,10 @@ structure DataView (p : Profile) (b : Buffers) (orig m : Bytes) (s : State) : Pr
   used : wordAt m (b.packet+48) = s.app.gate.referenceCount.toBitVec
   wire : WireView b m s.app.wire
   leading : Leading b orig m
+  /-- Until the first assigned stream is processed, its entire input image
+      and the links of every slot still agree with entry memory. -/
+  unvisited : (∀ i, s.app.changed i = none) → ∀ x ∈ b.slots,
+    SlotWords (b.stream x.index) (wordAt orig) (wordAt m)
 
 theorem DataView.room (h : DataView p b orig m q) : b.start + q.app.wire.length ≤ 1184 :=
   h.within.room

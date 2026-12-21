@@ -84,7 +84,7 @@ theorem DataView.packetStep (h : DataView p b orig m q) (g : Geometry p b)
     (state (g.connectionRead (i := 72) (by decide))).trans h.flags,
     (state (g.connectionRead (i := 224) (by decide))).trans h.retirement,
     (congrArg BitVec.toNat (state (g.connectionRead (i := 2120) (by decide)))).trans h.charged,
-    ?_,data,flags,used,?_,?_⟩
+    ?_,data,flags,used,?_,?_,?_⟩
   · intro i delta eq
     obtain ⟨⟨x,hx,rfl⟩,image⟩ := h.changed i delta eq
     exact ⟨⟨x,hx,rfl⟩,SlotWords.updated (fun _ fit => state (g.streamRead hx fit)) image⟩
@@ -95,6 +95,8 @@ theorem DataView.packetStep (h : DataView p b orig m q) (g : Geometry p b)
     have hit : b.wire.Contains (address b.output i) :=
       regionByte g.wire (show i < 1184 from Nat.lt_of_lt_of_le hi g.start)
     exact (frame _ (fun hv => g.recordWire _ hv hit)).trans (h.leading i hi)
+  · intro none x hx d fit
+    exact (state (g.streamRead hx fit)).trans (h.unvisited none x hx d fit)
 
 def recorded (q : State) (c : Address) :=
   packetStep q {q.app.gate with referenceCount := q.app.gate.referenceCount+1}

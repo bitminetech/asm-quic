@@ -52,7 +52,7 @@ theorem DataView.store (h : DataView p b orig m q) (g : Geometry p b) (x : Updat
   have wire (a : Address) (hit : b.wire.Contains a) :=
     outside a (fun live => g.stateWire a live hit)
   have keep := Field.preserved g m x.field w.toBitVec
-  refine ⟨Update.within h x w valid,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  refine ⟨Update.within h x w valid,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   · intro a clean
     exact (x.field.outside m w.toBitVec a (clean.1 _ (x.field.changed b))).trans (h.keep _ clean)
   · cases x
@@ -115,5 +115,8 @@ theorem DataView.store (h : DataView p b orig m q) (g : Geometry p b) (x : Updat
     have hit : b.wire.Contains (address b.output i) :=
       regionByte g.wire (by change i < 1184;have := g.start;omega)
     exact (wire _ hit).trans (h.leading i hi)
+  · intro none slot hx d fit
+    have unseen : ∀ i, q.app.changed i = Option.none := by cases x <;> exact none
+    exact (x.field.stream g m w.toBitVec hx d fit).trans (h.unvisited unseen slot hx d fit)
 
 end Quic.FramesOut.Registered

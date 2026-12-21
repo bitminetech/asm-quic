@@ -33,7 +33,7 @@ theorem DataView.initialState (g : Geometry p b) {word : Word} (fields : Inputs 
     (sp 48 (by decide)).symm.trans fields.ackAt,(sp 384 (by decide)).symm.trans fields.cryptoSent,
     (conn 72 (by decide)).symm.trans fields.controls,?_,?_,?_,fun _ _ => rfl,
     (pkt 40 (by decide)).symm.trans fields.flags,(pkt 48 (by decide)).symm.trans fields.used,
-    ?_,fun _ _ => rfl⟩
+    ?_,fun _ _ => rfl,fun _ _ _ _ _ => rfl⟩
   · refine (conn 224 (by decide)).symm.trans (fields.retire.trans ?_)
     simp only [initial,AppFrames.initial,AppFrames.State.retirement]
     split <;> rfl
