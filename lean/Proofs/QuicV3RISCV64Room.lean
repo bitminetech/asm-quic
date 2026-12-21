@@ -36,7 +36,7 @@ theorem room (c : Call) (i : Nat) (ok : i ≤ c.g.d.a.stop) :
 
 theorem shortRun (h : Ready c s vs (k+1) i) (ok : i < c.g.d.a.stop)
     (bad : c.g.d.a.stop < i + width c i) :
-    ∃ t, Route c s ((blocks c.g.d.a).short i) t ∧ ReturnedWith model c t 2 := by
+    ∃ t, Route c s ((blocks c.g.d.a).short i) t ∧ ReturnedWith withRegisters c t 2 := by
   obtain ⟨u,path,out,pc⟩ := reached h ok
   have test := roomTest out.toLive pc out.avail out.span
   have lt := (room c i h.high).mpr bad

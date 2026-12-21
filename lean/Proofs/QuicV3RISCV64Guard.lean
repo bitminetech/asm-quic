@@ -19,7 +19,7 @@ set_option linter.unusedSimpArgs false
 variable {vs : List Address} {i k j : Nat}
 
 theorem empty (h : Ready c s vs (k+1) i) (endAt : i = c.g.d.a.stop) :
-    ∃ t, Route c s (blocks c.g.d.a).empty t ∧ ReturnedWith model c t 2 := by
+    ∃ t, Route c s (blocks c.g.d.a).empty t ∧ ReturnedWith withRegisters c t 2 := by
   have path := cursorTest h.toLive h.pc h.pos h.stop
   have ge : (num c.g.d.a.stop).toNat ≤ (num i).toNat := by rw [endAt];exact Nat.le_refl _
   rw [jumped,decide_eq_true ge,if_pos rfl] at path

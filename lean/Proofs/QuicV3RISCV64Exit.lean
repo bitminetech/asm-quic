@@ -35,9 +35,14 @@ theorem Live.taken (h : Live c s vs) (off target : Nat) :
     Live c (setReg (phase c (phase c s off) target) .PC (atByte c.g.d.a.entry target)) vs :=
   ⟨((h.kept.phaseAt off).phaseAt target).set .PC _ (by simp [scratch]),h.written⟩
 
+/-- The same machine and first-return rule, with an extra register-presence
+    conclusion needed when a decoder returns to another verified function. -/
+def withRegisters : Model .linuxRV :=
+  { model with abi := fun c t => ABI c t ∧ RetainsRegs c.g.s t }
+
 theorem success (h : Live c s vs) (pc : s.regs.get? .PC = some (atByte c.g.d.a.entry 82)) :
     ∃ t, Route c s [ev c.g.d.a 82,ev c.g.d.a 84] t ∧
-      ReturnedWith model c t 0 ∧ Published c.g.d.a (wordsAt c t) vs := by
+      ReturnedWith withRegisters c t 0 ∧ Published c.g.d.a (wordsAt c t) vs := by
   let u := write c s 84 .x10 0
   have one : Route c s [ev c.g.d.a 82] u ∧ Kept c u := by
     refine quiet (i := 82) (j := 26) (fall := 84) (r := .x10) (op := .C_LI (0,.Regidx 10))
@@ -58,13 +63,13 @@ theorem success (h : Live c s vs) (pc : s.regs.get? .PC = some (atByte c.g.d.a.e
     exact run_link_return q _ (atByte c.g.d.a.entry 86) link (read_put _ _ _) (linkAligned c) zca lpad
   have final : Kept c t :=
     (good.set .nextPC _ (by simp [scratch])).set .PC _ (by simp [scratch])
-  refine ⟨t,one.1.append two,⟨⟨read_put _ _ _,final.resident,final.regs⟩,final.outside,read_put _ _ _,?_⟩,h.written⟩
+  refine ⟨t,one.1.append two,⟨⟨⟨read_put _ _ _,final.resident,final.regs⟩,final.present⟩,final.outside,read_put _ _ _,?_⟩,h.written⟩
   change t.regs.get? .x10 = some 0
   simp (disch := decide) only [t,q,u,write,phase,setReg,read_put_other,read_put]
 
 theorem reject (h : Live c s vs) (pc : s.regs.get? .PC = some (atByte c.g.d.a.entry 86)) :
     ∃ t, Route c s [ev c.g.d.a 86,ev c.g.d.a 88] t ∧
-      ReturnedWith model c t 2 ∧ Published c.g.d.a (wordsAt c t) vs := by
+      ReturnedWith withRegisters c t 2 ∧ Published c.g.d.a (wordsAt c t) vs := by
   let u := write c s 88 .x10 2
   have one : Route c s [ev c.g.d.a 86] u ∧ Kept c u := by
     refine quiet (i := 86) (j := 28) (fall := 88) (r := .x10) (op := .C_LI (2,.Regidx 10))
@@ -85,7 +90,7 @@ theorem reject (h : Live c s vs) (pc : s.regs.get? .PC = some (atByte c.g.d.a.en
     exact run_link_return q _ (atByte c.g.d.a.entry 90) link (read_put _ _ _) (linkAligned c) zca lpad
   have final : Kept c t :=
     (good.set .nextPC _ (by simp [scratch])).set .PC _ (by simp [scratch])
-  refine ⟨t,one.1.append two,⟨⟨read_put _ _ _,final.resident,final.regs⟩,final.outside,read_put _ _ _,?_⟩,h.written⟩
+  refine ⟨t,one.1.append two,⟨⟨⟨read_put _ _ _,final.resident,final.regs⟩,final.present⟩,final.outside,read_put _ _ _,?_⟩,h.written⟩
   change t.regs.get? .x10 = some 2
   simp (disch := decide) only [t,q,u,write,phase,setReg,read_put_other,read_put]
 

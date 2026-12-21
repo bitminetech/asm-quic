@@ -88,7 +88,7 @@ theorem putCursor (h : Live c s vs) (lt : vs.length < 4)
   · rw [wordRegs];exact read_put _ _ _
 
 theorem finish (h : Ready c s vs 0 i) :
-    ∃ t, Route c s (blocks c.g.d.a).finish t ∧ ReturnedWith model c t 0 ∧
+    ∃ t, Route c s (blocks c.g.d.a).finish t ∧ ReturnedWith withRegisters c t 0 ∧
       Published c.g.d.a (wordsAt c t) (vs ++ [num i]) := by
   have len : vs.length = 3 := h.len
   obtain ⟨path,l,pc⟩ := putCursor h.toLive (by omega) h.pc h.output h.pos

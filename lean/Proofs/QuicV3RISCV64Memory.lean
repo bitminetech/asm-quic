@@ -1,3 +1,4 @@
+import Proofs.RISCV64RegisterPresence
 import Proofs.QuicV3RISCV64Tick
 import Proofs.QuicV3Geometry
 import Proofs.QuicLookupRISCV64Memory
@@ -90,13 +91,14 @@ structure Kept (c : Call) (s : RAMMachine) : Prop where
   footprint : ∀ i, c.g.footprint i → c.g.s.mem[i]? = s.mem[i]?
   outside : Frame c s
   resident : RetainsRAM c.g.s s
+  present : RetainsRegs c.g.s s
 
 theorem Kept.st (h : Kept c s) : stable c.g s := by
   exact ⟨fun r no => (h.regs r no).symm,h.footprint⟩
 
 theorem Kept.set (h : Kept c s) (r : Register) (v : RegisterType r)
     (ok : scratch r) : Kept c (setReg s r v) := by
-  refine ⟨?_,h.footprint,h.outside,h.resident⟩
+  refine ⟨?_,h.footprint,h.outside,h.resident,h.present.set r v⟩
   intro a na
   have ne : a ≠ r := by rintro rfl;exact na ok
   exact (read_put_other _ _ _ _ ne).trans (h.regs a na)
@@ -109,7 +111,7 @@ theorem Kept.patch (h : Kept c s) (loc v : Address) (ok : canWrite c.g loc)
     Kept c (patchWord s (c.g.physical loc) v) := by
   refine ⟨by rw [wordRegs];exact h.regs,?_,?_,
     h.resident.trans (RetainsRAM.patchList s (c.g.physical loc) (List.range 8)
-      (fun i => (v >>> (8 * i)).setWidth 8))⟩
+      (fun i => (v >>> (8 * i)).setWidth 8)),h.present.wordStore _ _⟩
   · intro i protectedByte
     rw [h.footprint _ protectedByte,patchWord_outside]
     intro j hj eq
