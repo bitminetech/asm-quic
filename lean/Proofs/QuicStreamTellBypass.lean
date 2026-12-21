@@ -1,4 +1,3 @@
-import Std.Tactic.BVDecide
 import Proofs.QuicStreamTellNotify
 
 namespace Quic.StreamTell.Registered
@@ -12,6 +11,7 @@ theorem Late.resultMask (q : Request) (s : State) (j : Late) :
     Late.value,Notice.mask,flags,Notice.size]
 
 theorem finMask (w : Word) : w &&& 24832 = 0 ↔ w &&& 256 = 0 ∧ w &&& 24576 = 0 := by
-  bv_decide
+  rw [show (24832 : Word) = 256 ||| 24576 from rfl,BitVec.and_or_distrib_left]
+  exact BitVec.or_eq_zero_iff
 
 end Quic.StreamTell.Registered

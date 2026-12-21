@@ -187,7 +187,8 @@ theorem at_inst912 (e : Loaded l a) (f : Framed a s) (live : s.status = .Running
   rw [show instruction ⟨228,by decide⟩ = .addSubShift .W64 .SUB (.gpr 10) (.gpr 9) (.gpr 10) .LSL 0 from rfl]
   evaluateScalar inst912
   congr 1
-  bv_decide
+  simp only [BitVec.sub_eq_add_neg,BitVec.neg_eq_not_add,BitVec.add_assoc]
+  ac_rfl
 
 def inst916 (s : Arm64.State) : Arm64.State :=
   {s with mem := s.mem.write64 (reg s 21+24) (reg s 10),pc := s.pc+4}
