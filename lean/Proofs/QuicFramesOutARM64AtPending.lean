@@ -37,11 +37,12 @@ theorem enterPending (e : Loaded l a) (c : Children Arm64.State)
     (h : Opened a s 140) :
     ∃ t, Route engine os.profile a.b c
       ((pendingSetupLog os.profile a.b).map Observation.step ++ [.step (callEvent a.b .pending)]) s t ∧
-        AtPending a t := by
+        AtPending a t ∧ ∃ u, Active a u (callOffset .pending) 0 ∧
+          t = invoke a.b .pending u := by
   obtain ⟨u,prep,act,bank,ar,off,sel,out⟩ := pendingSetup e h.1 h.2
   obtain ⟨path,arrived⟩ := launch .pending e act bank
   exact ⟨_,.append (.block prep (pendingSetupScope e)) (.block path (callScope e .pending)),
-    arrived,ar,off,sel,out⟩
+    ⟨arrived,ar,off,sel,out⟩,u,act,rfl⟩
 
 theorem queryEntry (e : Loaded l a) : (queryLoad a).actualEntry = a.b.child .pending := by
   have eq := (Call.pending.target e.located).symm

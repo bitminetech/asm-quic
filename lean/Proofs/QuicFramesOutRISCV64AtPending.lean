@@ -43,11 +43,12 @@ theorem enterPending (e : Loaded l a) (z : PendingImage a) (c : Children RAMMach
     (h : Opened l a s 116) :
     ∃ t, Route engine .linuxRV a.b c
       ((pendingSetupLog a.b).map Observation.step ++ [.step (callEvent a.b .pending)]) s t ∧
-        AtPending a t := by
+        AtPending a t ∧ ∃ u, Active l a u (callOffset .pending) 0 ∧
+          t = callStep l.actualEntry (callOffset .pending) (a.b.child .pending) u := by
   obtain ⟨u,prep,act,bank,ar,off,sel,out⟩ := pendingSetup e h.1 h.2
   obtain ⟨path,arrived⟩ := launch .pending e act bank z.aligned
   exact ⟨_,.append (.block prep (pendingSetupScope e)) (.block path (callScope e .pending)),
-    arrived,ar.callKeep (by decide),off.callKeep (by decide),sel.callKeep (by decide),out.callKeep (by decide)⟩
+    ⟨arrived,ar.callKeep (by decide),off.callKeep (by decide),sel.callKeep (by decide),out.callKeep (by decide)⟩,u,act,rfl⟩
 
 theorem queryEntry (e : Loaded l a) : (queryLoad a).actualEntry = a.b.child .pending := by
   have eq := (Call.pending.target e.located).symm

@@ -38,11 +38,12 @@ theorem enterPending (e : Loaded l a) (z : PendingImage a) (c : Children Cpu)
     (h : Opened a s 128) :
     ∃ t, Route engine os.profile a.b c
       ((pendingSetupLog os.profile a.b).map Observation.step ++ [.step (callEvent os.profile a.b .pending)]) s t ∧
-        AtPending a t := by
+        AtPending a t ∧ ∃ u, Active a u (callOffset .pending) 0 ∧
+          t = invoke a.b .pending u := by
   obtain ⟨u,prep,act,bank,ar,off,sel,out⟩ := pendingSetup e h.1 h.2
   obtain ⟨path,arrived⟩ := launch .pending e act bank ((z.executable _ (by simp [Call.kind,Region.Contains,pendingText,show Quic.Expected.AppPending.Baseline.imageExtent os.profile = 286 by cases os <;> rfl])).2)
   exact ⟨_,.append (.block prep (pendingSetupScope e)) (.block path (callScope e .pending)),
-    arrived,ar,off,sel,out⟩
+    ⟨arrived,ar,off,sel,out⟩,u,act,rfl⟩
 
 theorem queryEntry (e : Loaded l a) : (queryLoad a).actualEntry = a.b.child .pending := by
   have eq := (Call.pending.target e.located).symm
