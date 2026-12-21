@@ -39,13 +39,14 @@ theorem remove (e : Loaded l a) (code : GoneImage a) (y : GoneEnv a) (rest : Chi
       (removeLog rest.Log a log) s t ∧
       Indexed a q k m w z n t 324 ∧
       (∃ out, w = overlay a.b u out) ∧ Retired a.b (ring.slot i) u w ∧
+      GoneShown os a.b (ring.slot i) u log ∧
       log.count ≤ 160 + 6 * (2240 + 2448 * a.b.extent) := by
   obtain ⟨s₁,first,ready,conn,off⟩ := offsets e h (v := BitVec.ofNat 64 (ring.slot i)) ptr
   obtain ⟨s₂,second,act,bank,stateArg,arg,index,batch,selected⟩ := prepareGone e ready conn off
-  obtain ⟨log,s₃,call,back,effect,limit⟩ := throughGone (k := k) (m := m) (z := z) (n := n)
+  obtain ⟨log,s₃,call,back,effect,shown,limit⟩ := throughGone (k := k) (m := m) (z := z) (n := n)
     e code y rest data supply act bank stateArg arg index batch selected
   obtain ⟨t,last,done⟩ := resumeScan e back
   exact ⟨log,_,t,.append (.block first (offsetsScope e)) (.append (.block second (prepareGoneScope e))
-    (.append call (.block last (resumeScanScope e)))),done,⟨_,rfl⟩,effect,limit⟩
+    (.append call (.block last (resumeScanScope e)))),done,⟨_,rfl⟩,effect,shown,limit⟩
 
 end Quic.OnAck.ARM64

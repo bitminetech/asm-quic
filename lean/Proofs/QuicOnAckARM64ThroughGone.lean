@@ -1,5 +1,5 @@
 import Proofs.QuicOnAckARM64ThroughRecord
-import Proofs.QuicOnAckARM64GoneBack
+import Proofs.QuicOnAckARM64GoneShown
 import Proofs.QuicOnAckARM64PrepareGone
 
 namespace Quic.OnAck.ARM64
@@ -39,6 +39,7 @@ theorem throughGone (e : Loaded l a) (code : GoneImage a) (y : GoneEnv a) (rest 
       (goneRoute rest.Log a log) s t ∧
       Indexed a q k m (overlay a.b u (bytes t.mem)) z n t 532 ∧
       Retired a.b (ring.slot i) u (overlay a.b u (bytes t.mem)) ∧
+      GoneShown os a.b (ring.slot i) u log ∧
       log.count ≤ 160 + 6 * (2240 + 2448 * a.b.extent) := by
   let start := invoke a.b .retire s
   obtain ⟨edge,child⟩ := enterGone e act bank stateArg arg
@@ -48,8 +49,9 @@ theorem throughGone (e : Loaded l a) (code : GoneImage a) (y : GoneEnv a) (rest 
       [.nested .gone (.inr (.inr (.inl log)))] start t :=
     .call .gone (Call.retire.present os.profile) (congrArg some child.pc) run.raw run (fun _ h => run.unique h)
   have effect := back.effect
-  rw [data.ring.position e.geometry data.index] at effect
-  refine ⟨log,t,.append (.block edge (callScope e .retire)) call,?_,effect,limit⟩
+  have shown := child.shown e ctx done
+  rw [data.ring.position e.geometry data.index] at effect shown
+  refine ⟨log,t,.append (.block edge (callScope e .retire)) call,?_,effect,shown,limit⟩
   exact ⟨⟨⟨back.frame,back.pc,back.sp,
     (back.regs 27 (by decide)).trans act.arena,
     (back.regs 21 (by decide)).trans act.ranges,

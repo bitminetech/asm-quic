@@ -35,6 +35,11 @@ def visitSentLog (α : Type) (a : Invocation os) (q : Request) (rs : List Range)
     ((inspectLog os.profile a.b (slotPtr a.b ring i) row q rs top).map Observation.step ++
       (match log with | none => [] | some c => removeLog α a c))
 
+def SeenSent (a : Invocation os) (r : Ring) (i : Nat) (row : Receipt) (u : Bytes) :
+    Option RecordGone.X86_64.History → Prop
+  | none => True
+  | some c => GoneShown os a.b (r.slot i) (markSlot a.b r i row u) c
+
 theorem visitSent (e : Loaded l a) (img : RecordImage a) (code : GoneImage a)
     (y : GoneEnv a) (rest : Children Cpu)
     (h : Indexed a q k m u z (BitVec.ofNat 64 i) s 323)
@@ -43,7 +48,8 @@ theorem visitSent (e : Loaded l a) (img : RecordImage a) (code : GoneImage a)
     ∃ log w t, Route engine os.profile a.b (spaceChildren a (recordChildren a (goneChildren y rest)))
       (visitSentLog rest.Log a q rs ring i row (largest a.b u) log) s t ∧
       Indexed a q k m w (reportSent q rs (largest a.b u) z row) (BitVec.ofNat 64 (i+1)) t 323 ∧
-      Visit a.b q rs ring i row u w ∧ Called RecordGone.X86_64.History.count a.b q rs row log := by
+      Visit a.b q rs ring i row u w ∧ Called RecordGone.X86_64.History.count a.b q rs row log ∧
+      SeenSent a ring i row u log := by
   obtain ⟨s₁,first,next,ptr⟩ := retireSlot e img (goneChildren y rest) h ready.view ready.index
   obtain ⟨s₂,test,after⟩ := inspectRecord e next ptr ready.data ranges fit
   have scope := inspectScope e ready.data ranges fit (largest a.b u)
@@ -51,15 +57,15 @@ theorem visitSent (e : Loaded l a) (img : RecordImage a) (code : GoneImage a)
   · rw [if_pos yes] at after
     obtain ⟨supply⟩ := ready.grant yes
     have valid := prepareRetirement e.geometry ready.node ready.view ready.index ready.data (ready.live yes)
-    obtain ⟨log,w,t,path,done,⟨out,mem⟩,effect,limit⟩ :=
+    obtain ⟨log,w,t,path,done,⟨out,mem⟩,effect,shown,limit⟩ :=
       remove e code y rest valid supply after.1 after.2
-    refine ⟨some log,w,t,.append first (.append (.block test scope) path),?_,?_,?_⟩
+    refine ⟨some log,w,t,.append first (.append (.block test scope) path),?_,?_,?_,shown⟩
     · rw [reportSent,if_pos yes];exact done
     · rw [Visit,if_pos yes]
       exact ⟨out,mem,effect⟩
     · rw [Called,if_pos yes];exact ⟨log,rfl,limit⟩
   rw [if_neg yes] at after
-  refine ⟨none,u,s₂,?_,?_,?_,?_⟩
+  refine ⟨none,u,s₂,?_,?_,?_,?_,trivial⟩
   · unfold visitSentLog
     simp only [List.append_nil]
     exact .append first (.block test scope)

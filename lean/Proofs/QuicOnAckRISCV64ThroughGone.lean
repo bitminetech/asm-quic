@@ -1,5 +1,5 @@
 import Proofs.QuicOnAckRISCV64ThroughRecord
-import Proofs.QuicOnAckRISCV64GoneBack
+import Proofs.QuicOnAckRISCV64GoneShown
 import Proofs.QuicOnAckRISCV64PrepareGone
 
 noncomputable section
@@ -41,6 +41,7 @@ theorem throughGone (e : Loaded l a) (code : GoneImage a) (y : GoneEnv a) (rest 
       (goneRoute rest.Log a log) s t ∧
       Indexed l a q k m (overlay a.b u (bytes a t)) z n t 454 ∧
       Retired a.b (ring.slot i) u (overlay a.b u (bytes a t)) ∧
+      GoneShown a.b (ring.slot i) u log ∧
       log.count ≤ 160 + 6 * (2240 + 2448 * a.b.extent) := by
   let start := callStep l.actualEntry (callOffset .retire) (a.b.child .gone) s
   obtain ⟨edge,child⟩ := enterGone e code act bank stateArg arg
@@ -50,8 +51,9 @@ theorem throughGone (e : Loaded l a) (code : GoneImage a) (y : GoneEnv a) (rest 
       [.nested .gone (.inr (.inr (.inl log)))] start t :=
     .call .gone (Call.retire.present .linuxRV) child.pc run.raw run (fun _ h => run.unique h)
   have effect := back.effect
-  rw [data.ring.position e.geometry data.index] at effect
-  refine ⟨log,t,.append (.block edge (callScope e .retire)) call,?_,effect,limit⟩
+  have shown := child.shown e ctx done
+  rw [data.ring.position e.geometry data.index] at effect shown
+  refine ⟨log,t,.append (.block edge (callScope e .retire)) call,?_,effect,shown,limit⟩
   have pc : t.regs.get? .PC = some (address l.actualEntry 454) := by
     rw [address,← e.located.entry];exact back.pc
   have keep (j : Nat) (w : Address) (src : HasWord start j w)
