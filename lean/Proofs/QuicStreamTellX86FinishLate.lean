@@ -1,0 +1,120 @@
+import Proofs.QuicStreamTellX86PutCode
+import Proofs.QuicStreamTellX86MarkReset
+import Proofs.QuicStreamTellX86PutAck
+import Proofs.QuicStreamTellX86MarkFin
+import Proofs.QuicStreamTellX86Partial
+import Proofs.QuicStreamTellNotify
+import Proofs.QuicStreamTellRetained
+
+namespace Quic.StreamTell.X86_64
+open X86
+open Quic.Baseline Quic.StreamTell.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+open Quic.HeapAlloc (Bytes)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 6000000
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os}
+
+variable {s : Cpu}
+open Quic.HeapFree.Registered (inside)
+open Quic.HeapAlloc.Registered (inside_offset offset_in)
+open Quic.StreamFree.Registered (subvalid subinside submem)
+variable {m : Bytes}
+
+variable {j : NoticeSite} {slots : List (Nat × Address)}
+
+variable {q : Request} {state : Quic.StreamTell.State} {t : Cpu} {es : RoomLog}
+
+open Quic.StreamFree.Registered (wordAt)
+
+variable {x : Segment} {xs : List Segment}
+
+variable {inner : Load os.profile} {n count : Nat}
+
+open Quic.HeapAlloc (Heap Block)
+open Quic.HeapFree (allocatedBlock)
+
+variable {initial : Bytes} {start : Nat} {rest : Children Cpu}
+    {rs : RoomLog} {ys : StreamLog} {block : Block}
+
+open Quic.StreamFree (Shape shape advance)
+
+variable {tx : List Nat} {top : Shape}
+
+variable {f : Late}
+
+def afterLate : Late → Nat
+  | .fin => 672
+  | .reset => 816
+  | .ack => 966
+
+def lateEndLog (b : Buffers) (count : Nat) : Late → List Event
+  | .fin => markFinLog b
+  | .reset => putCodeLog b (actionRecord b count) ++ markResetLog b
+  | .ack => putAckLog b (actionRecord b count)
+
+theorem lateEndLength (b : Buffers) (count : Nat) (f : Late) :
+    (lateEndLog b count f).length ≤ 8 := by
+  cases f <;> simp [lateEndLog,markFinLog,putCodeLog,markResetLog,putAckLog]
+
+theorem finishLate (e : Loaded l a) (c : Children Cpu) (f : Late)
+    (act : Active a s (callOffset f.site.handleCall + 5))
+    (bank : Installed os.profile a.b (f.header a.b m q state.count) (bytes s.mem) (staged a))
+    (ptr : HeadReg s (actionRecord a.b state.count))
+    (src : Snapshot a.b m q state) (ready : ListReady a.b m state.count f.size) :
+    ∃ t, Route engine os.profile a.b c ((lateEndLog a.b state.count f).map Observation.step) s t ∧
+      Active a t (afterLate f) ∧
+      Installed os.profile a.b (f.updated a.b m q state) (bytes t.mem) (staged a) := by
+  have g := e.geometry
+  have em : Emission a.b m (f.header a.b m q state.count) state.count f.size :=
+    ready.putField g (d := 16) (by cases f <;> decide) (ready.emit g f.kind) q.stream
+  have view := src.emit g em
+  have entry := Installed.start os.profile a.b (f.header a.b m q state.count)
+  obtain ⟨dst,aligned⟩ := ready.record g
+  cases f with
+  | fin =>
+    have flag := (entry.streamField g (d := 48) (by decide)).trans view.flag
+    obtain ⟨t,path,next,stored⟩ := markFin e act bank flag
+    exact ⟨t,.block path (markFinScope e),next,stored⟩
+  | reset =>
+    have code := (entry.streamField g (d := 56) (by decide)).trans view.code
+    obtain ⟨field,al⟩ := recordField (d := 24) g dst aligned (by decide) (by decide)
+    obtain ⟨u,path,next,stored⟩ := putCode e act bank ptr field code
+    have body := src.emit g (Late.frame (j := .reset) (s := state) ready g q)
+    have flag := ((Installed.start os.profile a.b (Late.reset.record a.b m q state)).streamField g
+      (d := 48) (by decide)).trans body.flag
+    obtain ⟨t,last,done,result⟩ := markReset e next stored flag
+    rw [lateEndLog,List.map_append]
+    exact ⟨t,(Route.block path (putCodeScope e field)).append (.block last (markResetScope e)),done,result⟩
+  | ack =>
+    have ack := (entry.streamField g (d := 112) (by decide)).trans view.acked
+    have old := (entry.streamField g (d := 344) (by decide)).trans view.ackTold
+    obtain ⟨field,al⟩ := recordField (d := 24) g dst aligned (by decide) (by decide)
+    obtain ⟨t,path,next,stored⟩ := putAck e act bank ptr field ack old
+    exact ⟨t,.block path (putAckScope e field),next,stored⟩
+
+def lateLog (a : Invocation os) (inner : Load os.profile) (rest : Children Cpu) (f : Late)
+    (count : Nat) (rs : RoomLog) (ys : StreamLog) :=
+  lateCalls a inner rest f count rs ys ++ (lateEndLog a.b count f).map Observation.step
+
+theorem runLate (e : Loaded l a) (z : NoticeImages a inner) (rest : Children Cpu) (f : Late)
+    (act : Active a s (roomStart f.site))
+    (bank : Installed os.profile a.b m (bytes s.mem) (staged a))
+    (ok : LoopReady a.b initial m start q state tx top)
+    (reserve : q.reserve = (readRequest a.b (bytes a.initial.mem)).reserve)
+    (fits : f.size ≤ room q state) :
+    ∃ rs ys t, Route engine os.profile a.b (noticeChildren a inner rest)
+        (lateLog a inner rest f state.count rs ys) s t ∧
+      Active a t (afterLate f) ∧
+      Installed os.profile a.b (f.updated a.b m q state) (bytes t.mem) (staged a) ∧
+      LoopReady a.b initial (f.updated a.b m q state) start q (f.result q state) tx top ∧
+      LateSeen a inner f state.count rs ys := by
+  obtain ⟨rs,ys,u,path,next,stored,ptr,seen⟩ := produce e z rest f act bank ok reserve fits
+  obtain ⟨t,last,done,result⟩ := finishLate e (noticeChildren a inner rest) f next stored ptr ok.fields
+    (f.ready ok.list fits)
+  exact ⟨rs,ys,t,path.append last,done,result,ok.notify e.geometry fits,seen⟩
+
+end Quic.StreamTell.X86_64
