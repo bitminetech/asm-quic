@@ -1,4 +1,4 @@
-import Proofs.QuicStreamDropRxARM64CalleeFrame
+import Proofs.QuicStreamDropARM64CalleeFrame
 import Proofs.QuicStreamTellARM64HeapGrant
 import Proofs.QuicStreamTellARM64HeapUnique
 import Proofs.QuicHeapFreeARM64
@@ -109,7 +109,7 @@ theorem AtHeap.execute (k : AtHeap a m slots off s) (e : Loaded l a) (z : HeapIm
     rw [arg] at access
     have lease := ready.leases
     rw [k.args e] at lease
-    have keep := StreamDropRx.ARM64.callee_memory (p := heapArgs os.profile a.b a.calls)
+    have keep := StreamDrop.ARM64.callee_memory (p := heapArgs os.profile a.b a.calls)
       raw (k.image z) lease access
     exact ⟨fun v away => keep.outside v (fun hit => away (.inl hit)),keep.perm,keep.readable⟩
   exact ⟨es,t,wit,seen,bound,k.output e out,frame,abi.2.1,abi.2.2.1,abi.2.2.2.1,abi.2.2.2.2⟩

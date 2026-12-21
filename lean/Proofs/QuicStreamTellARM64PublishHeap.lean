@@ -1,4 +1,4 @@
-import Proofs.QuicStreamDropRxARM64CalleeFrame
+import Proofs.QuicStreamDropARM64CalleeFrame
 import Proofs.QuicStreamTellARM64HeapRun
 import Proofs.QuicStreamTellARM64HeapUnique
 import Proofs.QuicHeapFreeARM64
