@@ -63,12 +63,13 @@ theorem publishOther (h : Grants g) {i j : Nat} (hi : i < 3) (hj : j < 3) (ne : 
 structure ExitFrame (g : Guest) (m : RAMMachine) : Prop extends Frame g m where
   sp : m.regs.get? .x2 = some g.fp
   kept : Kept g m
+  present : RetainsRegs g.s m
 
-theorem Safe.exit (f : Safe g m) : ExitFrame g m := ⟨f.toFrame,f.sp,f.kept⟩
+theorem Safe.exit (f : Safe g m) : ExitFrame g m := ⟨f.toFrame,f.sp,f.kept,f.present⟩
 
 theorem ExitFrame.set (f : ExitFrame g m) (r : Register) (v : RegisterType r) (ok : changed r)
     (ne : r ≠ .x2) : ExitFrame g (put m r v) := by
-  refine ⟨f.toFrame.set _ _ ok,?_,f.kept⟩
+  refine ⟨f.toFrame.set _ _ ok,?_,f.kept,f.present.set _ _⟩
   rw [read_put_other _ _ _ _ (Ne.symm ne),f.sp]
 
 def emit (g : Guest) (m : RAMMachine) (fall i : Nat) (v : Address) :=
@@ -78,7 +79,7 @@ theorem ExitFrame.emitAt (f : ExitFrame g m) (h : Grants g) (fall i : Nat) (hi :
     ExitFrame g (emit g m fall i v) := by
   have a : ExitFrame g (phase g m fall) := f.set _ _ (by decide) (by decide)
   suffices b : ExitFrame g (publish g (phase g m fall) i v) from b.set _ _ (by decide) (by decide)
-  refine ⟨⟨?_,?_,a.retains.trans (.patchWordRAM _ (g.phys (outAt g (8 * i))) v)⟩,?_,?_⟩
+  refine ⟨⟨?_,?_,a.retains.trans (.patchWordRAM _ (g.phys (outAt g (8 * i))) v)⟩,?_,?_,a.present.wordStore _ _⟩
   · intro r hr
     unfold publish
     rw [wordRegs,a.regs _ hr]

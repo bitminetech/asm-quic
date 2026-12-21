@@ -1,3 +1,4 @@
+import Proofs.QuicVgetRISCV64
 import Proofs.QuicV2RISCV64Leaf
 import Expected.QuicV2RISCV64Plan
 
@@ -32,6 +33,7 @@ variable {p c target : Address} {w : Nat} {n : Address} {bs : List UInt8}
 structure Back (g : Guest) (m t : RAMMachine) (p c target n : Address) (w : Nat) : Prop where
   chain : Chain g m (leafTrace g.key p c n w) t
   pc : t.regs.get? .PC = some target
+  present : RetainsRegs m t
   preserve : ∀ r : Register, ¬ ScratchRegister r → t.regs.get? r = m.regs.get? r
 
 theorem Back.safe (b : Back g m t p c target n w) {u : RAMMachine}
@@ -40,7 +42,7 @@ theorem Back.safe (b : Back g m t p c target n w) {u : RAMMachine}
     intro r hr
     rw [regs,b.preserve _ hr]
   refine ⟨⟨fun r hr => (eq r (fun e => hr (.inl e))).trans (s.regs r hr),?_,?_⟩,
-    (eq _ (by simp [ScratchRegister])).trans s.sp,?_,?_⟩
+    (eq _ (by simp [ScratchRegister])).trans s.sp,?_,?_,?_⟩
   · intro i hi; rw [mem,s.ram i hi]
   · intro i hi;rw [mem];exact s.retains i hi
   · intro i hi
@@ -50,6 +52,9 @@ theorem Back.safe (b : Back g m t p c target n w) {u : RAMMachine}
     unfold Guest.read
     rw [mem]
   · intro i hi; rw [mem,s.untouched i hi]
+  · intro r live
+    apply b.present
+    rw [← regs];exact s.present r live
 
 structure Success (g : Guest) (m t : RAMMachine) (p c target n : Address) (w v : Nat)
     : Prop extends Back g m t p c target n w where
@@ -72,9 +77,9 @@ theorem invoke (h : Grants g) (f : Safe g m) (a : Args g m p c target)
     (¬ fits n w → ∃ t, Failure g m t p c target n w ∧ Quic.Vget.reference bs = .error 2) := by
   obtain ⟨mode,entry⟩ := admitCall h f a
   let ctx := context g m p c target mode
-  obtain ⟨t,path,mem,ret,_⟩ := Quic.Vget.RISCV64.linux_equal.referenceStatus ctx entry
+  obtain ⟨t,path,mem,ret,_,present⟩ := Quic.Vget.RISCV64.runWithRegisters ctx entry
   have b : Back g m t p c target n w := by
-    refine ⟨?_,ret.1,?_⟩
+    refine ⟨?_,ret.1,present,?_⟩
     · have ch : Chain g m (Quic.Vget.RISCV64.expectedTrace ctx ++ []) t :=
         .invoke entry rfl a.returnPC path mem ret (.done _)
       rw [List.append_nil] at ch

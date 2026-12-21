@@ -85,6 +85,30 @@ theorem matchesEnd (h : Grants g) (e : Exit g m) (r : RestoreEntry m g.base g.fp
   · rw [ok]
     exact ⟨status.trans ret,frame 24 f,(word _).trans x,(word _).trans y,(word _).trans n⟩
 
+theorem restoredPresent (e : ExitFrame g m) : RetainsRegs g.s (finish g m) := by
+  have walk (n : Nat) : RetainsRegs g.s (restoreState m g.base g.saved n) := by
+    induction n with
+    | zero => exact e.present
+    | succ n ih =>
+      rw [restoreState]
+      split
+      · exact ((ih.set _ _).set _ _).set _ _
+      · exact ih
+  have unwind : RetainsRegs g.s (unwound g m) :=
+    (((walk 13).set _ _).set _ _).set _ _
+  exact ((unwind.set _ _).set _ _).set _ _
+
+theorem returnedRegisters (a : {g : Guest // Grants g}) {t : RAMMachine}
+    (first : Registered.Returned model a t) : RetainsRegs a.val.s t := by
+  obtain ⟨g,h⟩ := a
+  obtain ⟨m,chain,e⟩ := body h
+  have r := entryEnd h e
+  have returns := abi h e.toExitFrame r
+  have path : Registered.Returned model (⟨g,h⟩ : {g : Guest // Grants g}) (finish g m) :=
+    ⟨((prologueUntil h).trans (chain.untilReturn h)).trans (restoreUntil h r),returns.1⟩
+  have eq : finish g m = t := Quic.SetLossTimer.RFC9002.First.unique path first
+  exact eq ▸ restoredPresent e.toExitFrame
+
 theorem total : Registered.Total model := by
   change ∀ a : { g : Guest // Grants g }, ∃ t es, Registered.Witness model a t es
   rintro ⟨g,h⟩
@@ -109,6 +133,7 @@ theorem total : Registered.Total model := by
 theorem linux_equal : LinuxExpected :=
   Registered.complete model Quic.Vget.RISCV64.linux_equal total
 
+#print axioms returnedRegisters
 #print axioms linux_equal
 
 end Quic.V2.RISCV64

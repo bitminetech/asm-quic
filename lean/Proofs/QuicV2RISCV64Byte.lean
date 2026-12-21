@@ -123,7 +123,7 @@ theorem Safe.stage (f : Safe g m) (h : Grants g) {i : Nat} (hi : i < 8) : Safe g
     intro n hn j hj
     unfold stageByte
     rw [patchRAM_outside _ _ _ _ (hj.1 (112 + i) (by omega)),hn j hj]
-  refine ⟨⟨f.regs,ram 24 f.ram,f.retains.trans (.patchByte m (g.phys (slot g (112 + i))) (octet g i))⟩,f.sp,?_,ram 0 f.untouched⟩
+  refine ⟨⟨f.regs,ram 24 f.ram,f.retains.trans (.patchByte m (g.phys (slot g (112 + i))) (octet g i))⟩,f.sp,?_,ram 0 f.untouched,fun r live => f.present r live⟩
   intro j hj
   rw [wordAfter h hi (by omega) (by omega),f.kept j hj]
 

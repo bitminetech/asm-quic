@@ -1,3 +1,4 @@
+import Proofs.RISCV64RegisterPresence
 import Proofs.QuicV2RISCV64World
 
 noncomputable section
@@ -25,15 +26,16 @@ structure Safe (g : Guest) (m : RAMMachine) : Prop extends Frame g m where
   sp : m.regs.get? .x2 = some g.fp
   kept : Kept g m
   untouched : MemoryFrame g m 0
+  present : RetainsRegs g.s m
 
 theorem Safe.set (f : Safe g m) (r : Register) (v : RegisterType r)
     (ok : changed r) (other : r ≠ .x2) : Safe g (put m r v) := by
-  refine ⟨f.toFrame.set r v ok,?_,f.kept,f.untouched⟩
+  refine ⟨f.toFrame.set r v ok,?_,f.kept,f.untouched,f.present.set _ _⟩
   rw [read_put_other _ _ _ _ (Ne.symm other),f.sp]
 
 theorem Safe.write (f : Safe g m) (h : Grants g) {i : Nat} (hi : 13 ≤ i) (hle : i < 20) (v : Address) :
     Safe g (store g m i v) := by
-  refine ⟨f.toFrame.write h hle v,?_,?_,f.untouched.write h hle v⟩
+  refine ⟨f.toFrame.write h hle v,?_,?_,f.untouched.write h hle v,f.present.wordStore _ _⟩
   · unfold store
     rw [wordRegs,f.sp]
   · intro j hj
@@ -70,6 +72,13 @@ theorem savedRetains (g : Guest) : RetainsRAM g.s (saved g) := by
     exact ih.trans (RetainsRAM.patchWordRAM (saveState g.s g.base g.stack (savePhys g) g.saved n)
       (savePhys g n) (g.saved n))
 
+theorem savedPresent (g : Guest) : RetainsRegs g.s (saved g) := by
+  unfold saved
+  generalize 13 = n
+  induction n with
+  | zero => exact ((((RetainsRegs.refl g.s).set _ _).set _ _).set _ _)
+  | succ n ih => exact ((ih.set _ _).wordStore _ _).set _ _
+
 theorem safeStart (h : Grants g) : Safe g (saved g) := by
   obtain ⟨_,_,sp,ram⟩ := save_chain_equal _ _ _ _ _ h.initialSave
   have outside : MemoryFrame g (saved g) 0 := by
@@ -79,7 +88,7 @@ theorem safeStart (h : Grants g) : Safe g (saved g) := by
     rw [← show g.phys (slot g (8 * i+j)) = savePhys g i + BitVec.ofNat 64 j from h.contig (by omega) hj]
     exact hk.1 _ (by omega)
   refine ⟨⟨fun r hr => savedRegs g r ?_ ?_ ?_,(fun k hk => outside k ⟨hk.1,by intro j hj; omega⟩),savedRetains g⟩,
-    sp,savedKept h 13 (by decide),outside⟩ <;> intro e <;> subst r <;> exact hr (by decide)
+    sp,savedKept h 13 (by decide),outside,savedPresent g⟩ <;> intro e <;> subst r <;> exact hr (by decide)
 
 theorem safeLoad (h : Grants g) (f : Frame g m) {p off : Address} (reg : regidx)
     (src : (rX_bits reg).run m = .ok p m)
