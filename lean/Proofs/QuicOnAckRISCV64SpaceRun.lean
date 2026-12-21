@@ -41,9 +41,25 @@ def pnKey (b : Buffers) (k : SpaceID) : Space.Registered.Public :=
 def pnTrace (b : Buffers) (k : SpaceID) :=
   Space.Registered.trace .linuxRV (pnKey b k)
 
+private theorem keepAdvance {s u : RAMMachine} {pc : Address} {r : Register} {val : RegisterType r}
+    (h : RetainsRegs s u) : RetainsRegs s (Space.RISCV64.advance u pc r val) :=
+  ((h.set _ _).set _ _).set _ _
+
+private theorem preservesRegisters (q : Space.RISCV64.CallState) :
+    RetainsRegs q.entry (Space.RISCV64.call7 q) := by
+  have head : RetainsRegs q.entry (Space.RISCV64.call4 q) :=
+    by
+      iterate 4 apply keepAdvance
+      exact RetainsRegs.refl _
+  have store : RetainsRegs q.entry (Space.RISCV64.call5 q) :=
+    ((head.set _ _).wordStore _ _).set _ _
+  have status : RetainsRegs q.entry (Space.RISCV64.call6 q) := keepAdvance store
+  exact (((status.set _ _).set _ _).set _ _)
+
 structure SpaceEvidence (a : Invocation) (k : SpaceID) (s t : RAMMachine) : Prop where
   pc : t.regs.get? .PC = some (resume a.b k.call)
   keeps : ∀ r : Register, r ≠ .PC → r ≠ .nextPC → r ≠ .x10 → r ≠ .x12 → t.regs.get? r = s.regs.get? r
+  present : RetainsRegs s t
   mem : t.mem = (patch s (a.physical (spaceOut .linuxRV a.b)) 8 (k.offset)).mem
 
 theorem AtSpace.run (h : AtSpace a m slots k s) (e : Loaded l a) (z : SpaceImage a)
@@ -71,7 +87,14 @@ theorem AtSpace.run (h : AtSpace a m slots k s) (e : Loaded l a) (z : SpaceImage
     rfl
   have log : es = pnTrace a.b k := trace.trans (congrArg (Space.Registered.trace .linuxRV) publicKey)
   have evidence : SpaceEvidence a k s t := by
-    refine ⟨abi.1.trans (congrArg some ret),abi.2,?_⟩
+    have origin : c.p.entry = s := by rw [call];rfl
+    have valid : Space.Registered.validIndex c.p.index := by rw [c.index];exact entry.index
+    have final := (Space.RISCV64.retirement_prefixes c valid).2.2.2.2.2.2
+    rw [origin] at final
+    have same : t = Space.RISCV64.call7 c.p := spaceRaw_unique raw final
+    have present := preservesRegisters c.p
+    rw [origin,← same] at present
+    refine ⟨abi.1.trans (congrArg some ret),abi.2,present,?_⟩
     change t.mem = (Quic.RISCV64.WordRAM.patchWord s c.p.physical (Space.Registered.result
       (mappedBytes c.mapping c.p.input 8))).mem at mem
     rw [call,map] at mem

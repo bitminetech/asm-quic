@@ -55,13 +55,7 @@ theorem spaceBack (act : Active l a q s (callOffset k.call)) (e : Loaded l a)
     refine ⟨fun r hr => (h.frame.regs r hr).trans (returned.1 r fun h => hr (.inl (.inl h))),
       fun i hi => (h.frame.ram i hi).trans (returned.2 i hi),
       fun i hi => returned.retains i (h.frame.retains i hi),?_⟩
-    intro r saved hr
-    have base := h.frame.present r saved hr
-    have valid : r ≠ .PC ∧ r ≠ .nextPC ∧ r ≠ .x10 ∧ r ≠ .x12 := by
-      simp only [List.mem_cons,List.not_mem_nil,or_false] at saved
-      rcases saved with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
-    rw [done.keeps _ valid.1 valid.2.1 valid.2.2.1 valid.2.2.2]
-    exact base
+    exact fun r saved hr => done.present r (h.frame.present r saved hr)
   have mem : bytes a t = written (bytes a u) (spaceOut .linuxRV a.b)
       (k.offset) := by
     rw [bytes_mem_congr memory]

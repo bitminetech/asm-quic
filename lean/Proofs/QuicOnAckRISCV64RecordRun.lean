@@ -42,9 +42,25 @@ def recordKey (b : Buffers) (k : Pass) : RecordAt.Registered.Public :=
 def recordTrace (b : Buffers) (k : Pass) :=
   RecordAt.Registered.trace .linuxRV (recordKey b k)
 
+private theorem keepAdvance {s u : RAMMachine} {pc : Address} {r : Register} {val : RegisterType r}
+    (h : RetainsRegs s u) : RetainsRegs s (RecordAt.RISCV64.advance u pc r val) :=
+  ((h.set _ _).set _ _).set _ _
+
+private theorem preservesRegisters (q : RecordAt.RISCV64.CallState) :
+    RetainsRegs q.entry (RecordAt.RISCV64.call15 q) := by
+  have head : RetainsRegs q.entry (RecordAt.RISCV64.call12 q) :=
+    by
+      iterate 12 apply keepAdvance
+      exact RetainsRegs.refl _
+  have store : RetainsRegs q.entry (RecordAt.RISCV64.call13 q) :=
+    ((head.wordStore _ _).set _ _).set _ _
+  have status : RetainsRegs q.entry (RecordAt.RISCV64.call14 q) := keepAdvance store
+  exact (((status.set _ _).set _ _).set _ _)
+
 structure RecordEvidence (a : Invocation) (k : Pass) (value : Address) (s t : RAMMachine) : Prop where
   pc : t.regs.get? .PC = some (resume a.b k.call)
   keeps : ∀ r : Register, r ≠ .PC → r ≠ .nextPC → r ≠ .x10 → r ≠ .x13 → r ≠ .x14 → r ≠ .x15 → r ≠ .x16 → t.regs.get? r = s.regs.get? r
+  present : RetainsRegs s t
   mem : t.mem = (patch s (a.physical (recordOut .linuxRV a.b)) 8 value).mem
 
 theorem AtRecord.run (h : AtRecord a m slots k i s) (e : Loaded l a) (z : RecordImage a)
@@ -71,7 +87,13 @@ theorem AtRecord.run (h : AtRecord a m slots k i s) (e : Loaded l a) (z : Record
     rfl
   have log : es = recordTrace a.b k := trace.trans (congrArg (RecordAt.Registered.trace .linuxRV) publicKey)
   have evidence : RecordEvidence a k (recordInput a.b m i).word s t := by
-    refine ⟨abi.1.trans (congrArg some ret),abi.2,?_⟩
+    have origin : c.p.entry = s := by rw [call];rfl
+    have final := RecordAt.RISCV64.execution c
+    rw [origin] at final
+    have same : t = RecordAt.RISCV64.call15 c.p := recordRaw_unique raw final
+    have present := preservesRegisters c.p
+    rw [origin,← same] at present
+    refine ⟨abi.1.trans (congrArg some ret),abi.2,present,?_⟩
     have input : RecordAt.RISCV64.inputWords (recordState c s) = recordInput a.b m i := by
       simp only [RecordAt.RISCV64.inputWords,recordState,call,map];exact h.input e
     change t.mem = (Quic.RISCV64.WordRAM.patchWord s c.p.physical

@@ -29,7 +29,7 @@ structure CallFrame (a : Invocation) (s : RAMMachine) (origin : RAMMachine := a.
   regs : ∀ r, ¬ duringCall r → a.initial.regs.get? r = s.regs.get? r
   ram : ∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?
   retains : RetainsRAM a.initial s
-  present : ∀ r ∈ [.x8,.x9,.x18,.x19,.x20,.x21,.x22,.x23,.x24,.x25,.x26,.x27],
+  present : ∀ r ∈ [.x12,.x13,.x14,.x15,.x16,.x17,.x8,.x9,.x18,.x19,.x20,.x21,.x22,.x23,.x24,.x25,.x26,.x27],
     (origin.regs.get? r).isSome → (s.regs.get? r).isSome
 
 variable {origin : RAMMachine}
