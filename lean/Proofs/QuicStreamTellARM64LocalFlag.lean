@@ -66,7 +66,7 @@ theorem localFlag (e : Loaded l a) (act : Active a s 972)
   have test : (reg u0 9).getLsbD 0 = (! decide ((w &&& 1) = 0)) := by
     have value : reg u0 9 = w := flag
     rw [value]
-    bv_decide
+    exact (show ∀ z : Address, z.getLsbD 0 = (! decide (z &&& 1 = 0)) by intro z;bv_decide) w
   rw [inst972,test] at r0
   by_cases h : (w &&& 1) = 0
   · rw [if_pos h]

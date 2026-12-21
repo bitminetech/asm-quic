@@ -76,7 +76,7 @@ theorem finTold (e : Loaded l a) (act : Active a s 536)
     have value : reg u0 9 = w := flag
     change (! (reg u0 9 &&& 24576 == 0)) = _
     rw [value]
-    bv_decide
+    congr 1
   rw [inst540,test] at r1
   by_cases h : (w &&& 24576) = 0
   · rw [if_pos h]

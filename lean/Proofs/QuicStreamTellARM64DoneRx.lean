@@ -66,7 +66,7 @@ theorem doneRx (e : Loaded l a) (act : Active a s 948)
   have test : (reg u0 9).getLsbD 8 = (! decide ((w &&& 256) = 0)) := by
     have value : reg u0 9 = w := flag
     rw [value]
-    bv_decide
+    exact (show ∀ z : Address, z.getLsbD 8 = (! decide (z &&& 256 = 0)) by intro z;bv_decide) w
   rw [inst948,test] at r0
   by_cases h : (w &&& 256) = 0
   · rw [if_pos h]

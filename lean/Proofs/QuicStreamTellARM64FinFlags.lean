@@ -83,7 +83,7 @@ theorem finFlags (e : Loaded l a) (act : Active a s 528)
   have test : (reg u1 9).getLsbD 8 = (! decide ((w &&& 256) = 0)) := by
     have value : reg u1 9 = w := val0
     rw [value]
-    bv_decide
+    exact (show ∀ z : Address, z.getLsbD 8 = (! decide (z &&& 256 = 0)) by intro z;bv_decide) w
   rw [inst532,test] at r1
   by_cases h : (w &&& 256) = 0
   · rw [if_pos h]

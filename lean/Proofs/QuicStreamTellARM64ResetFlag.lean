@@ -93,7 +93,7 @@ theorem resetFlag (e : Loaded l a) (act : Active a s 668)
     have value : reg u1 9 = w := val0
     change (reg u1 9 &&& 8 == 0) = _
     rw [value]
-    bv_decide
+    apply Bool.eq_iff_iff.mpr;rw [beq_iff_eq,decide_eq_true_eq]
   rw [inst676,test] at r2
   by_cases h : (w &&& 8) = 0
   · rw [if_pos h]

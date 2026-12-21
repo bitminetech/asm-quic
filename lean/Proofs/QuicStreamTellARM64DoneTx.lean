@@ -83,7 +83,7 @@ theorem doneTx (e : Loaded l a) (act : Active a s 940)
   have test : (reg u1 9).getLsbD 6 = (! decide ((w &&& 64) = 0)) := by
     have value : reg u1 9 = w := val0
     rw [value]
-    bv_decide
+    exact (show ∀ z : Address, z.getLsbD 6 = (! decide (z &&& 64 = 0)) by intro z;bv_decide) w
   rw [inst944,test] at r1
   by_cases h : (w &&& 64) = 0
   · rw [if_pos h]

@@ -76,7 +76,7 @@ theorem doneTell (e : Loaded l a) (act : Active a s 952)
     have value : reg u0 9 = w := flag
     change (reg u0 9 &&& 24576 == 0) = _
     rw [value]
-    bv_decide
+    apply Bool.eq_iff_iff.mpr;rw [beq_iff_eq,decide_eq_true_eq]
   rw [inst956,test] at r1
   by_cases h : (w &&& 24576) = 0
   · rw [if_pos h]

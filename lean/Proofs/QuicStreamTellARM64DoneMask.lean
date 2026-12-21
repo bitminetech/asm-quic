@@ -85,7 +85,7 @@ theorem doneMask (e : Loaded l a) (act : Active a s 960)
     have value : reg u1 9 = w := flag
     change (! (reg u1 9 &&& reg u1 10 == 0)) = _
     rw [value,show reg u1 10 = 1544 from rfl]
-    bv_decide
+    congr 1
   rw [inst968,test] at r2
   by_cases h : (w &&& 1544) = 0
   · rw [if_pos h]
