@@ -233,6 +233,26 @@ theorem registered_execution {l : Load .linuxRV} {a : Arguments} {slots : List A
   exact byteFrame (bytes s) a _ e.geometry.outputValid addr away
 
 
+/-- A caller that resumes on the same RAM machine needs the physical patch,
+    including preservation of resident bytes beyond the virtual projection. -/
+theorem registered_physical {l : Load .linuxRV} {a : Arguments} {slots : List Address}
+    {s t : Machine} {es : List Access} (e : Entry l a slots s) (run : registered.run l s es t) :
+    t.cpu.mem = (Quic.RISCV64.WordRAM.patchWord s.cpu (s.platform.physical a.output)
+      (Quic.Expected.AppPending.expected (bytes s) a.state a.offset a.selector slots)).mem := by
+  let allowed := readPolicy l a slots s
+  have platform : PrefixPlatform allowed (mapping s) s.platform.footprint l.actualEntry s.cpu :=
+    ⟨fun t h off site => .ofFetch (e.fetch t h off site)⟩
+  have output : InvocationOutput s.platform.footprint s.cpu a.output (s.platform.physical a.output) :=
+    ⟨e.write, e.outputSeparate, e.geometry.aligned _ (by simp [key, publicInputs])⟩
+  obtain ⟨read, chain⟩ := nativeInput e
+  obtain ⟨_, _, steps, _, _, reached, _, patch⟩ :=
+    fetched_invocation s.cpu slots platform read output chain
+      (by simpa [address] using e.pc) e.arguments.1 e.arguments.2.1 e.arguments.2.2.1
+      e.arguments.2.2.2 e.link e.linkAligned
+  obtain ⟨_, ran, _⟩ := liftSteps steps reached (entryOutside e)
+  rw [(uniqueExecution run.2 ran).2,patch,nativePending_agrees]
+  rfl
+
 theorem registered_outcome {l : Load .linuxRV} {a : Arguments} {slots : List Address}
     {s t : Machine} {es : List Access} (e : Entry l a slots s) (run : registered.run l s es t) :
     es.length ≤ stepBound .linuxRV slots.length ∧ registered.abi l s t ∧
