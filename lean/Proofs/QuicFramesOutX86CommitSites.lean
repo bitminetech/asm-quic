@@ -69,7 +69,7 @@ theorem at_inst974 (e : Loaded l a) (f : Framed a s) (live : s.ms = none)
   all_goals try rfl
 
 def inst981 (s : Cpu) : Cpu :=
-  {s.undefBit.2.undefBit.2.undefBit.2 with regs := {s.regs with rdx := s.regs.rdx <<< 48}, flags := Flags.shiftFlags .shl .q s.regs.rdx (s.regs.rdx <<< 48) 48 s.undefBit.1 s.undefBit.2.undefBit.1 s.undefBit.2.undefBit.2.undefBit.1 s.flags,rip := s.rip+4}
+  {s with oracle := s.undefBit.2.undefBit.2.undefBit.2.oracle,regs := {s.regs with rdx := s.regs.rdx <<< 48}, flags := Flags.shiftFlags .shl .q s.regs.rdx (s.regs.rdx <<< 48) 48 s.undefBit.1 s.undefBit.2.undefBit.1 s.undefBit.2.undefBit.2.undefBit.1 s.flags,rip := s.rip+4}
 
 theorem at_inst981 (e : Loaded l a) (f : Framed a s) (live : s.ms = none)
     (pc : s.rip = a.b.entry + 981) :
@@ -80,7 +80,7 @@ theorem at_inst981 (e : Loaded l a) (f : Framed a s) (live : s.ms = none)
   all_goals try rfl
 
 def inst985 (s : Cpu) : Cpu :=
-  {s.undefBit.2 with regs := {s.regs with rdx := s.regs.rdx ||| s.regs.rcx},flags := Flags.logic .q (s.regs.rdx ||| s.regs.rcx) s.undefBit.1 s.flags,rip := s.rip+3}
+  {s with oracle := s.undefBit.2.oracle,regs := {s.regs with rdx := s.regs.rdx ||| s.regs.rcx},flags := Flags.logic .q (s.regs.rdx ||| s.regs.rcx) s.undefBit.1 s.flags,rip := s.rip+3}
 
 theorem at_inst985 (e : Loaded l a) (f : Framed a s) (live : s.ms = none)
     (pc : s.rip = a.b.entry + 985) :
