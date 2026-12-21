@@ -27,7 +27,7 @@ variable {record : Address} {j : NoticeSite} {slots : List (Nat × Address)}
 variable {q : Request} {state : Quic.StreamTell.State} {t : Cpu} {inner : Load os.profile}
 
 
-def bothChildren (a : Invocation os) (inner : Load os.profile) (rest : Children Cpu) :=
+abbrev bothChildren (a : Invocation os) (inner : Load os.profile) (rest : Children Cpu) :=
   streamChildren a inner (connChildren a rest)
 
 def bothLog (a : Invocation os) (inner : Load os.profile) (rest : Children Cpu)

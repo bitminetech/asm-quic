@@ -32,7 +32,7 @@ variable {record : Address} {j : NoticeSite} {slots : List (Nat × Address)}
 variable {q : Request} {state : Quic.StreamTell.State} {t : RAMMachine} {inner : Load .linuxRV}
 
 
-def bothChildren (a : Invocation) (inner : Load .linuxRV) (rest : Children RAMMachine) :=
+abbrev bothChildren (a : Invocation) (inner : Load .linuxRV) (rest : Children RAMMachine) :=
   streamChildren a inner (connChildren a rest)
 
 def bothLog (a : Invocation) (inner : Load .linuxRV) (rest : Children RAMMachine)
