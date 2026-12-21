@@ -1,0 +1,55 @@
+import Proofs.QuicOnAckARM64Scans
+import Proofs.QuicOnAckARM64SampleSites
+
+namespace Quic.OnAck.ARM64
+open Quic.Baseline Quic.OnAck.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+open Quic.HeapAlloc (Bytes)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 5000000
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os}
+
+open Quic.TPWrite.ARM64 (read_word)
+open Quic.StreamFree.Registered (subvalid)
+
+open Arm64
+variable {s : Arm64.State}
+
+
+open Quic.StreamFree.Registered (wordAt)
+variable {q : Request} {k : SpaceID} {m : Bytes}
+
+variable {u : Bytes} {z : Evidence} {v n : Address} {row : Receipt} {rs : List Range}
+
+def anyEvidenceLog (b : Buffers) : List Event :=
+  [⟨b.entry+536,4,[]⟩]
+
+theorem anyEvidenceScope (e : Loaded l a) : Scoped os.profile a.b (anyEvidenceLog a.b) := by
+  have g := e.geometry
+  refine Scoped.cons (g.observed (d := 536)
+    (by rw [size os];decide) (by decide) noAccess) ?_
+  exact .empty
+
+
+theorem anyEvidence (e : Loaded l a) (h : Sweep a q k m u z s 536) :
+    ∃ t, Path engine os.profile a.b (anyEvidenceLog a.b) s t ∧
+      Sweep a q k m u z t (if z.flags = 0 then 836 else 540) := by
+  have act := h.active
+  have r0 := at_inst536 e act.frame act.live act.pc
+  simp only [inst536,h.batch] at r0
+  by_cases take : z.flags = 0
+  · rw [if_pos take] at r0 ⊢
+    have target : s.pc+300 = a.b.entry+836 := by rw [act.pc,BitVec.add_assoc];rfl
+    rw [target] at r0
+    exact ⟨_,r0,⟨act.frame,rfl,act.sp,act.arena,act.ranges,act.space,act.count,
+      act.delay,act.connection,act.live,act.vectors,act.platform⟩,h.bank,h.batch,h.selected⟩
+  · rw [if_neg take] at r0 ⊢
+    have target : s.pc+4 = a.b.entry+540 := by rw [act.pc,BitVec.add_assoc];rfl
+    rw [target] at r0
+    exact ⟨_,r0,⟨act.frame,rfl,act.sp,act.arena,act.ranges,act.space,act.count,
+      act.delay,act.connection,act.live,act.vectors,act.platform⟩,h.bank,h.batch,h.selected⟩
+
+end Quic.OnAck.ARM64
