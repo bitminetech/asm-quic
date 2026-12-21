@@ -1,0 +1,57 @@
+import Proofs.QuicStreamTellARM64RoomAdmit
+import Expected.QuicStreamTellARM64RoomImage
+import Proofs.QuicStreamTellCalls
+import Proofs.QuicStreamTellARM64Frame
+
+namespace Quic.StreamTell.ARM64
+open Quic.Baseline
+open Quic.Put24.Contract (Load)
+open Quic.StreamTell.Registered
+open Quic.Room.Registered (TraceEvent)
+open Arm64
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 5000000
+
+variable {os : OS} {l : Load os.profile} {s t u : Arm64.State}
+
+
+variable {a : Invocation os} {i : Fin 5} {es : RoomLog}
+
+open Quic.StreamFree.Registered (wordAt subvalid submem subinside)
+open Quic.HeapAlloc.Registered (offset_in)
+open Quic.StreamAdvance.ARM64 (bytes_address MemoryFrame)
+open Quic.TPWrite.ARM64 (read_word)
+open Quic.HeapFree.Registered (inside)
+
+variable {q : Request} {state : Quic.StreamTell.State}
+
+structure RoomReturn (a : Invocation os) (s t : Arm64.State) (i : Fin 5)
+    (q : Request) (state : Quic.StreamTell.State) (es : RoomLog) : Prop where
+  bound : es.length ≤ 12
+  status : t.readReg64 .x0 = 0
+  written : bytes t.mem = Quic.StreamFree.Registered.written (bytes s.mem)
+    (cell os.profile a.b (sharedOffset os.profile)) (BitVec.ofNat 64 (room q state))
+  frame : Framed a t
+  pc : t.pc = continuation (a.calls (roomSite os.profile i))
+  live : t.status = .Running
+  ambient : Room.ARM64.ambient t = Room.ARM64.ambient s
+  keep : ∀ j : BitVec 5, j ≠ 0 → j ≠ 3 → j ≠ 4 → t.regs.read j = s.regs.read j
+
+theorem AtRoom.execute (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
+    (data : RoomData os.profile a.b (bytes s.mem) q state) (rest : Children Arm64.State) :
+    ∃ es t, Route engine os.profile a.b (roomChildren a rest) [.nested .room (.inl es)] s t ∧
+      RoomReturn a s t i q state es ∧ roomWitness a s t es := by
+  obtain ⟨log,t,run,_⟩ := roomTotal (k.admit e z data)
+  have result := run.finish (roomEqual os)
+  obtain ⟨size,count,reserve,_⟩ := k.words e.geometry data
+  have store := result.value (q := q) (state := state) (size.trans data.extent.symm) count reserve
+  change t.mem = s.mem.write64 (s.readReg64 .x2) (BitVec.ofNat 64 (room q state)) at store
+  rw [k.out] at store
+  obtain ⟨frame,mem⟩ := store_at (t := t) e k.frame (e.geometry.cellWrite (roomFit _)) store
+  obtain ⟨pc,live,amb,keep⟩ := result.abi
+  have key := k.key e
+  refine ⟨log,t,roomNested e rest (congrArg some k.pc) run key,⟨result.bound,Option.some.inj result.status,mem,
+    frame,pc.trans (roomTarget _).symm,live,amb,keep⟩,i,run,key⟩
+
+end Quic.StreamTell.ARM64

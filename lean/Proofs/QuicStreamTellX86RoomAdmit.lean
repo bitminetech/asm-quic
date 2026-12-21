@@ -26,7 +26,7 @@ open Quic.HeapFree.Registered (inside)
 
 theorem xstack (os : OS) : os.profile.stack = 8 := by cases os <;> rfl
 
-theorem returnSlot {b : Buffers} (g : Geometry os.profile b) :
+theorem nestedSlot {b : Buffers} (g : Geometry os.profile b) :
     inside (b.scratch os.profile) (childSP os.profile b) 8 := by
   have base := g.stack_nat
   have fp := g.fp_nat
@@ -42,7 +42,7 @@ theorem returnSeparate {b : Buffers} (g : Geometry os.profile b) {d : Nat}
     childSP os.profile b + BitVec.ofNat 64 i ≠ cell os.profile b d + BitVec.ofNat 64 j := by
   have x : (childSP os.profile b + BitVec.ofNat 64 i).toNat =
       (childSP os.profile b).toNat+i :=
-    Quic.HeapAlloc.Registered.offset_nat (subvalid g.scratch (returnSlot g)) (w := 1) hi (by decide)
+    Quic.HeapAlloc.Registered.offset_nat (subvalid g.scratch (nestedSlot g)) (w := 1) hi (by decide)
   have y : (cell os.profile b d + BitVec.ofNat 64 j).toNat =
       (cell os.profile b d).toNat+j :=
     Quic.HeapAlloc.Registered.offset_nat (subvalid g.stack (g.frameRead fit (by decide))) (w := 1) hj (by decide)
@@ -66,7 +66,7 @@ theorem AtRoom.admit (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
   rw [callBytes] at link
   obtain ⟨size,count,reserve,offset⟩ := k.words g data
   have packed := data.packed
-  have slot := subinside (Geometry.scratchStack _ _) (returnSlot g)
+  have slot := subinside (Geometry.scratchStack _ _) (nestedSlot g)
   have resume := e.located.resume e.link e.incoming.1 g (roomSite os.profile i)
   have canon : canonical (continuation (a.calls (roomSite os.profile i))) = true := by
     apply (e.executable _ _).2

@@ -27,7 +27,7 @@ theorem roomEntry (e : Loaded l a) (j : Fin 5) :
   rw [roomSites] at loc
   exact loc.symm
 
-theorem roomNested {ctx : Room.RISCV64.Context} (e : Loaded l a) (rest : Children RAMMachine)
+theorem roomNested {ctx : Room.RISCV64.Context} (_e : Loaded l a) (rest : Children RAMMachine)
     (atCall : engine.pc s = some (a.b.child .room))
     (call : RoomCall (a.calls (roomSite .linuxRV i)) ctx s es t)
     (key : Room.RISCV64.registered.publicKey (a.calls (roomSite .linuxRV i)) ⟨ctx,s⟩ = roomKey .linuxRV a.b a.calls i) :
