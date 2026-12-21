@@ -2,6 +2,7 @@ import Proofs.QuicOnAckRISCV64Pick
 
 noncomputable section
 namespace Quic.OnAck.RISCV64
+variable {prior : Quic.RISCV64.LinuxRAM.RAMMachine}
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
 open Quic.HeapAlloc (Bytes)
@@ -26,13 +27,13 @@ def spaceRoute (α : Type) (a : Invocation) (k : SpaceID) :
 
 theorem lookupSpace (e : Loaded l a) (z : SpaceImage a) (rest : Children RAMMachine)
     {q : Request} {m : Bytes} {slots : List (Nat × Address)} (k : SpaceID)
-    (act : Active l a q s (callOffset k.call))
+    (act : Active (origin := prior) l a q s (callOffset k.call))
     (bank : Installed .linuxRV a.b m (bytes a s) (spaceSlots slots k))
     (fresh : ∀ d ∈ slots.map Prod.fst, 184+8 ≤ d ∨ d+8 ≤ 184)
     (arg : HasWord s 10 (spaceIn .linuxRV a.b))
     (out : HasWord s 11 (spaceOut .linuxRV a.b)) :
     ∃ t, Route engine .linuxRV a.b (spaceChildren a rest) (spaceRoute rest.Log a k) s t ∧
-      Active l a q t (callOffset k.call + 4) ∧
+      Active (origin := prior) l a q t (callOffset k.call + 4) ∧
       Installed .linuxRV a.b m (bytes a t) ((184,k.offset)::slots) ∧ (∀ v, HasWord s 23 v → HasWord t 23 v) := by
   obtain ⟨edge,child⟩ := enterSpace (k := k) e z act bank arg out
   obtain ⟨t,call,ev⟩ := child.run e z rest

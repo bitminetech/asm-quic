@@ -72,7 +72,7 @@ theorem TidyStart.result (e : Loaded l a) (h : TidyStart a r n m slots s) :
     (tidyCall a s).finalHead = BitVec.ofNat 64 (trimmed a.b r n m).1 ∧
     (tidyCall a s).finalCount = BitVec.ofNat 64 (trimmed a.b r n m).2 := by
   obtain ⟨cap,hd,num⟩ := h.dimensions e
-  have eq := trimmed_eq a.b r n m (h.shape.start h.nonempty) (h.recordBit e)
+  have eq := trimmed_eq a.b r n m h.headValid (h.recordBit e)
   rw [RingTidy.RISCV64.Call.finalHead,RingTidy.RISCV64.Call.finalCount,h.pointers.2.1,cap,hd,num,← eq]
   exact ⟨rfl,rfl⟩
 

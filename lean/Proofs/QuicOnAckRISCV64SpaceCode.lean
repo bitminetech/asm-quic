@@ -2,6 +2,7 @@ import Proofs.QuicOnAckRISCV64AtSpace
 
 noncomputable section
 namespace Quic.OnAck.RISCV64
+variable {prior : Quic.RISCV64.LinuxRAM.RAMMachine}
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
 open Quic.HeapAlloc (Bytes)
@@ -26,7 +27,7 @@ variable {m : Bytes}
 variable {slots : List (Nat × Address)} {k : SpaceID}
 open Quic.StreamFree.Registered (readsImage)
 
-theorem AtSpace.linked (h : AtSpace a m slots k s) (e : Loaded l a) :
+theorem AtSpace.linked (h : AtSpace (origin := prior) a m slots k s) (e : Loaded l a) :
     Space.Registered.LinkedCall .linuxRV (a.calls (k.call.index .linuxRV)) (mappedRead a.physical s)
       (fun v n => ∀ i < n, a.executable (v + BitVec.ofNat 64 i)) (spaceOut .linuxRV a.b) := by
   have im : readsImage (mappedRead a.physical s) a.b.entry (fetchImage .linuxRV) := by
@@ -40,16 +41,16 @@ theorem AtSpace.linked (h : AtSpace a m slots k s) (e : Loaded l a) :
   intro v n hit i hi
   exact (e.executable _ (offset_in e.geometry.code hit hi))
 
-theorem AtSpace.pcEq (h : AtSpace a m slots k s) : s.regs.get? .PC = some (a.b.child .space) := by
+theorem AtSpace.pcEq (h : AtSpace (origin := prior) a m slots k s) : s.regs.get? .PC = some (a.b.child .space) := by
   rw [h.pc]
   cases k <;> rfl
 
-theorem AtSpace.writable (_h : AtSpace a m slots k s) (e : Loaded l a) :
+theorem AtSpace.writable (_h : AtSpace (origin := prior) a m slots k s) (e : Loaded l a) :
     canWrite a.b (spaceOut .linuxRV a.b) 8 :=
   ⟨by decide,e.geometry.cellAlign (d := 184) (by decide) (by decide),
     .inr e.geometry.spaceOutHit⟩
 
-theorem AtSpace.reserved (h : AtSpace a m slots k s) (e : Loaded l a) (z : SpaceImage a) :
+theorem AtSpace.reserved (h : AtSpace (origin := prior) a m slots k s) (e : Loaded l a) (z : SpaceImage a) :
     ∀ i < 8, ¬ z.footprint (a.physical (spaceOut .linuxRV a.b) + BitVec.ofNat 64 i).toNat := by
   intro i hi
   rw [← e.writeLinear _ _ (h.writable e) i hi]

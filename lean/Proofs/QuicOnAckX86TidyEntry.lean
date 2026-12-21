@@ -64,7 +64,7 @@ theorem TidyStart.executionEntry (e : Loaded l a) (z : TidyEnv a) (h : TidyStart
     (z.executable _ (tidyHit z.valid (i := 55) (by change 55 < 66;decide))).2,?_,?_,?_,?_,?_,?_⟩
   · rw [h.sp,childSP,g.nested_aligned];cases os <;> rfl
   · rw [cap];exact h.shape.limit
-  · rw [hd,cap];exact (h.shape.start h.nonempty)
+  · rw [hd,cap];exact h.headValid
   · rw [num,cap];exact h.shape.bounded
   · intro i hi
     exact h.outside e (fun hit => (z.fixed _ (tidyHit z.valid (i := i) hi)).1 hit)

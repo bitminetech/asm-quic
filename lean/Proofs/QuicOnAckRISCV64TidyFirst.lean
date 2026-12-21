@@ -86,7 +86,7 @@ theorem TidyStart.trace (h : TidyStart a r n m slots s) (e : Loaded l a) :
   dsimp only
   rw [Call.scanEvents,prefixEvents,suffixEvents,cap,hd,num,h.pointers.1,h.pointers.2.1]
   change _ ++ scanEvents _ _ (RingTidy.RISCV64.mappedLive (mapping a s) _) _ _ _ ++ _ = _
-  rw [tidyScanEq _ _ _ _ _ _ _ (h.shape.start h.nonempty) (h.recordBit e)]
+  rw [tidyScanEq _ _ _ _ _ _ _ h.headValid (h.recordBit e)]
   rfl
 
 abbrev REvent := Quic.RingTidy.RISCV64.TraceEvent

@@ -79,7 +79,7 @@ theorem TidyStart.trace (h : TidyStart a r n m slots s) (e : Loaded l a) :
     publicTrace (a.b.child .tidy) s = tidyTrace a.b r n m os.profile := by
   obtain ⟨cap,hd,num⟩ := h.dimensions e
   rw [publicTrace,finishTrace,cap,hd,num,h.address,h.metadata,h.sp,
-    tidyScanEq _ _ _ _ _ _ _ (h.shape.start h.nonempty) (h.recordBit e)]
+    tidyScanEq _ _ _ _ _ _ _ h.headValid (h.recordBit e)]
   rfl
 
 def TidyLocal (b : Address) (xs : List Quic.RingTidy.X86_64.TraceEvent) : Prop := ∀ e ∈ xs, (e.1-b).toNat < 66

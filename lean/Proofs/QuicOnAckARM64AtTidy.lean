@@ -28,17 +28,17 @@ structure TidyStart (a : Invocation os) (r : Ring) (n : Nat) (m : Bytes)
   metadata : reg s 0 = a.b.connection+2200
   records : reg s 1 = recordBase a.b r
   shape : RingView a.b m r n
-  nonempty : n ≠ 0
+  headValid : r.head < r.capacity
 
 variable {q : Request}
 
 theorem enterTidy (e : Loaded l a) (h : Active a q s (callOffset .tidy))
     (bank : Installed os.profile a.b m (bytes s.mem) slots)
-    (args : TidyRegs a r s) (shape : RingView a.b m r n) (nonempty : n ≠ 0) :
+    (args : TidyRegs a r s) (shape : RingView a.b m r n) (headValid : r.head < r.capacity) :
     let t := invoke a.b .tidy s
     Path engine os.profile a.b [callEvent a.b .tidy] s t ∧ TidyStart a r n m slots t := by
   intro t
   have start := launch .tidy e h bank
-  exact ⟨start.1,start.2,args.metadata,args.records,shape,nonempty⟩
+  exact ⟨start.1,start.2,args.metadata,args.records,shape,headValid⟩
 
 end Quic.OnAck.ARM64

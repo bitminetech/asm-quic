@@ -62,7 +62,7 @@ theorem TidyStart.result (e : Loaded l a) (h : TidyStart a r n m slots s) :
     referenceHead s = BitVec.ofNat 64 (trimmed a.b r n m).1 ∧
     referenceCount s = BitVec.ofNat 64 (trimmed a.b r n m).2 := by
   obtain ⟨cap,hd,num⟩ := h.dimensions e
-  have eq := trimmed_eq a.b r n m (h.shape.start h.nonempty) (h.recordBit e)
+  have eq := trimmed_eq a.b r n m h.headValid (h.recordBit e)
   rw [referenceHead,referenceCount,cap,hd,num,← eq]
   exact ⟨rfl,rfl⟩
 

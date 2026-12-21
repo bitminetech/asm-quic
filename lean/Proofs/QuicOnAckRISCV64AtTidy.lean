@@ -33,13 +33,13 @@ structure TidyStart (a : Invocation) (r : Ring) (n : Nat) (m : Bytes)
   metadata : s.regs.get? .x10 = some (a.b.connection+2200)
   records : s.regs.get? .x11 = some (recordBase a.b r)
   shape : RingView a.b m r n
-  nonempty : n ≠ 0
+  headValid : r.head < r.capacity
 
 variable {q : Request}
 
 theorem enterTidy (e : Loaded l a) (z : TidyEnv a) (h : Active (origin := origin) l a q s (callOffset .tidy))
     (bank : Installed .linuxRV a.b m (bytes a s) slots)
-    (args : TidyRegs a r s) (shape : RingView a.b m r n) (nonempty : n ≠ 0) :
+    (args : TidyRegs a r s) (shape : RingView a.b m r n) (headValid : r.head < r.capacity) :
     let t := callStep l.actualEntry (callOffset .tidy) (a.b.child Call.tidy.kind) s
     Path engine .linuxRV a.b [callEvent a.b .tidy] s t ∧ TidyStart a r n m slots t := by
   intro t
@@ -49,6 +49,6 @@ theorem enterTidy (e : Loaded l a) (z : TidyEnv a) (h : Active (origin := origin
   have f := start.2.frame
   exact ⟨start.1,⟨⟨f.regs,f.ram,f.retains,fun _ _ prior => prior⟩,
     start.2.bank,start.2.pc,start.2.sp,start.2.link⟩,
-    args.metadata.callKeep (by decide),args.records.callKeep (by decide),shape,nonempty⟩
+    args.metadata.callKeep (by decide),args.records.callKeep (by decide),shape,headValid⟩
 
 end Quic.OnAck.RISCV64

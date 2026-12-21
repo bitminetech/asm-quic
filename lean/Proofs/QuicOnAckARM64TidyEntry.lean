@@ -78,7 +78,7 @@ theorem TidyStart.executionEntry (e : Loaded l a) (z : TidyEnv a) (h : TidyStart
     rw [h.address]
     exact h.frame.read e _ _ (.inl (h.shape.address g hj).1)
   · rw [cap];exact h.shape.limit
-  · rw [hd,cap];exact (h.shape.start h.nonempty)
+  · rw [hd,cap];exact h.headValid
   · rw [num,cap];exact h.shape.bounded
 
 end Quic.OnAck.ARM64

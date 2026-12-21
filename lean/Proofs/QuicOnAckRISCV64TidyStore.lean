@@ -123,7 +123,7 @@ theorem TidyStart.executionEntry (e : Loaded l a) (z : TidyEnv a)
   obtain ⟨x,y,w⟩ := h.loads e z
   obtain ⟨cap,head,count⟩ := h.dimensions e
   exact ⟨h.records.trans (congrArg some h.pointers.2.1.symm),
-    by rw [cap,head];exact (h.shape.start h.nonempty),by rw [count,cap];exact h.shape.bounded,
+    by rw [cap,head];exact h.headValid,by rw [count,cap];exact h.shape.bounded,
     x,y,w,h.scanGrant e z,h.suffix e z⟩
 
 end Quic.OnAck.RISCV64

@@ -81,7 +81,7 @@ theorem TidyStart.trace (h : TidyStart a r n m slots s) (e : Loaded l a) :
   obtain ⟨cap,hd,num⟩ := h.dimensions e
   have ptr : RingTidy.ARM64.metadata s = a.b.connection + 2200 := h.metadata
   rw [publicTrace,finishTrace,cap,hd,num,h.address,ptr,
-    tidyScanEq _ _ _ _ _ _ _ (h.shape.start h.nonempty) (h.recordBit e)]
+    tidyScanEq _ _ _ _ _ _ _ h.headValid (h.recordBit e)]
   rfl
 
 def TidyLocal (b : Address) (xs : List Quic.RingTidy.ARM64.TraceEvent) : Prop := ∀ e ∈ xs, (e.1-b).toNat < 72

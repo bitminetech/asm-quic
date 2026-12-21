@@ -2,6 +2,7 @@ import Proofs.QuicOnAckRISCV64SpaceCode
 
 noncomputable section
 namespace Quic.OnAck.RISCV64
+variable {prior : Quic.RISCV64.LinuxRAM.RAMMachine}
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
 open Quic.HeapAlloc (Bytes)
@@ -48,7 +49,7 @@ def spaceCall (a : Invocation) (s : RAMMachine) (k : SpaceID) : Space.RISCV64.Ca
 
 def pnState (c : Space.RISCV64.Context) (s : RAMMachine) : Space.RISCV64.State := ⟨c,s⟩
 
-theorem AtSpace.context (h : AtSpace a m slots k s) (e : Loaded l a) (z : SpaceImage a) :
+theorem AtSpace.context (h : AtSpace (origin := prior) a m slots k s) (e : Loaded l a) (z : SpaceImage a) :
     ∃ c : Space.RISCV64.Context, c.p = spaceCall a s k ∧ c.mapping = mapping a s ∧
       c.stack = childSP .linuxRV a.b := by
   let o := spaceCall a s k
@@ -89,7 +90,7 @@ theorem AtSpace.context (h : AtSpace a m slots k s) (e : Loaded l a) (z : SpaceI
     rw [BitVec.toNat_add,BitVec.toNat_ofNat]
     omega
 
-theorem AtSpace.entry (h : AtSpace a m slots k s) (e : Loaded l a) (z : SpaceImage a) :
+theorem AtSpace.entry (h : AtSpace (origin := prior) a m slots k s) (e : Loaded l a) (z : SpaceImage a) :
     ∃ c : Space.RISCV64.Context, c.p = spaceCall a s k ∧ c.mapping = mapping a s ∧
       c.stack = childSP .linuxRV a.b ∧
       Space.RISCV64.Entry (a.calls (k.call.index .linuxRV)) (pnState c s) := by

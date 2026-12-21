@@ -4,6 +4,7 @@ import Proofs.QuicSpaceRV
 
 noncomputable section
 namespace Quic.OnAck.RISCV64
+variable {prior : Quic.RISCV64.LinuxRAM.RAMMachine}
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
 open Quic.HeapAlloc (Bytes)
@@ -62,7 +63,7 @@ structure SpaceEvidence (a : Invocation) (k : SpaceID) (s t : RAMMachine) : Prop
   present : RetainsRegs s t
   mem : t.mem = (patch s (a.physical (spaceOut .linuxRV a.b)) 8 (k.offset)).mem
 
-theorem AtSpace.run (h : AtSpace a m slots k s) (e : Loaded l a) (z : SpaceImage a)
+theorem AtSpace.run (h : AtSpace (origin := prior) a m slots k s) (e : Loaded l a) (z : SpaceImage a)
     (rest : Children RAMMachine) :
     ∃ t, Route engine .linuxRV a.b (spaceChildren a rest)
       [.nested .space (.inl (pnTrace a.b k))] s t ∧ SpaceEvidence a k s t := by

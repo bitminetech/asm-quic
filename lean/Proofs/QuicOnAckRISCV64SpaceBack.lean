@@ -2,6 +2,7 @@ import Proofs.QuicOnAckRISCV64SpaceRun
 
 noncomputable section
 namespace Quic.OnAck.RISCV64
+variable {prior : Quic.RISCV64.LinuxRAM.RAMMachine}
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
 open Quic.HeapAlloc (Bytes)
@@ -26,10 +27,10 @@ variable {m : Bytes}
 open Quic.StreamFree.Registered (written)
 variable {slots : List (Nat × Address)} {k : SpaceID} {q : Request} {t : RAMMachine}
 
-theorem spaceBack (act : Active l a q s (callOffset k.call)) (e : Loaded l a)
+theorem spaceBack (act : Active (origin := prior) l a q s (callOffset k.call)) (e : Loaded l a)
     (fresh : ∀ d ∈ slots.map Prod.fst, 184+8 ≤ d ∨ d+8 ≤ 184) :
     let u := callStep l.actualEntry (callOffset k.call) (a.b.child k.call.kind) s
-    AtSpace a m slots k u → SpaceEvidence a k u t → Active l a q t (callOffset k.call + 4) ∧
+    AtSpace (origin := prior) a m slots k u → SpaceEvidence a k u t → Active (origin := prior) l a q t (callOffset k.call + 4) ∧
       Installed .linuxRV a.b m (bytes a t) ((184,k.offset) :: slots) ∧
       (∀ v, HasWord s 23 v → HasWord t 23 v) := by
   intro u h done
@@ -51,7 +52,7 @@ theorem spaceBack (act : Active l a q s (callOffset k.call)) (e : Loaded l a)
       rw [memory];exact resident.2 i hi
     · intro i hi
       rw [memory];exact resident.retains i hi
-  have frame : CallFrame a t := by
+  have frame : CallFrame a t prior := by
     refine ⟨fun r hr => (h.frame.regs r hr).trans (returned.1 r fun h => hr (.inl (.inl h))),
       fun i hi => (h.frame.ram i hi).trans (returned.2 i hi),
       fun i hi => returned.retains i (h.frame.retains i hi),?_⟩
