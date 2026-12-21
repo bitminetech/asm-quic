@@ -1,4 +1,4 @@
-import Proofs.QuicOnAckARM64ThroughTimer
+import Expected.QuicOnAckARM64AllCalls
 import Proofs.QuicOnAckRecoveryState
 
 namespace Quic.OnAck.ARM64
@@ -27,8 +27,6 @@ variable {u : Bytes} {z : Evidence} {v n : Address} {row : Receipt} {rs : List R
 open Quic.DetectLoss.Registered (Ring)
 variable {ring : Ring} {count : Nat} {x : DetectLoss.Expected.Input} {w : Bytes}
 
-
-def children (a : Invocation os) (y : GoneEnv a) (env : DetectEnv a) := (spaceChildren a (recordChildren a (goneChildren y (sampleChildren a (detectChildren env (growthChildren a (tidyChildren a (timerChildren a))))))))
 
 def RecoveryShown (a : Invocation os) (x : DetectLoss.Expected.Input) (r : Ring) (n : Nat)
     (f : Address) (u w : Bytes) (es : Trace) : Prop :=

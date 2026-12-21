@@ -1,4 +1,4 @@
-import Proofs.QuicOnAckRISCV64ThroughTimer
+import Expected.QuicOnAckRISCV64AllCalls
 import Proofs.QuicOnAckRecoveryState
 
 noncomputable section
@@ -29,8 +29,6 @@ variable {u : Bytes} {z : Evidence} {v n : Address} {row : Receipt} {rs : List R
 open Quic.DetectLoss.Registered (Ring)
 variable {ring : Ring} {count : Nat} {x : DetectLoss.Expected.Input} {w : Bytes}
 
-
-def children (a : Invocation) (y : GoneEnv a) (env : DetectEnv a) := (spaceChildren a (recordChildren a (goneChildren y (sampleChildren a (detectChildren env (growthChildren a (tidyChildren a (timerChildren a))))))))
 
 def RecoveryShown (a : Invocation) (x : DetectLoss.Expected.Input) (r : Ring) (n : Nat)
     (f : Address) (u w : Bytes) (es : Trace) : Prop :=

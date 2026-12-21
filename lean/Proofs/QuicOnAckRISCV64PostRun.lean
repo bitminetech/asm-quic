@@ -31,16 +31,6 @@ open Quic.DetectLoss.Registered (Ring)
 variable {ring : Ring} {count : Nat} {x : DetectLoss.Expected.Input} {w : Bytes}
 
 
-structure Code (a : Invocation) where
-  space : SpaceImage a
-  record : RecordImage a
-  gone : GoneImage a
-  sample : SampleImage a
-  detect : DetectImage a
-  growth : GrowthImage a
-  tidy : TidyEnv a
-  timer : TimerAccess a
-
 def PostShown (a : Invocation) (q : Request) (r : Ring) (n : Nat) (x : DetectLoss.Expected.Input)
     (f : Address) (z : Evidence) (u : Bytes) (es : Trace) : Prop :=
   if z.flags = 0 then es = (duplicateLog a).map Observation.step else
