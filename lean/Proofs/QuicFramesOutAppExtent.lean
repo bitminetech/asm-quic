@@ -19,9 +19,6 @@ variable {p : Profile} {b : Buffers} {orig m t u : Bytes} {q : State}
 variable {r : Address} {targets : ApplicationTargets}
 
 
-abbrev appBuf (p : Profile) (b : Buffers) (q : State) (r : Address) (targets : ApplicationTargets) :=
-  applicationBuffers b q ⟨p,r,targets⟩
-
 def appOutput (b : Buffers) (n : Nat) :=
   b.output + BitVec.ofNat 64 ((b.start+n)/8*8)
 
