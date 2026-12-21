@@ -21,7 +21,7 @@ structure Final (g : m.Guest) (t : m.CPU) : Prop where
     0 (asWord (m.memory g t)) (asByte (m.memory g t))
   keep : ∀ v, untouched p (m.buffers g) v → m.memory g t v.toNat = before m g v.toNat
 
-theorem implements (calls : m.callees) (progress : Progress m)
+theorem implements (calls : m.callees) (progress : FirstReturn m)
     (post : Across m (Final m)) (trace : Agrees m id) : Equal (requirements m) := by
   have acc : Covered m := fun l g t e h =>
     ⟨(post l g t e h).geometry,(post l g t e h).path⟩

@@ -39,7 +39,7 @@ def result (g : m.Guest) := answerAt (m.buffers g) (before m g)
 def Across (post : m.Guest → m.CPU → Prop) :=
   ∀ l g t, m.loaded l g → m.returned g t → post g t
 
-def Progress := ∀ l g, m.loaded l g →
+def FirstReturn := ∀ l g, m.loaded l g →
   ∃ t, m.returned g t ∧ ∀ u, m.returned g u → t = u
 
 def Covered := Across m fun g t =>
@@ -104,7 +104,7 @@ def requirements : Requirements :=
       commits := Results m ∧ Limits m
       footprint := Preserved m ∧ Covered m
       abi := Across m m.abi
-      execution := Progress m ∧ Covered m
+      execution := FirstReturn m ∧ Covered m
       trace := Agrees m id
       disclosure := Results m ∧ Preserved m ∧ Agrees m id
       timing := ∀ price : Events m → Nat, Agrees m price
