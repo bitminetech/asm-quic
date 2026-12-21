@@ -67,7 +67,7 @@ theorem one_sub {origin : RAMMachine} {a : Invocation} {load : Load .linuxRV} (e
     (stage_reads _ _ lhs _ leftKnown left) (stage_reads _ _ rhs _ rightKnown right)
 
 
-theorem returnPosition (e : Loaded l a) (h : AtResult l a s 482) {next err : Address}
+theorem returnPosition {origin : RAMMachine} (e : Loaded l a) (h : AtResult (origin := origin) l a s 482) {next err : Address}
     (cur : HasWord s 18 (a.b.packet+next))
     (code : HasWord s 11 err) (c : Children RAMMachine) :
     ∃ t, Route engine .linuxRV a.b c
@@ -87,7 +87,7 @@ theorem returnPosition (e : Loaded l a) (h : AtResult l a s 482) {next err : Add
     _ h.sp 232 rfl (cell .linuxRV a.b 232) rfl al (.inl (by simp [xreg,duringCall,volatileReg,ScratchRegister]))
   rw [val] at mv0 p1
   let u1 := regStep l.actualEntry 482 s 6 a.b.packet
-  change At (a := a) l u1 484 at p1
+  change At (origin := origin) (a := a) l u1 484 at p1
   have r0 := mv0.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 482,
     fetchWidth (address l.actualEntry 482) 482,[(.read,reg s .x2+232,8)]⟩] s u1 at r0
@@ -103,7 +103,7 @@ theorem returnPosition (e : Loaded l a) (h : AtResult l a s 482) {next err : Add
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) _ _ c1 h1 rfl
   rw [BitVec.add_comm a.b.packet next,BitVec.add_sub_cancel] at mv1 p2
   let u2 := regStep l.actualEntry 484 u1 5 next
-  change At (a := a) l u2 488 at p2
+  change At (origin := origin) (a := a) l u2 488 at p2
   have r1 := mv1.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 484,
     fetchWidth (address l.actualEntry 484) 484,[]⟩] u1 u2 at r1
@@ -115,7 +115,7 @@ theorem returnPosition (e : Loaded l a) (h : AtResult l a s 482) {next err : Add
   change Path engine .linuxRV a.b [⟨address l.actualEntry 488,
     fetchWidth (address l.actualEntry 488) 488,[]⟩] u2 u3 at r2
   rw [← e.located.entry] at r2
-  have ready : AtResult l a u3 494 := by
+  have ready : AtResult (origin := origin) l a u3 494 := by
     refine ⟨p3,?_,h.bank⟩
     apply jump_keeps _ (by decide) (by decide)
     iterate 2 (apply HasWord.regKeep _ (by decide))

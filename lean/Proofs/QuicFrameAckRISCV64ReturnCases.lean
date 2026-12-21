@@ -37,7 +37,7 @@ theorem successScope (e : Loaded l a) : Scoped .linuxRV a.b (successLog a.b) := 
     (by change 474 + _ ≤ 536;have := (fw 474).2;omega) (fw 474).1 noAccess) ?_
   exact .empty
 
-theorem returnSuccess (e : Loaded l a) (h : AtResult l a s 472) {next : Address}
+theorem returnSuccess {origin : RAMMachine} (e : Loaded l a) (h : AtResult (origin := origin) l a s 472) {next : Address}
     (cur : HasWord s 18 (a.b.packet+next))
     (c : Children RAMMachine) :
     ∃ t, Route engine .linuxRV a.b c
@@ -49,7 +49,7 @@ theorem returnSuccess (e : Loaded l a) (h : AtResult l a s 472) {next : Address}
     (inst472 s (e.controls _ p0.frame).2.1) (.inl rfl) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) 0 rfl 0 rfl
   let u1 := regStep l.actualEntry 472 s 11 0
-  change At (a := a) l u1 474 at p1
+  change At (origin := origin) (a := a) l u1 474 at p1
   have high : HasWord u1 11 0 := word_set (validReg _ (by decide)) _
   have sp : HasWord u1 2 (a.b.fp .linuxRV) := h.sp.regKeep (by decide)
   have pos : HasWord u1 18 (a.b.packet+next) := cur.regKeep (by decide)
@@ -64,7 +64,7 @@ theorem returnSuccess (e : Loaded l a) (h : AtResult l a s 472) {next : Address}
   change Path engine .linuxRV a.b [⟨address l.actualEntry 474,
     fetchWidth (address l.actualEntry 474) 474,[]⟩] u1 u2 at r1
   rw [← e.located.entry] at r1
-  have ready : AtResult l a u2 482 := ⟨p2,(jump_keeps sp (by decide) (by decide)),h.bank⟩
+  have ready : AtResult (origin := origin) l a u2 482 := ⟨p2,(jump_keeps sp (by decide) (by decide)),h.bank⟩
   obtain ⟨t,tail,abi,status,out⟩ := returnPosition e ready (next := next) (err := 0)
     (jump_keeps pos (by decide) (by decide)) (jump_keeps high (by decide) (by decide)) c
   have path : Path engine .linuxRV a.b (successLog a.b) s u2 := r0.append (r1)

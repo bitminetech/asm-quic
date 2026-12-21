@@ -26,8 +26,8 @@ open Quic.HeapFree.Registered (Event)
 
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine} {next err : Address}
 
-structure AtResult (l : Load .linuxRV) (a : Invocation) (s : RAMMachine) (i : Nat) : Prop where
-  pc : At (a := a) l s i
+structure AtResult (l : Load .linuxRV) (a : Invocation) (s : RAMMachine) (i : Nat) (origin : RAMMachine := a.initial) : Prop where
+  pc : At (origin := origin) (a := a) l s i
   sp : HasWord s 2 (a.b.fp .linuxRV)
   bank : Saved .linuxRV a.b (bytes a s) (held a)
 
@@ -36,7 +36,7 @@ theorem Active.result {q : Input} {i : Nat}
     AtResult l a s i :=
   ⟨h.atSite,h.sp,bank⟩
 
-theorem AtResult.kept {i : Nat} (h : AtResult l a s i)
+theorem AtResult.kept {origin : RAMMachine} {i : Nat} (h : AtResult (origin := origin) l a s i)
     (e : Loaded l a) {t : Quic.HeapAlloc.Bytes}
     (out : t = finishBytes a.b (bytes a s) next err) :
     Saved .linuxRV a.b t (saved a.initial) := by
@@ -66,7 +66,7 @@ theorem resultScope (e : Loaded l a) : Scoped .linuxRV a.b (resultLog a.b) := by
   refine Scoped.cons (g.observed (d := 504) (by change 504+_ ≤ 536;have := (fw 504).2;omega) (fw 504).1 noAccess) ?_
   exact .empty
 
-theorem publish (e : Loaded l a) (h : AtResult l a s 494)
+theorem publish {origin : RAMMachine} (e : Loaded l a) (h : AtResult (origin := origin) l a s 494)
     (lo : HasWord s 5 next) (hi : HasWord s 11 err)
     (c : Children RAMMachine) :
     ∃ t, Route engine .linuxRV a.b c (((resultLog a.b) ++ restoreLog a.b).map Observation.step) s t ∧
@@ -86,7 +86,7 @@ theorem publish (e : Loaded l a) (h : AtResult l a s 494)
     (.inl (by simp [xreg,duringCall,volatileReg,ScratchRegister]))
   rw [val] at mv0 p1
   let u1 := regStep l.actualEntry 494 s 6 a.b.result
-  change At (a := a) l u1 496 at p1
+  change At (origin := origin) (a := a) l u1 496 at p1
   have r0 := mv0.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 494,
     fetchWidth (address l.actualEntry 494) 494,[(.read,reg s .x2+224,8)]⟩] s u1 at r0
@@ -102,7 +102,7 @@ theorem publish (e : Loaded l a) (h : AtResult l a s 494)
   obtain ⟨mv1,p2⟩ := one_store8 e p1 (base := 6) (src := 5) (by decide +kernel)
     (inst496 u1 (e.controls _ p1.frame).2.2) (.inr (validReg _ (by decide))) (.inr (validReg _ (by decide)))
     _ next a.b.result ptr lo' 0 rfl (by change a.b.result+0 = _;simp) ok1.1 ok1.1.2.1
-  change At (a := a) l u2 500 at p2
+  change At (origin := origin) (a := a) l u2 500 at p2
   have r1 := mv1.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 496,
     fetchWidth (address l.actualEntry 496) 496,[(.write,reg u1 .x6,8)]⟩] u1 u2 at r1
@@ -122,7 +122,7 @@ theorem publish (e : Loaded l a) (h : AtResult l a s 494)
   obtain ⟨mv2,p3⟩ := one_store8 e p2 (base := 6) (src := 11) (by decide +kernel)
     (inst500 u2 (e.controls _ p2.frame).2.2) (.inr (validReg _ (by decide))) (.inr (validReg _ (by decide)))
     _ err (a.b.result+8) ptr2 hi'.storeKeep 8 rfl rfl ok2.1 ok2.1.2.1
-  change At (a := a) l u3 504 at p3
+  change At (origin := origin) (a := a) l u3 504 at p3
   have r2 := mv2.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 500,
     fetchWidth (address l.actualEntry 500) 500,[(.write,reg u2 .x6+8,8)]⟩] u2 u3 at r2
@@ -131,7 +131,7 @@ theorem publish (e : Loaded l a) (h : AtResult l a s 494)
     (inst504 u3 (e.controls _ p3.frame).2.1) (.inl rfl) (validReg _ (by decide))
     (by simp [xreg,duringCall,volatileReg,ScratchRegister]) 0 rfl 0 rfl
   let u4 := regStep l.actualEntry 504 u3 10 0
-  change At (a := a) l u4 506 at p4
+  change At (origin := origin) (a := a) l u4 506 at p4
   have r3 := mv3.path
   change Path engine .linuxRV a.b [⟨address l.actualEntry 504,
     fetchWidth (address l.actualEntry 504) 504,[]⟩] u3 u4 at r3
@@ -147,7 +147,7 @@ theorem publish (e : Loaded l a) (h : AtResult l a s 494)
     apply HasWord.storeKeep
     apply HasWord.storeKeep
     exact h.sp.regKeep (by decide)
-  have ready : Ready l a u4 := ⟨p4,sp4,h.kept e out⟩
+  have ready : Ready (origin := origin) l a u4 := ⟨p4,sp4,h.kept e out⟩
   have path : Path engine .linuxRV a.b (resultLog a.b) s u4 :=
     r0.append (r1.append (r2.append r3))
   obtain ⟨t,tail,restored,status,same⟩ := epilogue e ready c (status := 0) (word_set (validReg _ (by decide)) _)
