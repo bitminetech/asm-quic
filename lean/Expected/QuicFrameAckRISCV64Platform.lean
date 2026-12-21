@@ -70,7 +70,7 @@ structure Loaded (load : Load .linuxRV) (a : Invocation) : Prop where
   wrapper : readsImage (mappedRead a.physical a.initial) a.b.entry (fetchImage .linuxRV)
   executable : ∀ v, Executable .linuxRV a.b v → a.executable v
   readable : ∀ v, Readable .linuxRV a.b v → a.readable v
-  protectedCode : ∀ v, Executable .linuxRV a.b v ∨ a.b.args.Contains v ∨ a.b.pairs.Contains v →
+  protectedCode : ∀ v, Executable .linuxRV a.b v ∨ a.b.args.Contains v ∨ a.b.input.Contains v →
     a.footprint (a.physical v).toNat
   live : ∀ s, PlatformFrame a s →
     s.regs.get? .misa = some 0x800000000014112d#64 ∧
