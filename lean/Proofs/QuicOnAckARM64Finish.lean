@@ -43,7 +43,7 @@ def endLog (os : OS) (b : Buffers) := successLog b ++ restoreLog os.profile b
 
 theorem finish (e : Loaded l a) (h : Ending a s) (c : Children Arm64.State) :
     ∃ t, Route engine os.profile a.b c ((endLog os a.b).map Observation.step) s t ∧
-      restores a t ∧ reg t 0 = 0 ∧ bytes t.mem = bytes s.mem := by
+      restores a t ∧ reg t 0 = 0 ∧ Framed a t ∧ bytes t.mem = bytes s.mem := by
   let v := inst836 s
   let u := inst840 v
   have pc : v.pc = a.b.entry + 840 := by
@@ -59,6 +59,7 @@ theorem finish (e : Loaded l a) (h : Ending a s) (c : Children Arm64.State) :
   obtain ⟨t,route,done,zero,same⟩ := epilogue e ready c status
   unfold endLog
   rw [List.map_append]
-  exact ⟨t,.append (.block path (successScope e)) route,done,zero,by rw [same];rfl⟩
+  exact ⟨t,.append (.block path (successScope e)) route,done,zero,
+    by unfold Framed;rw [same];exact ready.frame,by rw [same];rfl⟩
 
 end Quic.OnAck.ARM64

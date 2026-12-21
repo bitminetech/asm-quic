@@ -56,7 +56,7 @@ theorem rearm (e : Loaded l a) (y : GoneEnv a) (env : DetectEnv a)
     (grant : TimerAccess a) (h : Late a q m s 824) :
     ∃ es t, Route engine os.profile a.b (spaceChildren a (recordChildren a (goneChildren y (sampleChildren a (detectChildren env (growthChildren a (tidyChildren a (timerChildren a)))))))) (rearmLog a es) s t ∧
       TimerEventsFor a m es ∧ es.length ≤ 390 ∧
-      restores a t ∧ reg t 0 = 0 ∧
+      restores a t ∧ reg t 0 = 0 ∧ Framed a t ∧
       ∀ v : Address, ¬ (a.b.scratch os.profile).Contains v →
         (bytes t.mem) v.toNat = rearmed a.b m v.toNat := by
   obtain ⟨placement,code⟩ := grant
@@ -72,10 +72,10 @@ theorem rearm (e : Loaded l a) (y : GoneEnv a) (env : DetectEnv a)
     .call .timer (Call.timer.present os.profile) (congrArg some child.pc) ⟨rfl,result.run.1⟩
       ⟨rfl,l,child,e,placement,m,code,view,result⟩ (fun _ h => SetLossTimer.RFC9002.First.unique result.run.1 h.2)
   obtain ⟨ready,kept⟩ := result.back c.bank code next.active.vectors next.active.platform
-  obtain ⟨t,last,done,status,same⟩ := finish e ready (spaceChildren a (recordChildren a (goneChildren y (sampleChildren a (detectChildren env (growthChildren a (tidyChildren a (timerChildren a))))))))
+  obtain ⟨t,last,done,status,frame,same⟩ := finish e ready (spaceChildren a (recordChildren a (goneChildren y (sampleChildren a (detectChildren env (growthChildren a (tidyChildren a (timerChildren a))))))))
   exact ⟨es,t,.append (.block prep (prepareTimerScope e))
     (.append (.block edge (callScope e .timer)) (.append call last)),
     ⟨l,start,v,child,e,placement,code,view,result⟩,Nat.le_trans result.bound (by decide),
-    done,status,by rw [same];exact kept.outside⟩
+    done,status,frame,by rw [same];exact kept.outside⟩
 
 end Quic.OnAck.ARM64

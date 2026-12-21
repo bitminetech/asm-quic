@@ -49,18 +49,18 @@ theorem empty (e : Loaded l a) {q : Request}
     ∃ t, Route engine os.profile a.b c ((emptyLog a).map Observation.step) a.initial t ∧
       First engine os.profile a.b c a.initial t ∧
       (∀ u, First engine os.profile a.b c a.initial u → t = u) ∧
-      restores a t ∧ reg t 0 = 0 ∧
+      restores a t ∧ reg t 0 = 0 ∧ Framed a t ∧
       ∀ v : Address, ¬ (a.b.scratch os.profile).Contains v →
         (bytes t.mem) v.toNat = (bytes a.initial.mem) v.toNat := by
   obtain ⟨s,start,bank,_,act⟩ := enter e input c
   rw [if_pos zero] at act
   have savedWords : Saved os.profile a.b (bytes s.mem) (saved a.initial) :=
     bank.saved (xs := [])
-  obtain ⟨t,last,abi,status,same⟩ := finish e (ending act savedWords) c
+  obtain ⟨t,last,abi,status,frame,same⟩ := finish e (ending act savedWords) c
   have route : Route engine os.profile a.b c ((emptyLog a).map Observation.step) a.initial t := by
     rw [emptyLog,List.map_append]
     exact .append start last
   obtain ⟨run,only⟩ := route.complete e.geometry.separate deterministic (congrArg some abi.1)
-  exact ⟨t,route,run,only,abi,status,by rw [same];exact bank.outside⟩
+  exact ⟨t,route,run,only,abi,status,frame,by rw [same];exact bank.outside⟩
 
 end Quic.OnAck.ARM64

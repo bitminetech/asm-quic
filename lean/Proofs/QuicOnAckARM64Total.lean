@@ -55,7 +55,7 @@ theorem total (e : Loaded l a) (code : Code a) (y : GoneEnv a) (env : DetectEnv 
     ∃ es t, Checked a d x y env es t := by
   by_cases zero : d.q.count = 0
   · obtain ⟨t,route,run,only,done⟩ := empty e data.1 zero (children a y env)
-    refine ⟨_,t,run,only,route,⟨original a,?_,done⟩,fun _ h => done.2.2 _ h.2,?_,?_⟩
+    refine ⟨_,t,run,only,route,⟨original a,?_,done⟩,fun _ h => done.2.2.2 _ h.2,?_,?_⟩
     · rw [Batch.result,if_pos zero]
     · simp only [Shown,if_pos zero];rfl
     · erw [costSteps]
@@ -75,7 +75,7 @@ theorem total (e : Loaded l a) (code : Code a) (y : GoneEnv a) (env : DetectEnv 
     rw [Batch.result,if_neg zero]
     exact ⟨u,prior,effect⟩
   refine ⟨_,t,run,only,route,⟨out,result,done⟩,?_,?_,?_⟩
-  · exact fun v h => (done.2.2 v h.2).trans (Batch.outside data e.geometry result h.1)
+  · exact fun v h => (done.2.2.2 v h.2).trans (Batch.outside data e.geometry result h.1)
   · simp only [Shown,if_neg zero]
     exact ⟨early,u,late,seen,prior,shown,rfl⟩
   · have start := scansBound (a := a) (k := d.k) (hist := d.hist) seen

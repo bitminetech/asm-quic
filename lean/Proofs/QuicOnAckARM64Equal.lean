@@ -57,7 +57,7 @@ theorem baseline (os : OS) : Equal (requirements (registered os)) := by
     obtain ⟨es,v,h⟩ := total ok code g.gone g.detect g.batch data
     have eq := h.unique t ret
     subst t
-    obtain ⟨out,result,abi,status,keep⟩ := h.effect
+    obtain ⟨out,result,abi,status,_,keep⟩ := h.effect
     exact ⟨ok.geometry,⟨es,h.fetched,h.bound⟩,abi,congrArg some status,
       ⟨out,result,Batch.commit data ok.geometry result,keep⟩,
       ⟨data,fun nz => (data.2 nz).account ok.geometry⟩,h.frame⟩

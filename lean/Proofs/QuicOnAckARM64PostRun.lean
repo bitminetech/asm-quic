@@ -41,7 +41,7 @@ def PostShown (a : Invocation os) (q : Request) (r : Ring) (n : Nat) (x : Detect
       TimerEventsFor a (validated a.b r n f w) timer
 
 def Complete (a : Invocation os) (t : Arm64.State) (out : Bytes) : Prop :=
-  restores a t ∧ reg t 0 = 0 ∧
+  restores a t ∧ reg t 0 = 0 ∧ Framed a t ∧
     ∀ v : Address, ¬ (a.b.scratch os.profile).Contains v → (bytes t.mem) v.toNat = out v.toNat
 
 theorem postRun (e : Loaded l a) (code : Code a) (y : GoneEnv a) (env : DetectEnv a)
