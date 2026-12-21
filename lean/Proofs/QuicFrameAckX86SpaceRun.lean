@@ -1,3 +1,4 @@
+import Proofs.QuicFrameAckX86DecoderRun
 import Expected.QuicFrameAckX86SpaceCall
 import Proofs.QuicFrameAckX86SpaceEntry
 import Proofs.QuicSpaceX86
@@ -66,8 +67,8 @@ structure SpaceEvidence (a : Invocation os) (k : SpaceID) (s t : Cpu) : Prop whe
 
 theorem AtSpace.run (h : AtSpace a m slots temps k s) (e : Loaded l a) (z : SpaceImage a)
     (rest : Children Cpu) :
-    ∃ t, Route engine os.profile a.b (spaceChildren a rest)
-      [.nested .space (.inl (pnTrace os.profile a.b k))] s t ∧ SpaceEvidence a k s t := by
+    ∃ t, Route engine os.profile a.b (decoderChildren a (spaceChildren a rest))
+      [.nested .space (.inr (.inl (pnTrace os.profile a.b k)))] s t ∧ SpaceEvidence a k s t := by
   have value : Space.Registered.result k.value = k.offset := by cases k <;> rfl
   let d := spaceLoad (a.calls (k.call.index os.profile))
   let machine := Space.X86_64.registered (spaceOS os)

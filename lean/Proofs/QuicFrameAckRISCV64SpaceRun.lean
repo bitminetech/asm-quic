@@ -1,3 +1,4 @@
+import Proofs.QuicFrameAckRISCV64DecoderRun
 import Expected.QuicFrameAckRISCV64SpaceCall
 import Proofs.QuicFrameAckRISCV64SpaceEntry
 import Proofs.QuicSpaceRV
@@ -64,8 +65,8 @@ structure SpaceEvidence (a : Invocation) (k : SpaceID) (s t : RAMMachine) : Prop
 
 theorem AtSpace.run (h : AtSpace a m slots temps k s) (e : Loaded l a) (z : SpaceImage a)
     (rest : Children RAMMachine) :
-    ∃ t, Route engine .linuxRV a.b (spaceChildren a rest)
-      [.nested .space (.inl (pnTrace a.b k))] s t ∧ SpaceEvidence a k s t := by
+    ∃ t, Route engine .linuxRV a.b (decoderChildren a (spaceChildren a rest))
+      [.nested .space (.inr (.inl (pnTrace a.b k)))] s t ∧ SpaceEvidence a k s t := by
   have value : Space.Registered.result k.value = k.offset := by cases k <;> rfl
   obtain ⟨c,call,map,stack,entry⟩ := h.entry e z
   let d := (a.calls (k.call.index .linuxRV))
