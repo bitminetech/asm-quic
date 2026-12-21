@@ -23,7 +23,7 @@ variable {q : Request} {k : SpaceID} {m : Bytes}
 
 variable {u : Bytes} {z : Evidence} {v n : Address} {row : Receipt} {rs : List Range}
 
-private theorem branch_d (a b : Val) (f : Flags)
+theorem branch_d (a b : Val) (f : Flags)
     (aLow : Value.trunc .d a = a) (bLow : Value.trunc .d b = b) :
     Cc.ne.eval (Flags.sub .d a b f) = decide (a ≠ b) := by
   change a &&& 4294967295 = a at aLow
