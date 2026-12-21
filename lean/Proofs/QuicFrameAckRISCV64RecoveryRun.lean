@@ -38,7 +38,7 @@ def recoveryChildren (z : Recovery a) : Children RAMMachine where
     OnAck.Registered.Route Quic.OnAck.RISCV64.engine .linuxRV z.b
       (Quic.OnAck.RISCV64.children (z.invokeAt s) env.gone env.detect) log s t
 
-def children (z : Recovery a) := (decoderChildren a (spaceChildren a (singleChildren a (pairChildren a (recoveryChildren z)))))
+abbrev children (z : Recovery a) := (decoderChildren a (spaceChildren a (singleChildren a (pairChildren a (recoveryChildren z)))))
 
 def recoveryEvent (z : Recovery a) (es : RecoveryTrace) : Observation (children z).Log :=
   .nested .recovery (.inr (.inr (.inr (.inr es))))
