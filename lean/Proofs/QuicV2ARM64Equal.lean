@@ -59,13 +59,12 @@ theorem afterFirst (e : Initial a t) (fitsFirst : fits a.key.extent a.key.first)
     have bad := Decode.failed_second ref (by rw [empty];rfl)
     exact ⟨u,.body path,rejected a work e.stack (stable.trans e.stable) ret bad⟩
 
-theorem total (os : OS) : Registered.Total (model os) := by
-  intro raw
-  let a : Call os := raw
+theorem realize (a : Call os) :
+    ∃ t, Registered.Witness (model os) a t (plan a.key) ∧ Final a t := by
   obtain ⟨t,e⟩ := initial a
   by_cases good : fits a.key.extent a.key.first
   · obtain ⟨u,path,final⟩ := afterFirst e good
-    exact ⟨u,plan a.key,witness a (e.route.append path) final⟩
+    exact ⟨u,witness a (e.route.append path) final,final⟩
   · have ref : Quic.Vget.reference a.bytes = .error 2 :=
       Decode.failure (n := wireExtent a.s) (f := a.s.mem.read8) (a := entryWire a.s) good
     obtain ⟨status,mem⟩ := e.read
@@ -75,9 +74,23 @@ theorem total (os : OS) : Registered.Total (model os) := by
     obtain ⟨u,stable,path,ret⟩ := reject_fetched _ _ (work.reject e.stack e.running) e.pc status
     rw [e.stack] at path
     have final := rejected a work e.stack (stable.trans e.stable) ret (Decode.failed_first ref)
-    refine ⟨u,plan a.key,witness a ?_ final⟩
+    refine ⟨u,witness a ?_ final,final⟩
     rw [plan,links,restPlan,if_neg good,if_neg (fun h => good h.1)]
     exact e.route.append (.body path)
+
+theorem returnedAccess (a : Call os) (first : Registered.Returned (model os) a t) :
+    t.mem.perm = a.s.mem.perm ∧ ∀ p n, a.s.mem.canRead p n = true → t.mem.canRead p n = true := by
+  obtain ⟨u,w,d⟩ := realize a
+  have eq : u = t := Quic.SetLossTimer.RFC9002.First.unique w.first first
+  subst t
+  exact ⟨d.perm,d.read⟩
+
+theorem total (os : OS) : Registered.Total (model os) := by
+  intro raw
+  obtain ⟨t,w,_⟩ := realize (os := os) raw
+  exact ⟨t,_,w⟩
+
+#print axioms returnedAccess
 
 theorem linux_equal : LinuxExpected :=
   Registered.complete (model .linux) Quic.Vget.ARM64.linux_equal (total .linux)

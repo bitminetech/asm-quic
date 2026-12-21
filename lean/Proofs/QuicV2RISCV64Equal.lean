@@ -98,8 +98,8 @@ theorem restoredPresent (e : ExitFrame g m) : RetainsRegs g.s (finish g m) := by
     (((walk 13).set _ _).set _ _).set _ _
   exact ((unwind.set _ _).set _ _).set _ _
 
-theorem returnedRegisters (a : {g : Guest // Grants g}) {t : RAMMachine}
-    (first : Registered.Returned model a t) : RetainsRegs a.val.s t := by
+theorem returnedFrame (a : {g : Guest // Grants g}) {t : RAMMachine}
+    (first : Registered.Returned model a t) : Frame a.val t ∧ RetainsRegs a.val.s t := by
   obtain ⟨g,h⟩ := a
   obtain ⟨m,chain,e⟩ := body h
   have r := entryEnd h e
@@ -107,7 +107,14 @@ theorem returnedRegisters (a : {g : Guest // Grants g}) {t : RAMMachine}
   have path : Registered.Returned model (⟨g,h⟩ : {g : Guest // Grants g}) (finish g m) :=
     ⟨((prologueUntil h).trans (chain.untilReturn h)).trans (restoreUntil h r),returns.1⟩
   have eq : finish g m = t := Quic.SetLossTimer.RFC9002.First.unique path first
-  exact eq ▸ restoredPresent e.toExitFrame
+  subst t
+  exact ⟨restoreFrame e.toExitFrame,restoredPresent e.toExitFrame⟩
+
+theorem returnedRegisters (a : {g : Guest // Grants g}) {t : RAMMachine}
+    (first : Registered.Returned model a t) : RetainsRegs a.val.s t :=
+  (returnedFrame a first).2
+
+#print axioms returnedFrame
 
 theorem total : Registered.Total model := by
   change ∀ a : { g : Guest // Grants g }, ∃ t es, Registered.Witness model a t es

@@ -70,11 +70,16 @@ theorem finishGood (d : Second a v s t) {y : Nat}
       exact fun i hi j hj => Ne.symm (a.entry.frameOut j hj i (by omega))
   obtain ⟨u,stable,path,pc,run,mem,stack,status,saved⟩ := publish_return_fetched _ _ h
   obtain ⟨back,abi⟩ := restore a w d.stack (stable.trans d.stable) pc run stack saved
-  refine ⟨u,?_,back,abi,?_⟩
+  refine ⟨u,?_,back,abi,?_,?_,?_⟩
   · have eq : publishTrace a.l.actualEntry t = storesTrace a.key.base (sp a.key) a.key.out := by
       simp only [publishTrace,storesTrace,d.stack,out];rfl
     rw [eq,d.stack] at path
     exact .body path
+  · rw [mem];simp only [publishMemory,Quic.CvPut.ARM64.wordPerm,w.perm]
+  · intro p n h
+    rw [mem,publishMemory]
+    repeat' apply Quic.CvPut.ARM64.wordReadPerm
+    exact w.read h
   · rw [ok]
     refine ⟨status,t.mem,w.localMem,?_⟩
     rw [mem,publishMemory,out,next,originalCursor,d.r19,count,value,firstValue,d.r22]

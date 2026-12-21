@@ -17,6 +17,8 @@ variable {os : OS} {a : Call os} {s t u : State}
 structure Final (a : Call os) (t : State) : Prop where
   back : t.pc = Linked.resume a.l
   abi : ABI a.s t
+  perm : t.mem.perm = a.s.mem.perm
+  read : ∀ p n, a.s.mem.canRead p n = true → t.mem.canRead p n = true
   observed : match result a.bytes with
     | .error c => c = 2 ∧ t.readReg64 (.gpr 0) = 2 ∧ Local a.s t.mem
     | .ok v => t.readReg64 (.gpr 0) = 0 ∧ Published a.s t v
@@ -39,7 +41,8 @@ theorem rejected (a : Call os) (w : Work a.s s.mem) (stack : s.sp = frameBase a.
     Final a t := by
   obtain ⟨pc,run,mem,sp,status,saved⟩ := ret
   obtain ⟨back,abi⟩ := restore a w stack stable pc run sp saved
-  refine ⟨back,abi,?_⟩
+  refine ⟨back,abi,by rw [mem];exact w.perm,?_,?_⟩
+  · rw [mem];exact fun _ _ h => w.read h
   rw [bad]
   exact ⟨rfl,status,mem.symm ▸ w.localMem⟩
 
