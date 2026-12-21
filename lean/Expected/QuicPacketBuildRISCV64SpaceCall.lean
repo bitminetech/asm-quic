@@ -18,7 +18,7 @@ def spaceChildren (a : Invocation) (rest : Children RAMMachine) :=
   withSpace rest spaceRaw fun s t es =>
     ∃ i : Site .linuxRV, (callSite i).kind = .space ∧
       ∃ c : Space.RISCV64.Context, c.p.entry = s ∧ c.mapping = mapping a s ∧
-        c.p.physical = a.physical (a.b.fp .linuxRV + 216) ∧
+        c.p.physical = a.physical (a.b.fp .linuxRV + 168) ∧
         Space.RISCV64.Entry (a.calls i) ⟨c,s⟩ ∧
         Space.RISCV64.registered.fetched (a.calls i) ⟨c,s⟩ es ⟨c,t⟩ ∧
         Space.Registered.Footprint .linuxRV (Space.RISCV64.registered.publicKey (a.calls i) ⟨c,s⟩)
