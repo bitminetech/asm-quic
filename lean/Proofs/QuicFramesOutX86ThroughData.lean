@@ -1,0 +1,82 @@
+import Proofs.QuicFramesOutX86DataLift
+
+namespace Quic.FramesOut.X86_64
+open X86
+open Quic.Baseline Quic.FramesOut.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+open Quic.HeapAlloc (Bytes)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 6000000
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os}
+
+variable {s : Cpu}
+open Quic.HeapFree.Registered (inside)
+open Quic.HeapAlloc.Registered (inside_offset offset_in)
+open Quic.StreamFree.Registered (subvalid subinside submem)
+variable {m : Bytes}
+
+variable {n : Nat}
+
+open Quic.TPRead.Registered (readsImage)
+
+variable {q : Quic.FramesOut.State} {d : AppMap os.profile}
+
+
+variable {ring : Load os.profile}
+
+abbrev DataLog (α : Type) := CryptoLog (Sum AppLog α)
+
+def dataCharge {α : Type} (p : Profile) (charge : α → Nat) : DataLog α → Nat :=
+  cryptoCharge p (appCharge (AppFrames.Registered.charge p) charge)
+
+def dataChildren (a : Invocation os) (ring : Load os.profile) (d : AppMap os.profile)
+    (rest : Children Cpu) :=
+  cryptoChildren a ring (appChildren a d rest)
+
+def beforePing (a : Invocation os) :=
+  application (readRequest a.b (bytes a.initial.mem)) (beforeApp a.b (bytes a.initial.mem))
+
+noncomputable def dataTrace (α : Type) (a : Invocation os) (ring : Load os.profile) (es : AppLog) :
+    List (Observation (DataLog α)) :=
+  cryptoTrace (Sum AppLog α) a ring (afterAck a.b (bytes a.initial.mem)) ++
+    ((appTrace α a es).map (relabel dataLabel) ++
+     (pingTrace (Sum AppLog α) a ring (beforePing a)).map (relabel pingLabel))
+
+theorem ordinaryResult (phase : a.b.phase ≠ 3) :
+    result a = ping (readRequest a.b (bytes a.initial.mem)) (beforePing a) := by
+  unfold result answer outcome reference
+  rw [if_neg (show (request a.b _ _).phase ≠ 3 from phase)]
+  rfl
+
+theorem throughData (e : Loaded l a) (z : PutImage a) (len : LengthImage a) (cp : CopyImage a)
+    (rc : RecordImage a) (flag : MarkImage a) (gate : GateImage a ring) (app : AppImage a d)
+    (rest : Children Cpu) (h : Live a s 608 (afterAck a.b (bytes a.initial.mem)))
+    (phase : a.b.phase ≠ 3) :
+    ∃ es t, Route engine os.profile a.b (dataChildren a ring d rest)
+      (dataTrace rest.Log a ring es) s t ∧ AppSeen a d (beforeApp a.b (bytes a.initial.mem)) es ∧
+      Live a t 1242 (result a) ∧
+      ∀ charge : rest.Log → Nat,
+        cost (dataCharge os.profile charge) (dataTrace rest.Log a ring es) ≤
+          10000 + AppFrames.Registered.scanBudget a.b.q.arena a.b.slots := by
+  have fixed := FixedGate.after a.b (bytes a.initial.mem)
+  obtain ⟨u,cr,next,costCr⟩ := throughCrypto e z len cp rc flag gate (appChildren a d rest)
+    h fixed (afterAckSent _ _)
+  obtain ⟨es,v,applied,seen,live,stable⟩ := throughApp e app rest next
+    (fixed.cryptoStep _) (beforeAppUnvisited _ _)
+  obtain ⟨t,pingRun,last,costPing⟩ := throughPing e flag gate (appChildren a d rest) live stable
+  rw [ordinaryResult phase]
+  refine ⟨es,t,cr.append ((liftApp ring rest applied).append
+    (liftPing (appChildren a d rest) pingRun)),seen,last,?_⟩
+  intro charge
+  let inner : Sum AppLog rest.Log → Nat := appCharge (AppFrames.Registered.charge os.profile) charge
+  rw [dataTrace,costAppend,costAppend,
+    costRelabel (dataCharge os.profile charge) inner dataLabel (fun _ => rfl),
+    costRelabel (dataCharge os.profile charge) (gateCharge (markCharge inner)) pingLabel
+      (by intro x;cases x <;> rfl)]
+  exact Nat.le_trans (Nat.add_le_add (costCr inner) (Nat.add_le_add (seen.bound charge)
+    (costPing inner))) (by omega)
+
+end Quic.FramesOut.X86_64
