@@ -150,4 +150,25 @@ theorem linux_equal : LinuxExpected := baseline .linux
 theorem windows_equal : WindowsExpected := baseline .windows
 theorem macos_equal : MacosExpected := baseline .macos
 
+theorem access_preserved {os : OS} {l : Load os.profile} {s t : State} {es}
+    (h : Loaded os l s) (run : (registered os).run l s es t) :
+    (∀ v, t.mem.perm v = s.mem.perm v) ∧
+    (∀ v w, s.mem.canRead v w = true → t.mem.canRead v w = true) := by
+  have apart : ∀ i, i < (s.mem.read64 (getCount s)).toNat → ∀ j, j < words.length * 4 →
+      address (getDst s) i ≠ address l.actualEntry j := by
+    intro i hi j hj eq
+    have dst := containsAddress _ i h.geometry.dstValid hi
+    have code := containsAddress _ j (codeValid os _ h.geometry) (by
+      change j < imageSize os.profile
+      rw [codeLength]
+      exact hj)
+    change (region _ _).Contains (address (getDst s) i) at dst
+    rw [eq] at dst
+    apply h.geometry.separatedImage _ dst
+    cases os <;> exact code
+  obtain ⟨out,exec,keep⟩ := accessCall l.actualEntry s h.pc h.live h.image
+    h.countReadable h.permissions apart
+  rw [deterministic run.2 exec rfl]
+  exact keep
+
 end Quic.Zero.ARM64

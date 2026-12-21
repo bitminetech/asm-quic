@@ -565,4 +565,63 @@ theorem framedCall : FrameCallExpected := by
   simp
   omega
 
+private theorem writeNoLazy (m : Memory) (p : Address) (f : BitVec 8) (q : Address)
+    (n : Nat) (safe : m.allNoLazyFree q n = true) : (m.write8 p f).allNoLazyFree q n = true := by
+  induction n generalizing q with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Memory.allNoLazyFree, Bool.and_eq_true] at safe ⊢
+    refine ⟨?_, ih _ safe.2⟩
+    by_cases h : q = p
+    · subst q
+      cases hp : m.rawPerm p <;> simp [Memory.write8, Memory.isLazyFree, hp]
+    · simpa [Memory.write8, Memory.isLazyFree, h] using safe.1
+
+private theorem chunkNoLazy (s : State) (eight : Bool) (p : Address)
+    (n : Nat) (safe : s.mem.allNoLazyFree p n = true) :
+    (chunkMemory s eight).allNoLazyFree p n = true := by
+  cases eight
+  · exact writeNoLazy _ _ _ _ _ safe
+  · simp only [chunkMemory, if_true, Memory.write64]
+    repeat apply writeNoLazy
+    exact safe
+
+theorem accessCall (base : Address) (s : State) (pc : s.pc = base) (live : s.status = .Running)
+    (img : HasImage base s.mem) (readCount : s.mem.canRead (getCount s) 8 = true)
+    (perms : ∀ i width, i + width ≤ (s.mem.read64 (getCount s)).toNat →
+      s.mem.canWrite (address (getDst s) i) width = true)
+    (separate : ∀ i, i < (s.mem.read64 (getCount s)).toNat → ∀ j, j < words.length * 4 →
+      address (getDst s) i ≠ address base j) :
+    ∃ t, Executes base (expectedTrace base (getDst s) (getCount s)
+      (s.mem.read64 (getCount s)).toNat) s t ∧
+      (∀ v, t.mem.perm v = s.mem.perm v) ∧
+      (∀ v w, s.mem.canRead v w = true → t.mem.canRead v w = true) := by
+  let count := s.mem.read64 (getCount s)
+  let next := (s.writeReg64 .x1 count).setPC (site base 1)
+  have countEq : getCount next = count := by
+    simp [next, getCount, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, State.setPC]
+  have dstEq : getDst next = getDst s := by
+    simp [next, getDst, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, State.setPC]
+  have ready : LoopReady base next := by
+    unfold LoopReady
+    rw [countEq,dstEq]
+    exact ⟨live,img,perms,separate⟩
+  let inv (t : State) := (∀ v, t.mem.perm v = s.mem.perm v) ∧
+    (∀ v w, s.mem.canRead v w = true → t.mem.canRead v w = true)
+  have step (t : State) (eight : Bool) (h : inv t) (_ : chunkWidth eight ≤ (getCount t).toNat) :
+      inv (chunkAfter base t eight) := by
+    have eq : (chunkAfter base t eight).mem = chunkMemory t eight := by cases eight <;> rfl
+    unfold inv
+    rw [eq]
+    refine ⟨fun v => (chunkPermission t eight v).trans (h.1 v),?_⟩
+    intro v w read
+    have old := h.2 v w read
+    simp only [Memory.canRead,Bool.and_eq_true,chunkAllPerm] at old ⊢
+    exact ⟨old.1,chunkNoLazy t eight _ _ old.2⟩
+  obtain ⟨events,out,run,_,_,_,_,frame,trace⟩ :=
+    loopWith base inv inv step (fun _ h => h) (fun _ h _ => h) next true ready rfl
+      ⟨fun _ => rfl,fun _ _ h => h⟩
+  rw [trace,countEq,dstEq] at run
+  exact ⟨out,followedBy (entry base s pc live img readCount) run,frame⟩
+
 end Quic.Zero.ARM64
