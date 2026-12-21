@@ -1661,6 +1661,10 @@ The [Lean reference](../../lean/Reference/QuicStreamTell.lean) defines the event
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `state`, `request`, `actions`, `freed`.
 
+### Proofs
+
+- The `equal` statements cover event ordering, partial delivery, release and paired traces on all seven targets. [x86-64](../../lean/Expected/QuicStreamTellX86Machine.lean) · [ARM64](../../lean/Expected/QuicStreamTellARM64Machine.lean) · [RV64](../../lean/Expected/QuicStreamTellRISCV64Machine.lean) · [Assumptions and checks](../formal/quic-stream-tell.md)
+
 ## Function `quic_stream_credit`
 
 Gives new flow control credit.

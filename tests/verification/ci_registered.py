@@ -115,6 +115,7 @@ REGISTERED = {
     "StreamNew": (nested, "streams", False),
     "OnOpenStream": (nested, "streams", False),
     "StreamFree": (nested, "streams", False),
+    "StreamTell": (nested, "streams", False),
     "ConnFree": (nested, "connections", False),
     "StreamDrop": (nested, "streams", False),
     "StreamResetLocal": (nested, "streams", False),
