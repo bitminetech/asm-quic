@@ -1,3 +1,4 @@
+import Expected.QuicStreamDropRxX86
 import Expected.QuicHeapAllocX86
 import Expected.QuicOnAckX86Engine
 import Expected.QuicOnAckRegions
@@ -12,7 +13,7 @@ open Quic.Put24.Contract (Load Profile)
 open Quic.OnAck.Registered
 open Quic.TPRead.Registered (readsImage)
 
-abbrev OS := Quic.HeapAlloc.X86_64.OS
+abbrev OS := Quic.StreamDropRx.X86_64.OS
 
 structure Invocation (os : OS) where
   initial : Cpu

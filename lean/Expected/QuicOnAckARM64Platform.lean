@@ -1,3 +1,4 @@
+import Expected.QuicStreamDropRxARM64
 import Expected.QuicHeapAllocARM64
 import Expected.QuicOnAckARM64Engine
 import Expected.QuicOnAckRegions
@@ -12,7 +13,7 @@ open Quic.Put24.Contract (Load Profile)
 open Quic.OnAck.Registered
 open Quic.TPRead.Registered (readsImage)
 
-abbrev OS := Quic.HeapAlloc.ARM64.OS
+abbrev OS := Quic.StreamDropRx.ARM64.OS
 
 structure Invocation (os : OS) where
   initial : Arm64.State
