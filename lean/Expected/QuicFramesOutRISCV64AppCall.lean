@@ -31,6 +31,7 @@ structure AppImage (a : Invocation) (d : AppMap .linuxRV) where
   link : AppFrames.Registered.Resolved (a.calls (appSite .linuxRV)) d.calls
   target : ∀ i, d.targets (AppFrames.Registered.callSite i).kind = (d.calls i).actualEntry
   aligned : (a.b.child .application).toNat % 4 = 0
+  executable : ∀ v, (appText .linuxRV a.b).Contains v → a.executable v
   wrapper : readsImage (mappedRead a.physical a.initial) (a.b.child .application)
     (AppFrames.Registered.fetchImage .linuxRV)
   fixed : ∀ v, (appText .linuxRV a.b).Contains v → a.footprint (a.physical v).toNat
