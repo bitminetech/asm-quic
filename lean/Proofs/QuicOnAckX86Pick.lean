@@ -59,7 +59,8 @@ theorem pickScope (e : Loaded l a) : Scoped os.profile a.b (pickLog os.profile a
 
 private theorem narrow (w : Address) : Value.trunc .d (Value.trunc .d w &&& 262144) = w &&& 262144 := by
   simp only [Value.trunc,Size.mask]
-  all_goals bv_decide
+  rw [BitVec.and_assoc, BitVec.and_assoc]
+  rfl
 
 theorem pick (e : Loaded l a) (act : Active a q s 60)
     (bank : Installed os.profile a.b m (bytes s.mem) ((16,0)::(0,q.delay)::saved a.initial))
