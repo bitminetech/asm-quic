@@ -182,6 +182,7 @@ REGISTERED = {
     "OnLossTimer": (nested, "recovery", False),
     "Zero": (zero, "node", False),
     "CCAckedRFC": (acked, "recovery", False),
+    "OnAck": (nested, "recovery", False),
 }
 
 

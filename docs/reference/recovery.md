@@ -1117,8 +1117,13 @@ array, clock, and recovery metadata used for branches and addresses are
 public. Callers serialize recovery state and keep the live state and its
 owned extents exclusively borrowed through completion.
 
-The [verification receipt](../formal/quic-on-ack.md) describes the projection
-from retained history and the revised linked-image checks.
+The `equal` statements cover the [ACK batch reference](../../lean/Proofs/QuicOnAckBatch.lean),
+including the retained history and recovery effects, the return ABI, and
+paired public traces. See [x86-64](../../lean/Expected/QuicOnAckX86Machine.lean),
+[ARM64](../../lean/Expected/QuicOnAckARM64Machine.lean),
+[RV64](../../lean/Expected/QuicOnAckRISCV64Machine.lean), and
+the [verification receipt](../formal/quic-on-ack.md) for the entry
+assumptions, reference projections and linked-image checks.
 
 The [ACK parser](packets.md#function-quic_frame_ack) supplies every range
 from the validated frame and saturates unrepresentable ACK delays at

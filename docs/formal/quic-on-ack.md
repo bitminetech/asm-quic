@@ -1,85 +1,106 @@
-# `quic_on_ack` verification receipt
+# quic_on_ack
 
-The [independent Lean reference](../../lean/Reference/QuicOnAck.lean) models
-an accepted ACK with complete ranges, finite timestamp handling, the
-RFC 9002 Appendix A.7 ordering, and the detector input for §6.1. The
-[entry requirements](../../lean/Requirements/QuicOnAckEntry.lean) give the
-portable state, request and range inputs. [Recovery](../reference/recovery.md)
-documents the ECN, range retention, ACK delay and send-side boundaries.
+The [handler](../reference/recovery.md#function-quic_on_ack) processes one
+accepted ACK. The parser owns range validation and delay decoding. This
+proof starts at the linked ACK entry with the request and range pointers
+already in the core ABI registers.
 
-The rebound checkpoint uses linked executable bytes from `8cf85f8`.
-The seven-profile [linked checks](../../lean/Proofs/QuicOnAckReboundLinks.lean)
-cover the received-frame caller and ten nested edges. The accepted-frame
-caller tails have fetched proofs on all seven profiles.
-[ARM64](../../lean/Proofs/QuicOnAckARM64Caller.lean),
-[x86-64](../../lean/Proofs/QuicOnAckX86Caller.lean),
-[Linux RV64](../../lean/Proofs/QuicOnAckRVCallerExecution.lean).
+## Reference and scope
 
-The replay inputs are recorded in the remote runner manifest
-`trusted/artifacts-8cf85f8/runners.json`. The independent executable
-image and call-edge audit is `integration/on-ack-rfc-linked-8cf85f8.json`
-with SHA-256
-`23172b0929f95bdd2456c83f98081fb6254ce6ba9726a8d5542b5c41e989df6f`.
+[Batch.result](../../lean/Proofs/QuicOnAckBatch.lean) is the byte-level
+reference for the registered claim. It threads the complete arena through
+the ACK. Record retirement and loss detection use the portable effects of
+the two registered operations. The [delivery relation](../../lean/Expected/QuicOnAckLimits.lean)
+requires agreement with that reference at every address outside the
+reserved stack scratch area. The status is zero.
 
-The ARM64 scopes cover argument loads, the history loop, ring-record
-matching, the RTT eligibility gate, the defensive zero-range return,
-and the first empty Handshake ACK through timer entry. The call scopes
-cover the pre-ACK underuse snapshot, the exact detector and growth
-arguments, and the PTO validation branches. The portable retirement link
-uses the named `RecordGoneAck` callee contract.
-[Body scopes](../../lean/Proofs/QuicOnAckARM64ReboundBody.lean),
-[return and call scopes](../../lean/Proofs/QuicOnAckARM64ReboundReturn.lean),
-[retirement composition](../../lean/Proofs/QuicOnAckARM64RetirementLink.lean).
+* A zero count returns immediately. Otherwise the first pair supplies
+  the largest packet number. The selected space advances monotonically,
+  including the first ACK of packet zero. Each covered history row gets
+  its acknowledged bit set.
+* The [receipt scan](../../lean/Reference/QuicOnAckReceipts.lean) distinguishes
+  a retained, previously unacknowledged non-eliciting packet from a retired
+  eliciting packet. The former can supply the largest send time. A sample
+  also requires new eliciting evidence from the live ring. The
+  [timing decision](../../lean/Proofs/QuicOnAckTiming.lean) skips unset and
+  reversed clocks. Initial and Handshake spaces use zero delay.
+* Each newly covered live record passes through frame and flight accounting
+  at its own physical slot. Loss detection sees the updated history, ring
+  and RTT estimate. Each window update uses the same pre-ACK underuse bit.
+  A second pass clears pending batch marks. The ring drops the retired
+  prefix before the peer validation check.
+* A first Handshake ACK can rearm the timer without retiring a packet.
+  In that case the PTO count stays unchanged. With new acknowledgements
+  the server, confirmation and Handshake checks determine whether the
+  counter resets. The final timer word uses the RFC 9002 timer reference.
 
-The scoped theorems replayed with Lean 4.29.1 and `leanchecker --fresh`.
-Their axioms are within `propext`, `Classical.choice` and `Quot.sound`.
+The [agreement proof](../../lean/Proofs/QuicOnAckAgreement.lean) relates the
+largest-ACK and history projections to [process](../../lean/Reference/QuicOnAckBatch.lean)
+for a matching prior largest value and validated packet numbers. It also
+identifies the live packets selected by the reference range filter. The
+[accounting proof](../../lean/Proofs/QuicOnAckAccount.lean) covers slot
+separation, retirement effects and the published head, count, backoff and
+deadline. The registered theorem compares against the byte reference.
+The separate [abstract state model](../../lean/Reference/QuicOnAck.lean)
+also supplies the whole-arena test oracle. The projections above do not
+establish a general isomorphism between all abstract and concrete states.
 
-Whole-function equality remains open on all seven profiles. Remaining
-work includes the nonempty ARM64 batch update and full call composition,
-x86-64 and RV64 body execution beyond the checked boundaries, and
-discharging the outstanding callee contracts. The accepted parser-edge
-proofs start after parsing with the retained ranges and decoded delay.
-The `8cf85f8` parser retained at most 64 ranges and used a word-sized
-ACK delay shift. The portable parser at `d473fdc` forwards all decoded
-ranges and saturates the delay. Its new call edge has separate
-verification obligations.
+## Entry and execution
 
-## RTT provenance update
+The trusted caller supplies aligned, disjoint storage with independent
+extents, a live connection, an accurate ring and trailer, consistent
+chronological history, and exclusive access for the duration of the call.
+[Batch.Valid](../../lean/Proofs/QuicOnAckBatch.lean) requires the memory
+decodings and the necessary frame ownership at portable retirement
+prefixes. [PostStorage](../../lean/Proofs/QuicOnAckPostScan.lean) requires
+the detector snapshot and handler storage at the portable state following
+any sample. A history-only ACK that reaches cleanup also needs a valid
+head in the allocated ring. These are caller obligations. This isolated
+proof does not derive them from the parser or send path.
 
-At `aa70b05`, an accepted range can newly acknowledge a retained
-non-eliciting history row whose ACKED bit is clear. The frame's largest
-matching row can supply the send time. A newly acknowledged live
-ACK-eliciting ring record still supplies the separate eliciting evidence.
-History contributes no additional frame retirement or flight accounting.
+The platform supplies the mapped code, immutable fetch bytes, stack
+alignment, read and write permissions and return convention. RV64 adds
+register availability, address translation, physical backing and the
+platform footprint. The [geometry](../../lean/Expected/QuicOnAckContract.lean)
+reserves the caller's frame plus nested workspace. The instruction bound
+in Batch.budget includes both scans, each range search, frame callbacks,
+the detector budget and the remaining children. The assumed execution
+model has no asynchronous mutations, callbacks into this handler or OS
+operations.
 
-The [retained history projection](../../lean/Proofs/QuicOnAckRTTProvenance.lean)
-checks positive provenance, freshness, coverage and the largest packet
-number. Its abstract sent collection includes history-only rows with no
-matching live ring key. Removing a history-only packet from the
-abstract collection corresponds to setting its ACKED bit in memory.
-An implementation-to-full-reference comparison
-requires unique keys per space, agreement on timing and classification for
-duplicated history and ring records, and retention of every history-only
-record the comparison needs. Reserve preserves rows at or after the oldest
-live ACK-eliciting send time, including ties and the period before first
-RTT. ACK-only rows outside that retained window are outside the projection
-when evicted.
+The [machine requirements](../../lean/Expected/QuicOnAckMachine.lean)
+quantify over first returns. Each execution has a unique terminal state,
+a fetched route, a bounded trace, ABI restoration, and preservation of
+bytes outside state and stack scratch. The two-run theorem compares the
+entire nested trace, including control and addresses. Public inputs include
+layout, packet metadata, ranges, roles, timing, accounting and the public
+child inputs at corresponding portable states. Payload and key bytes can
+differ. Physical cache, speculation and wall-clock timing are outside
+the ISA observation model.
 
-The [linked checks for the revised image](../../lean/Proofs/QuicOnAckProvenanceLinks.lean)
-check branch and call bytes for all seven `aa70b05` profiles. The
-[ARM64 fetched covered-row proof](../../lean/Proofs/QuicOnAckARM64Provenance.lean)
-starts after space and range matching and checks the provenance gate,
-batch flags, optional exact timestamp store, and following ACKED store.
-It leaves the eliciting flag unchanged. The rebased RTT guard separately
-checks that eliciting evidence and a finite, forward clock are required
-before using the stored timestamp. Whole-function equality and
-execution of the new x86-64 and RV64 history instructions remain open.
-The earlier fetched caller/body proofs above use the earlier image.
+| ISA | Expected statement | Proof | Fetch bytes |
+| --- | --- | --- | ---: |
+| x86-64 | [Machine](../../lean/Expected/QuicOnAckX86Machine.lean) | [Equal](../../lean/Proofs/QuicOnAckX86Equal.lean) | 944 |
+| ARM64 | [Machine](../../lean/Expected/QuicOnAckARM64Machine.lean) | [Equal](../../lean/Proofs/QuicOnAckARM64Equal.lean) | 872 |
+| RV64 | [Machine](../../lean/Expected/QuicOnAckRISCV64Machine.lean) | [Equal](../../lean/Proofs/QuicOnAckRISCV64Equal.lean) | 752 |
 
-The [focused vectors](../../tests/verification/quic_on_ack_rtt_provenance.c)
-passed against byte-identical core text on Linux x86-64, ARM64 and RV64,
-and on native macOS ARM64. They exercise the first sample, a send-time tie,
-prior ACKED history, wrong space, retired eliciting and missing provenance,
-a covered smaller row, and ACK-only batches with and without a prior ACK.
-Remote replay receipts are under `quic_on_ack_rfc/linux-focused-aa70b05`
-and `quic_on_ack_rfc/macos-arm64-focused-aa70b05`.
+## Checks
+
+The [binding check](../../tests/verification/check_on_ack_linked.py)
+matches the loaded symbol, instruction boundaries, incoming call,
+ten nested sites and continuations with the [linked maps](../../lean/Expected/QuicOnAckLinked.lean).
+Each of the eight child registrations must match the same source and
+artifact. Linux supplies all three ISAs. macOS and Windows supply x86-64
+and ARM64.
+
+[Concrete witnesses](../../lean/Proofs/QuicOnAckWitness.lean) cover the
+linked layouts and portable storage conditions for empty, duplicate,
+first Handshake and history-only ACKs, each with two private tag bytes.
+They do not construct the entire platform environment.
+
+The [Lean generator](../../tests/verification/QuicOnAckReferenceVectors.lean)
+emits 2,304 cases. The [harness](../../tests/verification/quic_on_ack_vectors.c)
+runs each with two private fills and checks the status, unchanged request
+and range array and all 12 KiB of state. The [linked runner](../../tests/verification/check_on_ack_linked_vectors.py)
+executes the extracted core text on Linux, using QEMU for ARM64 and RV64.
+Native macOS and Windows loader execution is outside this vector check.

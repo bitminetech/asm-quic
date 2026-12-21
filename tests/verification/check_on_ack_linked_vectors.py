@@ -14,11 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from tp_linked_core import extract, stage
 from ci_modules import require
-IMAGES = {
-    "x86_64": "6398bb1674b112cfb1e60e0adcd2dcf36b881e21e3d8fe387f5caea18067a547",
-    "arm64": "5bc5c781e06d0f1c71e5f1a948007cea4beb2d42be16f9121e07bbd2049fb651",
-    "riscv64": "30280d5846d1103623b36f544d9429c7e4e064b425a0b086c26bd21fae50f02b"
-}
+from ci_replay import image_digest
 
 
 def main():
@@ -36,7 +32,7 @@ def main():
     size = len(image)
     fetched = payload[delta:delta + size]
     require(fetched.startswith(image) and len(fetched) == size and
-            hashlib.sha256(fetched).hexdigest() == IMAGES[isa],
+            hashlib.sha256(fetched).hexdigest() == image_digest("OnAck", isa, args.target.split("-")[0]),
             "ACK handler fetch image changed")
     require(hashlib.sha256(args.reference.read_bytes()).hexdigest() ==
             "2561bc6e045a88fbe6f3c0439bdb21e4990c62db5279512246519c76f05fdaca",
