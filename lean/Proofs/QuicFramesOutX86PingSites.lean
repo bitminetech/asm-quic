@@ -101,7 +101,7 @@ theorem at_inst1129 (e : Loaded l a) (f : Framed a s) (live : s.ms = none)
   all_goals try rfl
 
 def inst1131 (s : Cpu) : Cpu :=
-  {s.undefBit.2 with flags := Flags.logic .q (s.mem.readSize .q (s.regs.r14+0) &&& 8) s.undefBit.1 s.flags,rip := s.rip+7}
+  {s.undefBit.2 with flags := Flags.logic .q (s.mem.readSize .q s.regs.r14 &&& 8) s.undefBit.1 s.flags,rip := s.rip+7}
 
 theorem at_inst1131 (e : Loaded l a) (f : Framed a s) (live : s.ms = none)
     (pc : s.rip = a.b.entry + 1131) :
