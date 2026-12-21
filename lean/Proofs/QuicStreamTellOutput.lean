@@ -10,7 +10,7 @@ open Quic.HeapAlloc (Bytes)
 variable {p : Profile} {b : Buffers} {m : Bytes}
     {slots : List (Nat × Address)}
 
-theorem Geometry.outputWrite (g : Geometry p b) : writes p b b.freed 8 :=
+theorem Geometry.outputWrite (_g : Geometry p b) : writes p b b.freed 8 :=
   .inr (.inr (.inl (by simp [HeapFree.Registered.inside,Buffers.output])))
 
 theorem Geometry.outputApart (g : Geometry p b) (w : Address) :
