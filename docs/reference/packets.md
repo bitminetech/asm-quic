@@ -1317,6 +1317,10 @@ quic_packet_build(state, request, datagram, packet) -> status
 
 - [Header construction, frame selection and packet number commitment](../../lean/Reference/QuicPacketBuild.lean).
 
+### Proofs
+
+- The `equal` statements cover the linked packet builder on all seven targets, including the empty-payload and oversized-token paths. [x86-64](../../lean/Expected/QuicPacketBuildX86Machine.lean) · [ARM64](../../lean/Expected/QuicPacketBuildARM64Machine.lean) · [RV64](../../lean/Expected/QuicPacketBuildRISCV64Machine.lean) · [Assumptions and checks](../formal/quic-packet-build.md)
+
 ## Function `quic_may_elicit`
 
 Decides whether the packet builder may add an ack-eliciting frame.
