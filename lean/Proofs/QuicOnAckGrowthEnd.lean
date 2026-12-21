@@ -50,23 +50,20 @@ theorem divisionMember (a b c : List Nat) (d r : Address) (n j : Nat)
     · exact .inr (.inr hc)
     · exact ih _ tail
 
-theorem EndsWith.division {base : Address} {a b c pre post : List Nat} {d r : Address} {n : Nat}
-    (before : ∀ j ∈ pre ++ a ++ b ++ c ++ post, stop (relativeAddress base j) = false)
+theorem EndsWith.division {base : Address} {a b c : List Nat} {d r : Address} {n : Nat}
+    (before : ∀ j ∈ a ++ b ++ c, stop (relativeAddress base j) = false)
     (tail : EndsWith stop ys) :
-    EndsWith stop (((pre ++ divisionSites a b c d n r ++ post).map
+    EndsWith stop (((divisionSites a b c d n r).map
       (fun i => (relativeAddress base i,none,none))) ++ ys) := by
   apply prefixed _ tail
   intro f hf
   obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hf
   apply before
-  simp only [List.mem_append] at hi ⊢
-  rcases hi with (h|h)|h
-  · exact .inl (.inl (.inl (.inl h)))
-  · rcases divisionMember _ _ _ _ _ _ _ h with ha|hb|hc
-    · exact .inl (.inl (.inl (.inr ha)))
-    · exact .inl (.inl (.inr hb))
-    · exact .inl (.inr hc)
-  · exact .inr h
+  simp only [List.mem_append]
+  rcases divisionMember _ _ _ _ _ _ _ hi with ha|hb|hc
+  · exact .inl (.inl ha)
+  · exact .inl (.inr hb)
+  · exact .inr hc
 
 theorem returnOffset (b : Address) (ds : List Nat) (i : Nat) :
     ReturnsAt b ds (relativeAddress b i) = ds.contains (BitVec.ofNat 64 i).toNat := by
