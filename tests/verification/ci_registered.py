@@ -175,6 +175,7 @@ REGISTERED = {
     "HandshakeComplete": (nested, "tls", False),
     "DetectLoss": (nested, "recovery", False),
     "AckFrame": (nested, "packets", False),
+    "FramesOut": (nested, "packets", False),
     "OnLossTimer": (nested, "recovery", False),
     "Zero": (zero, "node", False),
     "CCAckedRFC": (acked, "recovery", False),

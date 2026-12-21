@@ -1558,6 +1558,10 @@ quic_frames_out(state, request, packet, datagram, advance) -> status
 
 - [Frame selection, encoding and accounting](../../lean/Reference/QuicFramesOut.lean).
 
+### Proofs
+
+- The `equal` statements cover all seven linked profiles. [ARM64](../../lean/Expected/QuicFramesOutARM64Machine.lean) · [x86-64](../../lean/Expected/QuicFramesOutX86Machine.lean) · [RV64](../../lean/Expected/QuicFramesOutRISCV64Machine.lean) · [Development evidence](../formal/quic-frames-out.md)
+
 ## Function `quic_ack_frame`
 
 Writes an ACK frame using the descending ranges of one packet number space.

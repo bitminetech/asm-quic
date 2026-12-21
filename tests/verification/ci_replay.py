@@ -40,6 +40,7 @@ import check_on_ee_linked as on_ee
 import check_on_client_hello_linked as on_client_hello
 import check_stream_frame_linked as stream_frame
 import check_stream_out_linked as stream_out
+import check_frames_out_linked as frames_out
 import check_app_frames_linked as app_frames
 import check_connection_transitions as transitions
 import check_recv_pn_calls as receiver
@@ -979,7 +980,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
+    if name in ("FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
     if name in ("CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Complete"
@@ -1070,7 +1071,7 @@ def expected_module_name(name, suffix):
         return "QuicRecordSent" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "FrameClose":
         return "QuicFrameClose" + suffix.replace("X86_64", "X86") + "Machine"
-    if name in ("AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    if name in ("FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Machine"
     if name == "OnResetStream":
         return "QuicOnResetStream" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1300,6 +1301,13 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_stream_out_linked.py",
                        "tests/verification/check_stream_out_linked_vectors.py",
                        "tests/verification/tp_linked_core.py"])
+    if name == "FramesOut":
+        inputs.extend(["tests/verification/QuicFramesOutReferenceVectors.lean",
+                       "tests/verification/quic_frames_out_vectors.c",
+                       "tests/verification/check_frames_out_linux.sh",
+                       "tests/verification/check_frames_out_linked.py",
+                       "tests/verification/check_frames_out_linked_vectors.py",
+                       "tests/verification/tp_linked_core.py"])
     if name == "AppFrames":
         inputs.extend(["tests/verification/QuicAppFramesReferenceVectors.lean",
                        "tests/verification/quic_app_frames_vectors.c",
@@ -1432,6 +1440,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "StreamOut":
         model, registrations = stream_out.extract(job, isa)
         placements = stream_out.check(args, manifest, model, registrations, prior)
+    elif name == "FramesOut":
+        model, registrations = frames_out.extract(job, isa)
+        placements = frames_out.check(args, manifest, model, registrations, prior)
     elif name == "AppFrames":
         model, registrations = app_frames.extract(job, isa)
         placements = app_frames.check(args, manifest, model, registrations, prior)
