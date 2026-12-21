@@ -57,13 +57,13 @@ theorem visitGrowthCost (charge : α → Nat) (a : Invocation) (ring : Ring) (i 
   unfold visitGrowthLog
   rw [costAppend,costAppend,costSteps]
   cases w <;> cases log <;> simp only [GrowthSeen] at seen
-  all_goals try contradiction
   · change _ + (_ + 0) ≤ 900
-    omega
+    exact Nat.le_trans (Nat.add_le_add slot (Nat.add_le_add test (Nat.le_refl 0))) (by decide)
   · rename_i w log
     change _ + (_ + cost _ (applyGrowthLog α a (slotPtr a.b ring i) log)) ≤ 900
-    have := applyCost charge a (slotPtr a.b ring i) log
-    omega
+    have last := Nat.le_trans (applyCost charge a (slotPtr a.b ring i) log)
+      (Nat.add_le_add (Nat.le_refl _) seen.2)
+    exact Nat.le_trans (Nat.add_le_add slot (Nat.add_le_add test last)) (by decide)
 
 inductive Grown (α : Type) (a : Invocation) (key : Nat → Option GrowthInput) (ring : Ring) :
     Nat → Nat → GrowthTrace α → Prop where
