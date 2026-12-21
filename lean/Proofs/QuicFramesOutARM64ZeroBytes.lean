@@ -38,7 +38,7 @@ theorem firstZeroScope (e : Loaded l a) (fit : a.b.start + n < 1184) : Scoped os
     (by rw [size os];decide) (by decide) noAccess) ?_
   exact .empty
 
-theorem firstZero (e : Loaded l a) (h : Active a s 420 n)
+theorem firstZero (e : Loaded l a) (h : Active a s 420 1)
     (dst : reg s 0 = a.b.atByte n)
     (fit : a.b.start+n < 1184) :
     ∃ t, Path engine os.profile a.b (firstZeroLog a.b n) s t ∧

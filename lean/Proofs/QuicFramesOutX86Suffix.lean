@@ -1,0 +1,98 @@
+import Proofs.QuicFramesOutX86ZeroBytes
+import Proofs.QuicFramesOutWord
+
+namespace Quic.FramesOut.X86_64
+open X86
+open Quic.Baseline Quic.FramesOut.Registered
+open Quic.Put24.Contract (Load Profile)
+open Quic.HeapFree.Registered (Event)
+open Quic.HeapAlloc (Bytes)
+
+set_option maxRecDepth 50000
+set_option maxHeartbeats 6000000
+
+variable {os : OS} {l : Load os.profile} {a : Invocation os}
+
+variable {s : Cpu}
+open Quic.HeapFree.Registered (inside)
+open Quic.HeapAlloc.Registered (inside_offset offset_in)
+open Quic.StreamFree.Registered (subvalid subinside submem)
+variable {m : Bytes}
+
+open Quic.StreamFree.Registered (wordAt)
+open Quic.TPWrite.X86_64 (read_word)
+variable {n : Nat}
+
+open Quic.StreamFrame.Registered (ByteWrite Placed)
+
+def closeBody (b : Buffers) := [closeTag b] ++ VarField.error.encoded b
+
+def suffixLog (b : Buffers) (n : Nat) :=
+  (firstZeroLog b n ++ suffixTestLog b) ++
+    (if b.flags &&& 1024 = 0 then extraZeroLog b (n+1) else [])
+
+theorem suffix (e : Loaded l a) (c : Children Cpu)
+    (h : Active a s 432 0)
+    (dest : s.regs.rax = a.b.atByte (closeBody a.b).length)
+    (bank : Installed os.profile a.b m (bytes s.mem) (dataSlots a))
+    (body : Placed (bytes a.initial.mem) m (a.b.atByte 0) (closeBody a.b))
+    (normal : regular a.b) (room : 24 ≤ 1184 - a.b.start) :
+    ∃ t, Route engine os.profile a.b c ((suffixLog a.b (closeBody a.b).length).map Observation.step) s t ∧
+      Emitted a t 457 := by
+  have g := e.geometry
+  let n := (closeBody a.b).length
+  have bound : n ≤ 9 := by
+    have := VarField.error.small a.b
+    simp only [n,closeBody,List.length_append,List.length_singleton]
+    omega
+  have first : a.b.start+n < 1184 := by omega
+  obtain ⟨u,path,go,wrote⟩ := firstZero e h dest first
+  obtain ⟨m₁,placed,b₁⟩ := bank.placed g first wrote.single
+  have part : Placed (bytes a.initial.mem) m₁ (a.b.atByte 0) (closeBody a.b ++ [0]) := by
+    refine placedAppend g body ?_ ?_
+    · rw [Nat.zero_add];exact placed
+    · change a.b.start + 0 + (n+1) ≤ 1184;omega
+  have len : (closeBody a.b ++ [0]).length = n+1 := List.length_append
+  have hit := (flagRange g).1
+  have fit := subvalid g.state hit
+  have same := sameWord g.state hit (fun v live => g.outsideWire
+    (show a.b.start + 0 + (closeBody a.b ++ [0]).length ≤ 1184 by rw [len];omega)
+    part v (g.stateWire v live))
+  have data : guardWord a.b u = a.b.flags.toBitVec :=
+    (Quic.TPWrite.X86_64.read_word _ _ fit).trans ((b₁.arenaWord g hit).trans (same.trans ((Quic.TPWrite.X86_64.read_word _ _ fit).symm.trans e.fields.controls)))
+  obtain ⟨v,test,mem,branch⟩ := suffixTest e go data
+  have bv : Installed os.profile a.b m₁ (bytes v.mem) (dataSlots a) := by
+    rw [congrArg bytes mem];exact b₁
+  have r : Route engine os.profile a.b c (((firstZeroLog a.b n ++ suffixTestLog a.b)).map Observation.step) s v :=
+    .block (path.append test) ((firstZeroScope e first).append (suffixTestScope e))
+  have eq : a.b.flags.toBitVec &&& 1024 = 0 ↔ a.b.flags &&& 1024 = 0 :=
+    ⟨fun h => congrArg UInt64.ofBitVec h,fun h => congrArg UInt64.toBitVec h⟩
+  rw [suffixLog]
+  by_cases flag : a.b.flags &&& 1024 = 0
+  · rw [if_neg (show ¬ a.b.flags.toBitVec &&& 1024 ≠ 0 from fun ne => ne (eq.mpr flag))] at branch
+    have fit₂ : a.b.start + (n+1) < 1184 := by omega
+    obtain ⟨t,step,act,w⟩ := extraZero e branch fit₂
+    obtain ⟨m₂,endByte,b₂⟩ := bv.placed g fit₂ w.single
+    have all : Placed (bytes a.initial.mem) m₂ (a.b.atByte 0) ((closeBody a.b ++ [0]) ++ [0]) := by
+      refine placedAppend g part ?_ ?_
+      · rw [Nat.zero_add,len];exact endByte
+      · rw [len,List.length_singleton];omega
+    rw [if_pos flag,List.map_append]
+    refine ⟨t,.append r (.block step (extraZeroScope e fit₂)),?_⟩
+    rw [Emitted,normalWire normal,closeEnd,if_pos flag]
+    change Active a t 457 (closeBody a.b ++ [0,0]).length ∧
+      a.b.start + (closeBody a.b ++ [0,0]).length ≤ 1184 ∧ _
+    rw [List.length_append]
+    refine ⟨act,?_,m₂,b₂,?_⟩
+    · change a.b.start + (n+2) ≤ 1184;omega
+    · rw [List.append_assoc] at all;exact all
+  · rw [if_pos (mt eq.mp flag)] at branch
+    rw [if_neg flag,List.append_nil]
+    refine ⟨v,r,?_⟩
+    rw [Emitted,normalWire normal,closeEnd,if_neg flag]
+    change Active a v 457 (closeBody a.b ++ [0]).length ∧
+      a.b.start + (closeBody a.b ++ [0]).length ≤ 1184 ∧ _
+    rw [len]
+    exact ⟨branch,by omega,m₁,bv,part⟩
+
+end Quic.FramesOut.X86_64
