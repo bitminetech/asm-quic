@@ -1,3 +1,4 @@
+import Proofs.RISCV64RegisterPresence
 import Requirements.QuicRTTSampleRISCV64
 import Proofs.QuicRTTSampleReference
 import Proofs.RISCV64StableRAM
@@ -761,8 +762,12 @@ private theorem frameStore (c : Context) {s : RAMMachine}
 
 
 
-theorem initializes (c : Context) (init : (before c).first = unset) :
-    ∃ t, Fetched c.p.base c.p.entry (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
+private theorem retainsChoice {s t u : RAMMachine} {p : Prop} [Decidable p]
+    (yes : RetainsRegs s t) (no : RetainsRegs s u) :
+    RetainsRegs s (if p then t else u) := by split <;> assumption
+
+private theorem initializesKeeping (c : Context) (init : (before c).first = unset) :
+    ∃ t, RetainsRegs c.p.entry t ∧ Fetched c.p.base c.p.entry (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
       NormalReturn c t ∧ (expectedTrace c).length ≤ 55 := by
   let q0 := c.p.entry
   have frame0 : ProtectedFrame c.footprint c.p.entry q0 := frame_refl _ _
@@ -1342,7 +1347,57 @@ theorem initializes (c : Context) (init : (before c).first = unset) :
       simp only [observeAt, pc180, bind, Option.bind]
       rw [relativeDelta]
       simp [staged180, q180, effect178, staged178, q178, effect42, staged42, q42, effect38, staged38, q38, effect34, staged34, q34, effect32, staged32, q32, effect30, staged30, q30, effect26, staged26, q26, effect22, staged22, q22, effect18, staged18, q18, effect16, staged16, q16, effect12, staged12, q12, effect10, staged10, q10, effect8, staged8, q8, effect4, staged4, q4, effect2, staged2, q2, effect0, staged0, q0, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.latest, c.clock, c.pc, c.ra, latestOffset, firstOffset, minimumOffset, smoothedOffset, varianceOffset, BitVec.add_assoc]) step180 h
-  refine ⟨q182, ?_, ?_, ?_, ?_⟩
+  have keptstaged0 : RetainsRegs c.p.entry staged0 := (RetainsRegs.refl c.p.entry).set .nextPC ((relativeAddress c.p.base 0) + 2#64)
+  have kepteffect0 : RetainsRegs c.p.entry effect0 := keptstaged0.set .x11 (latest c)
+  have keptq2 : RetainsRegs c.p.entry q2 := kepteffect0.set .PC (relativeAddress c.p.base 2)
+  have keptstaged2 : RetainsRegs c.p.entry staged2 := keptq2.set .nextPC ((relativeAddress c.p.base 2) + 2#64)
+  have kepteffect2 : RetainsRegs c.p.entry effect2 := keptstaged2.set .x14 (4096)
+  have keptq4 : RetainsRegs c.p.entry q4 := kepteffect2.set .PC (relativeAddress c.p.base 4)
+  have keptstaged4 : RetainsRegs c.p.entry staged4 := keptq4.set .nextPC ((relativeAddress c.p.base 4) + 4#64)
+  have kepteffect4 : RetainsRegs c.p.entry effect4 := keptstaged4.set .x14 (latestOffset)
+  have keptq8 : RetainsRegs c.p.entry q8 := kepteffect4.set .PC (relativeAddress c.p.base 8)
+  have keptstaged8 : RetainsRegs c.p.entry staged8 := keptq8.set .nextPC ((relativeAddress c.p.base 8) + 2#64)
+  have kepteffect8 : RetainsRegs c.p.entry effect8 := keptstaged8.set .x14 (c.p.conn + latestOffset)
+  have keptq10 : RetainsRegs c.p.entry q10 := kepteffect8.set .PC (relativeAddress c.p.base 10)
+  have keptstaged10 : RetainsRegs c.p.entry staged10 := keptq10.set .nextPC ((relativeAddress c.p.base 10) + 2#64)
+  have kepteffect10 : RetainsRegs c.p.entry effect10 := keptstaged10.wordStore (c.physical latestOffset) (latest c)
+  have keptq12 : RetainsRegs c.p.entry q12 := kepteffect10.set .PC (relativeAddress c.p.base 12)
+  have keptstaged12 : RetainsRegs c.p.entry staged12 := keptq12.set .nextPC ((relativeAddress c.p.base 12) + 4#64)
+  have kepteffect12 : RetainsRegs c.p.entry effect12 := keptstaged12.set .x5 ((before c).first)
+  have keptq16 : RetainsRegs c.p.entry q16 := kepteffect12.set .PC (relativeAddress c.p.base 16)
+  have keptstaged16 : RetainsRegs c.p.entry staged16 := keptq16.set .nextPC ((relativeAddress c.p.base 16) + 2#64)
+  have kepteffect16 : RetainsRegs c.p.entry effect16 := keptstaged16.set .x6 (unset)
+  have keptq18 : RetainsRegs c.p.entry q18 := kepteffect16.set .PC (relativeAddress c.p.base 18)
+  have keptstaged18 : RetainsRegs c.p.entry staged18 := keptq18.set .nextPC ((relativeAddress c.p.base 18) + 4#64)
+  have keptq22 : RetainsRegs c.p.entry q22 := keptstaged18.set .PC (relativeAddress c.p.base 22)
+  have keptstaged22 : RetainsRegs c.p.entry staged22 := keptq22.set .nextPC ((relativeAddress c.p.base 22) + 4#64)
+  have kepteffect22 : RetainsRegs c.p.entry effect22 := keptstaged22.set .x5 (now c)
+  have keptq26 : RetainsRegs c.p.entry q26 := kepteffect22.set .PC (relativeAddress c.p.base 26)
+  have keptstaged26 : RetainsRegs c.p.entry staged26 := keptq26.set .nextPC ((relativeAddress c.p.base 26) + 4#64)
+  have kepteffect26 : RetainsRegs c.p.entry effect26 := keptstaged26.wordStore (c.physical firstOffset) (now c)
+  have keptq30 : RetainsRegs c.p.entry q30 := kepteffect26.set .PC (relativeAddress c.p.base 30)
+  have keptstaged30 : RetainsRegs c.p.entry staged30 := keptq30.set .nextPC ((relativeAddress c.p.base 30) + 2#64)
+  have kepteffect30 : RetainsRegs c.p.entry effect30 := keptstaged30.wordStore (c.physical minimumOffset) (latest c)
+  have keptq32 : RetainsRegs c.p.entry q32 := kepteffect30.set .PC (relativeAddress c.p.base 32)
+  have keptstaged32 : RetainsRegs c.p.entry staged32 := keptq32.set .nextPC ((relativeAddress c.p.base 32) + 2#64)
+  have kepteffect32 : RetainsRegs c.p.entry effect32 := keptstaged32.wordStore (c.physical smoothedOffset) (latest c)
+  have keptq34 : RetainsRegs c.p.entry q34 := kepteffect32.set .PC (relativeAddress c.p.base 34)
+  have keptstaged34 : RetainsRegs c.p.entry staged34 := keptq34.set .nextPC ((relativeAddress c.p.base 34) + 4#64)
+  have kepteffect34 : RetainsRegs c.p.entry effect34 := keptstaged34.set .x5 (latest c >>> (1 : Nat))
+  have keptq38 : RetainsRegs c.p.entry q38 := kepteffect34.set .PC (relativeAddress c.p.base 38)
+  have keptstaged38 : RetainsRegs c.p.entry staged38 := keptq38.set .nextPC ((relativeAddress c.p.base 38) + 4#64)
+  have kepteffect38 : RetainsRegs c.p.entry effect38 := keptstaged38.wordStore (c.physical varianceOffset) (latest c >>> (1 : Nat))
+  have keptq42 : RetainsRegs c.p.entry q42 := kepteffect38.set .PC (relativeAddress c.p.base 42)
+  have keptstaged42 : RetainsRegs c.p.entry staged42 := keptq42.set .nextPC ((relativeAddress c.p.base 42) + 2#64)
+  have kepteffect42 : RetainsRegs c.p.entry effect42 := keptstaged42.set .nextPC (relativeAddress c.p.base 178)
+  have keptq178 : RetainsRegs c.p.entry q178 := kepteffect42.set .PC (relativeAddress c.p.base 178)
+  have keptstaged178 : RetainsRegs c.p.entry staged178 := keptq178.set .nextPC ((relativeAddress c.p.base 178) + 2#64)
+  have kepteffect178 : RetainsRegs c.p.entry effect178 := keptstaged178.set .x10 (0)
+  have keptq180 : RetainsRegs c.p.entry q180 := kepteffect178.set .PC (relativeAddress c.p.base 180)
+  have keptstaged180 : RetainsRegs c.p.entry staged180 := keptq180.set .nextPC ((relativeAddress c.p.base 180) + 2#64)
+  have kepteffect180 : RetainsRegs c.p.entry effect180 := keptstaged180.set .nextPC (c.p.target)
+  have keptq182 : RetainsRegs c.p.entry q182 := kepteffect180.set .PC (c.p.target)
+  refine ⟨q182, keptq182, ?_, ?_, ?_, ?_⟩
   · simpa only [expectedTrace, init, if_pos, List.cons_append, List.nil_append] using
       trace0 (trace2 (trace4 (trace8 (trace10 (trace12 (trace16 (trace18 (trace22 (trace26 (trace30 (trace32 (trace34 (trace38 (trace42 (trace178 (trace180 (Fetched.done q182)))))))))))))))))
   · rw [referenceMemory, Quic.RTTSample.firstEstimate _ _ _ _ _ _ init]
@@ -1361,7 +1416,7 @@ theorem initializes (c : Context) (init : (before c).first = unset) :
         read_put_other _ .x14 reg _ off, read_put_other _ .x5 reg _ h5, read_put_other _ .x6 reg _ h6]
   · simp [expectedTrace, init]
 
-#print axioms initializes
+#print axioms initializesKeeping
 
 private theorem pushTrace {base : Word} {s t u : RAMMachine} {a b : List TraceEvent}
     (first : Fetched base s a t) (later : Fetched base t b u) : Fetched base s (a ++ b) u := by
@@ -1379,7 +1434,7 @@ private def pureEvent (c : Context) (off : Nat) : TraceEvent :=
   (relativeAddress c.p.base off, none, none)
 
 private theorem repeatedStart (c : Context) (later : (before c).first ≠ unset) :
-    ∃ t, Fetched c.p.base c.p.entry
+    ∃ t, RetainsRegs c.p.entry t ∧ Fetched c.p.base c.p.entry
         [readEvent c 0 c.p.latestPtr, pureEvent c 2, pureEvent c 4, pureEvent c 8,
          writeEvent c 10 (c.p.conn + latestOffset), readEvent c 12 (c.p.conn + firstOffset),
          pureEvent c 16, pureEvent c 18] t ∧
@@ -1676,7 +1731,31 @@ private theorem repeatedStart (c : Context) (later : (before c).first ≠ unset)
     apply Fetched.next _ step18 (.done _)
     simp only [observeAt, pc18, bind, Option.bind, relativeDelta, pureEvent]
     rfl
-  refine ⟨q44, ?_, frame44, pc44, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  have keptstaged0 : RetainsRegs c.p.entry staged0 := (RetainsRegs.refl c.p.entry).set .nextPC ((relativeAddress c.p.base 0) + 2#64)
+  have kepteffect0 : RetainsRegs c.p.entry effect0 := keptstaged0.set .x11 (latest c)
+  have keptq2 : RetainsRegs c.p.entry q2 := kepteffect0.set .PC (relativeAddress c.p.base 2)
+  have keptstaged2 : RetainsRegs c.p.entry staged2 := keptq2.set .nextPC ((relativeAddress c.p.base 2) + 2#64)
+  have kepteffect2 : RetainsRegs c.p.entry effect2 := keptstaged2.set .x14 (4096)
+  have keptq4 : RetainsRegs c.p.entry q4 := kepteffect2.set .PC (relativeAddress c.p.base 4)
+  have keptstaged4 : RetainsRegs c.p.entry staged4 := keptq4.set .nextPC ((relativeAddress c.p.base 4) + 4#64)
+  have kepteffect4 : RetainsRegs c.p.entry effect4 := keptstaged4.set .x14 (latestOffset)
+  have keptq8 : RetainsRegs c.p.entry q8 := kepteffect4.set .PC (relativeAddress c.p.base 8)
+  have keptstaged8 : RetainsRegs c.p.entry staged8 := keptq8.set .nextPC ((relativeAddress c.p.base 8) + 2#64)
+  have kepteffect8 : RetainsRegs c.p.entry effect8 := keptstaged8.set .x14 (c.p.conn + latestOffset)
+  have keptq10 : RetainsRegs c.p.entry q10 := kepteffect8.set .PC (relativeAddress c.p.base 10)
+  have keptstaged10 : RetainsRegs c.p.entry staged10 := keptq10.set .nextPC ((relativeAddress c.p.base 10) + 2#64)
+  have kepteffect10 : RetainsRegs c.p.entry effect10 := keptstaged10.wordStore (c.physical latestOffset) (latest c)
+  have keptq12 : RetainsRegs c.p.entry q12 := kepteffect10.set .PC (relativeAddress c.p.base 12)
+  have keptstaged12 : RetainsRegs c.p.entry staged12 := keptq12.set .nextPC ((relativeAddress c.p.base 12) + 4#64)
+  have kepteffect12 : RetainsRegs c.p.entry effect12 := keptstaged12.set .x5 ((before c).first)
+  have keptq16 : RetainsRegs c.p.entry q16 := kepteffect12.set .PC (relativeAddress c.p.base 16)
+  have keptstaged16 : RetainsRegs c.p.entry staged16 := keptq16.set .nextPC ((relativeAddress c.p.base 16) + 2#64)
+  have kepteffect16 : RetainsRegs c.p.entry effect16 := keptstaged16.set .x6 (unset)
+  have keptq18 : RetainsRegs c.p.entry q18 := kepteffect16.set .PC (relativeAddress c.p.base 18)
+  have keptstaged18 : RetainsRegs c.p.entry staged18 := keptq18.set .nextPC (relativeAddress c.p.base 18 + 4#64)
+  have kepteffect18 : RetainsRegs c.p.entry effect18 := keptstaged18.set .nextPC (relativeAddress c.p.base 44)
+  have keptq44 : RetainsRegs c.p.entry q44 := kepteffect18.set .PC (relativeAddress c.p.base 44)
+  refine ⟨q44, keptq44, ?_, frame44, pc44, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact trace0 (trace2 (trace4 (trace8 (trace10 (trace12 (trace16 trace18))))))
   · simp [q44, effect18, staged18, q18, effect16, staged16, q16, effect12, staged12, q12, effect10, staged10, q10, effect8, staged8, q8, effect4, staged4, q4, effect2, staged2, q2, effect0, staged0, q0, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn]
   · simp [q44, effect18, staged18, q18, effect16, staged16, q16, effect12, staged12, q12, effect10, staged10, q10, effect8, staged8, q8, effect4, staged4, q4, effect2, staged2, q2, effect0, staged0, q0, patchRegs, put, Std.ExtDHashMap.get?_insert]
@@ -1747,7 +1826,7 @@ private theorem repeatedMinimum (c : Context) (s : RAMMachine)
     (base : s.regs.get? .x14 = some (c.p.conn + latestOffset))
     (unchanged : WordUnchanged c.p.entry s (c.physical minimumOffset)) :
     let low := minWord (latest c) (before c).minimum
-    ∃ t, Fetched c.p.base s ([readEvent c 44 (c.p.conn + minimumOffset), pureEvent c 48] ++
+    ∃ t, RetainsRegs s t ∧ Fetched c.p.base s ([readEvent c 44 (c.p.conn + minimumOffset), pureEvent c 48] ++
       (if (latest c).toNat < (before c).minimum.toNat then [pureEvent c 52] else []) ++
       [writeEvent c 54 (c.p.conn + minimumOffset)]) t ∧
       ProtectedFrame c.footprint c.p.entry t ∧
@@ -1917,7 +1996,21 @@ private theorem repeatedMinimum (c : Context) (s : RAMMachine)
       simp [base54, latestOffset,minimumOffset,BitVec.add_assoc]
     · exact retire_base executeSite 0x00573423 (.STORE (8,r 5,r 14,8)) _ _ pc54 fetch54
         (decode54 q54 (landingDisabled c fr54)) store54 next54
-  refine ⟨q58, ?_, fr58, read_put _ .PC _, ?_, ?_, ?_⟩
+  have keptstaged44 : RetainsRegs s staged44 := (RetainsRegs.refl s).set .nextPC (relativeAddress c.p.base 44 + 4#64)
+  have kepteffect44 : RetainsRegs s effect44 := keptstaged44.set .x5 old
+  have keptq48 : RetainsRegs s q48 := kepteffect44.set .PC (relativeAddress c.p.base 48)
+  have keptstaged48 : RetainsRegs s staged48 := keptq48.set .nextPC (relativeAddress c.p.base 48 + 4#64)
+  have keptq52 : RetainsRegs s q52 := keptstaged48.set .PC (relativeAddress c.p.base 52)
+  have keptstaged52 : RetainsRegs s staged52 := keptq52.set .nextPC (relativeAddress c.p.base 52 + 2#64)
+  have kepteffect52 : RetainsRegs s effect52 := keptstaged52.set .x5 (latest c)
+  have keptq54move : RetainsRegs s q54move := kepteffect52.set .PC (relativeAddress c.p.base 54)
+  have kepteffect48skip : RetainsRegs s effect48skip := keptstaged48.set .nextPC (relativeAddress c.p.base 54)
+  have keptq54skip : RetainsRegs s q54skip := kepteffect48skip.set .PC (relativeAddress c.p.base 54)
+  have keptq54 : RetainsRegs s q54 := retainsChoice keptq54move keptq54skip
+  have keptstaged54 : RetainsRegs s staged54 := keptq54.set .nextPC (relativeAddress c.p.base 54 + 4#64)
+  have kepteffect54 : RetainsRegs s effect54 := keptstaged54.wordStore (c.physical minimumOffset) low
+  have keptq58 : RetainsRegs s q58 := kepteffect54.set .PC (relativeAddress c.p.base 58)
+  refine ⟨q58, keptq58, ?_, fr58, read_put _ .PC _, ?_, ?_, ?_⟩
   · simpa only [List.append_assoc] using pushTrace f44 (pushTrace f48 f54)
   · simp [q58,effect54,staged54,patchRegs,put,Std.ExtDHashMap.get?_insert,low54,low,old]
   · simp only [q58,effect54,staged54,putMem]
@@ -1938,7 +2031,7 @@ private theorem repeatedWeights (c : Context) (s : RAMMachine) (adjusted delta :
     (unchanged : WordUnchanged c.p.entry s (c.physical varianceOffset)) :
     let variance := weighted 2 3 (before c).variance delta
     let smooth := weighted 3 7 (before c).smoothed adjusted
-    ∃ t, Fetched c.p.base s ([readEvent c 110 (c.p.conn + varianceOffset)] ++
+    ∃ t, RetainsRegs s t ∧ Fetched c.p.base s ([readEvent c 110 (c.p.conn + varianceOffset)] ++
         [114, 118, 122, 126, 128, 132, 136, 140].map (pureEvent c) ++
         [writeEvent c 144 (c.p.conn + varianceOffset)] ++
         [148, 152, 156, 160, 162, 164, 166, 170].map (pureEvent c) ++
@@ -2975,7 +3068,70 @@ private theorem repeatedWeights (c : Context) (s : RAMMachine) (adjusted delta :
     simp only [observeAt, pc180, bind, Option.bind, relativeDelta]
     rfl
 
-  refine ⟨q182, ?_, ?_, pc182, ?_, ?_⟩
+  have keptstaged110 : RetainsRegs s staged110 := (RetainsRegs.refl s).set .nextPC (relativeAddress c.p.base 110 + 4#64)
+  have kepteffect110 : RetainsRegs s effect110 := keptstaged110.set .x17 (variance0)
+  have keptq114 : RetainsRegs s q114 := kepteffect110.set .PC (relativeAddress c.p.base 114)
+  have keptstaged114 : RetainsRegs s staged114 := keptq114.set .nextPC (relativeAddress c.p.base 114 + 4#64)
+  have kepteffect114 : RetainsRegs s effect114 := keptstaged114.set .x5 (varA)
+  have keptq118 : RetainsRegs s q118 := kepteffect114.set .PC (relativeAddress c.p.base 118)
+  have keptstaged118 : RetainsRegs s staged118 := keptq118.set .nextPC (relativeAddress c.p.base 118 + 4#64)
+  have kepteffect118 : RetainsRegs s effect118 := keptstaged118.set .x5 (varB)
+  have keptq122 : RetainsRegs s q122 := kepteffect118.set .PC (relativeAddress c.p.base 122)
+  have keptstaged122 : RetainsRegs s staged122 := keptq122.set .nextPC (relativeAddress c.p.base 122 + 4#64)
+  have kepteffect122 : RetainsRegs s effect122 := keptstaged122.set .x6 (delta >>> (2 : Nat))
+  have keptq126 : RetainsRegs s q126 := kepteffect122.set .PC (relativeAddress c.p.base 126)
+  have keptstaged126 : RetainsRegs s staged126 := keptq126.set .nextPC (relativeAddress c.p.base 126 + 2#64)
+  have kepteffect126 : RetainsRegs s effect126 := keptstaged126.set .x5 (varC)
+  have keptq128 : RetainsRegs s q128 := kepteffect126.set .PC (relativeAddress c.p.base 128)
+  have keptstaged128 : RetainsRegs s staged128 := keptq128.set .nextPC (relativeAddress c.p.base 128 + 4#64)
+  have kepteffect128 : RetainsRegs s effect128 := keptstaged128.set .x17 (vLo)
+  have keptq132 : RetainsRegs s q132 := kepteffect128.set .PC (relativeAddress c.p.base 132)
+  have keptstaged132 : RetainsRegs s staged132 := keptq132.set .nextPC (relativeAddress c.p.base 132 + 4#64)
+  have kepteffect132 : RetainsRegs s effect132 := keptstaged132.set .x16 (dLo)
+  have keptq136 : RetainsRegs s q136 := kepteffect132.set .PC (relativeAddress c.p.base 136)
+  have keptstaged136 : RetainsRegs s staged136 := keptq136.set .nextPC (relativeAddress c.p.base 136 + 4#64)
+  have kepteffect136 : RetainsRegs s effect136 := keptstaged136.set .x6 (vBorrow)
+  have keptq140 : RetainsRegs s q140 := kepteffect136.set .PC (relativeAddress c.p.base 140)
+  have keptstaged140 : RetainsRegs s staged140 := keptq140.set .nextPC (relativeAddress c.p.base 140 + 4#64)
+  have kepteffect140 : RetainsRegs s effect140 := keptstaged140.set .x5 (variance)
+  have keptq144 : RetainsRegs s q144 := kepteffect140.set .PC (relativeAddress c.p.base 144)
+  have keptstaged144 : RetainsRegs s staged144 := keptq144.set .nextPC (relativeAddress c.p.base 144 + 4#64)
+  have kepteffect144 : RetainsRegs s effect144 := keptstaged144.wordStore (c.physical varianceOffset) (variance)
+  have keptq148 : RetainsRegs s q148 := kepteffect144.set .PC (relativeAddress c.p.base 148)
+  have keptstaged148 : RetainsRegs s staged148 := keptq148.set .nextPC (relativeAddress c.p.base 148 + 4#64)
+  have kepteffect148 : RetainsRegs s effect148 := keptstaged148.set .x5 (smoothA)
+  have keptq152 : RetainsRegs s q152 := kepteffect148.set .PC (relativeAddress c.p.base 152)
+  have keptstaged152 : RetainsRegs s staged152 := keptq152.set .nextPC (relativeAddress c.p.base 152 + 4#64)
+  have kepteffect152 : RetainsRegs s effect152 := keptstaged152.set .x5 (smoothB)
+  have keptq156 : RetainsRegs s q156 := kepteffect152.set .PC (relativeAddress c.p.base 156)
+  have keptstaged156 : RetainsRegs s staged156 := keptq156.set .nextPC (relativeAddress c.p.base 156 + 4#64)
+  have kepteffect156 : RetainsRegs s effect156 := keptstaged156.set .x6 (adjusted >>> (3 : Nat))
+  have keptq160 : RetainsRegs s q160 := kepteffect156.set .PC (relativeAddress c.p.base 160)
+  have keptstaged160 : RetainsRegs s staged160 := keptq160.set .nextPC (relativeAddress c.p.base 160 + 2#64)
+  have kepteffect160 : RetainsRegs s effect160 := keptstaged160.set .x5 (smoothC)
+  have keptq162 : RetainsRegs s q162 := kepteffect160.set .PC (relativeAddress c.p.base 162)
+  have keptstaged162 : RetainsRegs s staged162 := keptq162.set .nextPC (relativeAddress c.p.base 162 + 2#64)
+  have kepteffect162 : RetainsRegs s effect162 := keptstaged162.set .x15 (sLo)
+  have keptq164 : RetainsRegs s q164 := kepteffect162.set .PC (relativeAddress c.p.base 164)
+  have keptstaged164 : RetainsRegs s staged164 := keptq164.set .nextPC (relativeAddress c.p.base 164 + 2#64)
+  have kepteffect164 : RetainsRegs s effect164 := keptstaged164.set .x11 (aLo)
+  have keptq166 : RetainsRegs s q166 := kepteffect164.set .PC (relativeAddress c.p.base 166)
+  have keptstaged166 : RetainsRegs s staged166 := keptq166.set .nextPC (relativeAddress c.p.base 166 + 4#64)
+  have kepteffect166 : RetainsRegs s effect166 := keptstaged166.set .x6 (sBorrow)
+  have keptq170 : RetainsRegs s q170 := kepteffect166.set .PC (relativeAddress c.p.base 170)
+  have keptstaged170 : RetainsRegs s staged170 := keptq170.set .nextPC (relativeAddress c.p.base 170 + 4#64)
+  have kepteffect170 : RetainsRegs s effect170 := keptstaged170.set .x5 (smooth)
+  have keptq174 : RetainsRegs s q174 := kepteffect170.set .PC (relativeAddress c.p.base 174)
+  have keptstaged174 : RetainsRegs s staged174 := keptq174.set .nextPC (relativeAddress c.p.base 174 + 4#64)
+  have kepteffect174 : RetainsRegs s effect174 := keptstaged174.wordStore (c.physical smoothedOffset) (smooth)
+  have keptq178 : RetainsRegs s q178 := kepteffect174.set .PC (relativeAddress c.p.base 178)
+  have keptstaged178 : RetainsRegs s staged178 := keptq178.set .nextPC (relativeAddress c.p.base 178 + 2#64)
+  have kepteffect178 : RetainsRegs s effect178 := keptstaged178.set .x10 (0)
+  have keptq180 : RetainsRegs s q180 := kepteffect178.set .PC (relativeAddress c.p.base 180)
+  have keptstaged180 : RetainsRegs s staged180 := keptq180.set .nextPC (relativeAddress c.p.base 180 + 2#64)
+  have kepteffect180 : RetainsRegs s effect180 := keptstaged180.set .nextPC (c.p.target)
+  have keptq182 : RetainsRegs s q182 := kepteffect180.set .PC (c.p.target)
+  refine ⟨q182, keptq182, ?_, ?_, pc182, ?_, ?_⟩
   · simpa only [readEvent, pureEvent, writeEvent, List.append_assoc] using pushTrace trace110 (pushTrace trace114 (pushTrace trace118 (pushTrace trace122 (pushTrace trace126 (pushTrace trace128 (pushTrace trace132 (pushTrace trace136 (pushTrace trace140 (pushTrace trace144 (pushTrace trace148 (pushTrace trace152 (pushTrace trace156 (pushTrace trace160 (pushTrace trace162 (pushTrace trace164 (pushTrace trace166 (pushTrace trace170 (pushTrace trace174 (pushTrace trace178 (trace180))))))))))))))))))))
   · simp only [q182, effect180, staged180, q180, effect178, staged178, q178, effect174, staged174, q174, effect170, staged170, q170, effect166, staged166, q166, effect164, staged164, q164, effect162, staged162, q162, effect160, staged160, q160, effect156, staged156, q156, effect152, staged152, q152, effect148, staged148, q148, effect144, staged144, q144, effect140, staged140, q140, effect136, staged136, q136, effect132, staged132, q132, effect128, staged128, q128, effect126, staged126, q126, effect122, staged122, q122, effect118, staged118, q118, effect114, staged114, q114, effect110, staged110, q110, putMem]
     repeat apply patchMemCongr
@@ -3053,7 +3209,7 @@ private theorem repeatedCap (c : Context) (s : RAMMachine)
     let conf := confirmedHandshake c
     let d := delay c
     let lim := cap c
-    ∃ t, Fetched c.p.base s ([readEvent c 58 c.p.delayPtr, readEvent c 60 (c.p.conn + flagsOffset),
+    ∃ t, RetainsRegs s t ∧ Fetched c.p.base s ([readEvent c 58 c.p.delayPtr, readEvent c 60 (c.p.conn + flagsOffset),
         pureEvent c 64, pureEvent c 68] ++ (if conf then
           [pureEvent c 72, readEvent c 76 (c.p.conn + delayOffset), pureEvent c 80] ++
           (if d.toNat < lim.toNat then [] else [pureEvent c 84]) else [])) t ∧
@@ -3228,7 +3384,19 @@ private theorem repeatedCap (c : Context) (s : RAMMachine)
     simp only [hc', Bool.false_eq_true, if_false, List.append_nil, cappedDelay]
     have f : Fetched c.p.base q68 [pureEvent c 68] q86U := by
       simpa only [hEq.mpr hc, if_true] using f68
-    refine ⟨q86U, ?_, fr86U, pc86U, ?_, ?_, ?_⟩
+    have keptstaged58 : RetainsRegs s staged58 := (RetainsRegs.refl s).set .nextPC (relativeAddress c.p.base 58 + 2#64)
+    have kepteffect58 : RetainsRegs s effect58 := keptstaged58.set .x12 (d)
+    have keptq60 : RetainsRegs s q60 := kepteffect58.set .PC (relativeAddress c.p.base 60)
+    have keptstaged60 : RetainsRegs s staged60 := keptq60.set .nextPC (relativeAddress c.p.base 60 + 4#64)
+    have kepteffect60 : RetainsRegs s effect60 := keptstaged60.set .x6 (flags)
+    have keptq64 : RetainsRegs s q64 := kepteffect60.set .PC (relativeAddress c.p.base 64)
+    have keptstaged64 : RetainsRegs s staged64 := keptq64.set .nextPC (relativeAddress c.p.base 64 + 4#64)
+    have kepteffect64 : RetainsRegs s effect64 := keptstaged64.set .x6 (masked)
+    have keptq68 : RetainsRegs s q68 := kepteffect64.set .PC (relativeAddress c.p.base 68)
+    have keptstaged68 : RetainsRegs s staged68 := keptq68.set .nextPC (relativeAddress c.p.base 68 + 4#64)
+    have kepteffect68 : RetainsRegs s effect68 := keptstaged68.set .nextPC (relativeAddress c.p.base 86)
+    have keptq86U : RetainsRegs s q86U := kepteffect68.set .PC (relativeAddress c.p.base 86)
+    refine ⟨q86U, keptq86U, ?_, fr86U, pc86U, ?_, ?_, ?_⟩
     · exact pushTrace prelude f
     · simpa only [q86U, effect68, staged68, read_put_other _ .PC .x12 _ (by decide),
         read_put_other _ .nextPC .x12 _ (by decide)] using known68_12
@@ -3371,7 +3539,27 @@ private theorem repeatedCap (c : Context) (s : RAMMachine)
       simp only [h',if_true,List.append_nil,minWord]
       have finish : Fetched c.p.base q80 [pureEvent c 80] q86Y := by
         simpa only [h,if_true] using f80
-      refine ⟨q86Y, ?_, fr86Y, pc86Y, ?_, ?_, ?_⟩
+      have keptstaged58 : RetainsRegs s staged58 := (RetainsRegs.refl s).set .nextPC (relativeAddress c.p.base 58 + 2#64)
+      have kepteffect58 : RetainsRegs s effect58 := keptstaged58.set .x12 (d)
+      have keptq60 : RetainsRegs s q60 := kepteffect58.set .PC (relativeAddress c.p.base 60)
+      have keptstaged60 : RetainsRegs s staged60 := keptq60.set .nextPC (relativeAddress c.p.base 60 + 4#64)
+      have kepteffect60 : RetainsRegs s effect60 := keptstaged60.set .x6 (flags)
+      have keptq64 : RetainsRegs s q64 := kepteffect60.set .PC (relativeAddress c.p.base 64)
+      have keptstaged64 : RetainsRegs s staged64 := keptq64.set .nextPC (relativeAddress c.p.base 64 + 4#64)
+      have kepteffect64 : RetainsRegs s effect64 := keptstaged64.set .x6 (masked)
+      have keptq68 : RetainsRegs s q68 := kepteffect64.set .PC (relativeAddress c.p.base 68)
+      have keptstaged68 : RetainsRegs s staged68 := keptq68.set .nextPC (relativeAddress c.p.base 68 + 4#64)
+      have keptq72 : RetainsRegs s q72 := keptstaged68.set .PC (relativeAddress c.p.base 72)
+      have keptstaged72 : RetainsRegs s staged72 := keptq72.set .nextPC (relativeAddress c.p.base 72 + 4#64)
+      have kepteffect72 : RetainsRegs s effect72 := keptstaged72.set .x13 (c.p.conn + 2047)
+      have keptq76 : RetainsRegs s q76 := kepteffect72.set .PC (relativeAddress c.p.base 76)
+      have keptstaged76 : RetainsRegs s staged76 := keptq76.set .nextPC (relativeAddress c.p.base 76 + 4#64)
+      have kepteffect76 : RetainsRegs s effect76 := keptstaged76.set .x6 (lim)
+      have keptq80 : RetainsRegs s q80 := kepteffect76.set .PC (relativeAddress c.p.base 80)
+      have keptstaged80 : RetainsRegs s staged80 := keptq80.set .nextPC (relativeAddress c.p.base 80 + 4#64)
+      have kepteffect80 : RetainsRegs s effect80 := keptstaged80.set .nextPC (relativeAddress c.p.base 86)
+      have keptq86Y : RetainsRegs s q86Y := kepteffect80.set .PC (relativeAddress c.p.base 86)
+      refine ⟨q86Y, keptq86Y, ?_, fr86Y, pc86Y, ?_, ?_, ?_⟩
       · simpa only [List.append_assoc] using pushTrace prelude (pushTrace f (pushTrace middle finish))
       · simpa only [q86Y,effect80,staged80,read_put_other _ .PC .x12 _ (by decide),
           read_put_other _ .nextPC .x12 _ (by decide)] using known80_12
@@ -3427,7 +3615,29 @@ private theorem repeatedCap (c : Context) (s : RAMMachine)
         simp only [q86, effect84, read_put_other _ .PC .x12 _ (by decide), read_put]
 
 
-      refine ⟨q86, ?_, fr86, pc86, known86_12, ?_, ?_⟩
+      have keptstaged58 : RetainsRegs s staged58 := (RetainsRegs.refl s).set .nextPC (relativeAddress c.p.base 58 + 2#64)
+      have kepteffect58 : RetainsRegs s effect58 := keptstaged58.set .x12 (d)
+      have keptq60 : RetainsRegs s q60 := kepteffect58.set .PC (relativeAddress c.p.base 60)
+      have keptstaged60 : RetainsRegs s staged60 := keptq60.set .nextPC (relativeAddress c.p.base 60 + 4#64)
+      have kepteffect60 : RetainsRegs s effect60 := keptstaged60.set .x6 (flags)
+      have keptq64 : RetainsRegs s q64 := kepteffect60.set .PC (relativeAddress c.p.base 64)
+      have keptstaged64 : RetainsRegs s staged64 := keptq64.set .nextPC (relativeAddress c.p.base 64 + 4#64)
+      have kepteffect64 : RetainsRegs s effect64 := keptstaged64.set .x6 (masked)
+      have keptq68 : RetainsRegs s q68 := kepteffect64.set .PC (relativeAddress c.p.base 68)
+      have keptstaged68 : RetainsRegs s staged68 := keptq68.set .nextPC (relativeAddress c.p.base 68 + 4#64)
+      have keptq72 : RetainsRegs s q72 := keptstaged68.set .PC (relativeAddress c.p.base 72)
+      have keptstaged72 : RetainsRegs s staged72 := keptq72.set .nextPC (relativeAddress c.p.base 72 + 4#64)
+      have kepteffect72 : RetainsRegs s effect72 := keptstaged72.set .x13 (c.p.conn + 2047)
+      have keptq76 : RetainsRegs s q76 := kepteffect72.set .PC (relativeAddress c.p.base 76)
+      have keptstaged76 : RetainsRegs s staged76 := keptq76.set .nextPC (relativeAddress c.p.base 76 + 4#64)
+      have kepteffect76 : RetainsRegs s effect76 := keptstaged76.set .x6 (lim)
+      have keptq80 : RetainsRegs s q80 := kepteffect76.set .PC (relativeAddress c.p.base 80)
+      have keptstaged80 : RetainsRegs s staged80 := keptq80.set .nextPC (relativeAddress c.p.base 80 + 4#64)
+      have keptq84 : RetainsRegs s q84 := keptstaged80.set .PC (relativeAddress c.p.base 84)
+      have keptstaged84 : RetainsRegs s staged84 := keptq84.set .nextPC (relativeAddress c.p.base 84 + 2#64)
+      have kepteffect84 : RetainsRegs s effect84 := keptstaged84.set .x12 (lim)
+      have keptq86 : RetainsRegs s q86 := kepteffect84.set .PC (relativeAddress c.p.base 86)
+      refine ⟨q86, keptq86, ?_, fr86, pc86, known86_12, ?_, ?_⟩
       · simpa only [List.append_assoc,pureEvent] using pushTrace prelude
           (pushTrace f (pushTrace middle (pushTrace f80N trace84)))
       · simp only [q86,effect84,staged84,q84,q84,staged80,q80,effect76,staged76,q76,effect72,staged72,q72,q72,staged68,q68,effect64,staged64,q64,effect60,staged60,q60,effect58,staged58,q58,putMem]
@@ -3444,7 +3654,7 @@ private theorem repeatedDelayAdjust (c : Context) (s : RAMMachine) (low capped :
     (sampleReg : s.regs.get? .x11 = some (latest c)) :
     let sample := latest c
     let adjusted := adjustedSample sample low capped
-    ∃ t, Fetched c.p.base s ([pureEvent c 86, pureEvent c 90] ++
+    ∃ t, RetainsRegs s t ∧ Fetched c.p.base s ([pureEvent c 86, pureEvent c 90] ++
       (if (sample - low).toNat < capped.toNat then [] else [pureEvent c 94])) t ∧
       ProtectedFrame c.footprint c.p.entry t ∧
       t.regs.get? .PC = some (relativeAddress c.p.base 96) ∧
@@ -3612,7 +3822,18 @@ private theorem repeatedDelayAdjust (c : Context) (s : RAMMachine) (low capped :
         simpa only [h,if_false] using branch
       exact pushTrace pre (pushTrace f trace94)
 
-  exact ⟨q96Both, trace, frameEnd, pcEnd, mainReg, memEnd, keepEnd⟩
+  have keptstaged86 : RetainsRegs s staged86 := (RetainsRegs.refl s).set .nextPC (relativeAddress c.p.base 86 + 4#64)
+  have kepteffect86 : RetainsRegs s effect86 := keptstaged86.set .x6 (budget)
+  have keptq90 : RetainsRegs s q90 := kepteffect86.set .PC (relativeAddress c.p.base 90)
+  have keptstaged90 : RetainsRegs s staged90 := keptq90.set .nextPC (relativeAddress c.p.base 90 + 4#64)
+  have kepteffect90 : RetainsRegs s effect90 := keptstaged90.set .nextPC (relativeAddress c.p.base 96)
+  have keptq96Taken : RetainsRegs s q96Taken := kepteffect90.set .PC (relativeAddress c.p.base 96)
+  have keptq94 : RetainsRegs s q94 := keptstaged90.set .PC (relativeAddress c.p.base 94)
+  have keptstaged94 : RetainsRegs s staged94 := keptq94.set .nextPC (relativeAddress c.p.base 94 + 2#64)
+  have kepteffect94 : RetainsRegs s effect94 := keptstaged94.set .x11 (s0 - capped)
+  have keptq96 : RetainsRegs s q96 := kepteffect94.set .PC (relativeAddress c.p.base 96)
+  have keptq96Both : RetainsRegs s q96Both := retainsChoice keptq96Taken keptq96
+  exact ⟨q96Both, keptq96Both, trace, frameEnd, pcEnd, mainReg, memEnd, keepEnd⟩
 
 
 private theorem repeatedDifference (c : Context) (s : RAMMachine) (adjusted : Word)
@@ -3623,7 +3844,7 @@ private theorem repeatedDifference (c : Context) (s : RAMMachine) (adjusted : Wo
     (unchanged : WordUnchanged c.p.entry s (c.physical smoothedOffset)) :
     let old := (before c).smoothed
     let delta := difference old adjusted
-    ∃ t, Fetched c.p.base s ([readEvent c 96 (c.p.conn + smoothedOffset), pureEvent c 98, pureEvent c 102] ++
+    ∃ t, RetainsRegs s t ∧ Fetched c.p.base s ([readEvent c 96 (c.p.conn + smoothedOffset), pureEvent c 98, pureEvent c 102] ++
       (if old.toNat < adjusted.toNat then [pureEvent c 106] else [])) t ∧
       ProtectedFrame c.footprint c.p.entry t ∧
       t.regs.get? .PC = some (relativeAddress c.p.base 110) ∧
@@ -3849,12 +4070,26 @@ private theorem repeatedDifference (c : Context) (s : RAMMachine) (adjusted : Wo
         read_put_other _ .nextPC .x15 _ (by decide)] using known102_15
     by_cases h : old.toNat < adjusted.toNat <;> simp only [q110Both,h,not_true_eq_false,
       not_false_eq_true,if_true,if_false,regTaken,known110_15]
-  refine ⟨q110Both, ?_,frameEnd,pcEnd,oldEnd,mainReg,memEnd,keepEnd⟩
+  have keptstaged96 : RetainsRegs s staged96 := (RetainsRegs.refl s).set .nextPC (relativeAddress c.p.base 96 + 2#64)
+  have kepteffect96 : RetainsRegs s effect96 := keptstaged96.set .x15 (old)
+  have keptq98 : RetainsRegs s q98 := kepteffect96.set .PC (relativeAddress c.p.base 98)
+  have keptstaged98 : RetainsRegs s staged98 := keptq98.set .nextPC (relativeAddress c.p.base 98 + 4#64)
+  have kepteffect98 : RetainsRegs s effect98 := keptstaged98.set .x16 (signed)
+  have keptq102 : RetainsRegs s q102 := kepteffect98.set .PC (relativeAddress c.p.base 102)
+  have keptstaged102 : RetainsRegs s staged102 := keptq102.set .nextPC (relativeAddress c.p.base 102 + 4#64)
+  have kepteffect102 : RetainsRegs s effect102 := keptstaged102.set .nextPC (relativeAddress c.p.base 110)
+  have keptq110Taken : RetainsRegs s q110Taken := kepteffect102.set .PC (relativeAddress c.p.base 110)
+  have keptq106 : RetainsRegs s q106 := keptstaged102.set .PC (relativeAddress c.p.base 106)
+  have keptstaged106 : RetainsRegs s staged106 := keptq106.set .nextPC (relativeAddress c.p.base 106 + 4#64)
+  have kepteffect106 : RetainsRegs s effect106 := keptstaged106.set .x16 (adjusted - old)
+  have keptq110 : RetainsRegs s q110 := kepteffect106.set .PC (relativeAddress c.p.base 110)
+  have keptq110Both : RetainsRegs s q110Both := retainsChoice keptq110Taken keptq110
+  refine ⟨q110Both, keptq110Both, ?_,frameEnd,pcEnd,oldEnd,mainReg,memEnd,keepEnd⟩
   by_cases h : old.toNat < adjusted.toNat <;>
     simpa only [old,h,not_true_eq_false,not_false_eq_true,if_true,if_false,List.append_assoc] using trace
 
-theorem repeats (c : Context) (later : (before c).first ≠ unset) :
-    ∃ t, Fetched c.p.base c.p.entry (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
+private theorem repeatsKeeping (c : Context) (later : (before c).first ≠ unset) :
+    ∃ t, RetainsRegs c.p.entry t ∧ Fetched c.p.base c.p.entry (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
       NormalReturn c t ∧ (expectedTrace c).length ≤ 55 := by
   let sample := latest c
   let low := minWord sample (before c).minimum
@@ -3868,15 +4103,15 @@ theorem repeats (c : Context) (later : (before c).first ≠ unset) :
   let m58 := patchWord m44 (c.physical minimumOffset) low
   let m148 := patchWord m58 (c.physical varianceOffset) variance
   let m178 := patchWord m148 (c.physical smoothedOffset) smooth
-  obtain ⟨q44, trace1, frame1, pc1, conn1, sample1, delay1, base1, mem1, keep1⟩ := repeatedStart c later
-  obtain ⟨q58, trace2, frame2, pc2, low2, mem2, keep2⟩ :=
+  obtain ⟨q44, regs1, trace1, frame1, pc1, conn1, sample1, delay1, base1, mem1, keep1⟩ := repeatedStart c later
+  obtain ⟨q58, regs2, trace2, frame2, pc2, low2, mem2, keep2⟩ :=
     repeatedMinimum c q44 frame1 pc1 sample1 base1 (unchangedOfMem mem1
       (unchangedAfterStore c (Or.inr (Or.inr (Or.inl rfl))) (Or.inl rfl) (by decide) (fun _ _ => rfl)))
   have conn2 : q58.regs.get? .x10 = some c.p.conn :=
     (keep2 .x10 (by decide) (by decide) (by decide)).trans conn1
   have delay2 : q58.regs.get? .x12 = some c.p.delayPtr :=
     (keep2 .x12 (by decide) (by decide) (by decide)).trans delay1
-  obtain ⟨q86, trace3, frame3, pc3, capped3, mem3, keep3⟩ := repeatedCap c q58 frame2 pc2 conn2 delay2
+  obtain ⟨q86, regs3, trace3, frame3, pc3, capped3, mem3, keep3⟩ := repeatedCap c q58 frame2 pc2 conn2 delay2
   have low3 : q86.regs.get? .x5 = some low :=
     (keep3 .x5 (by decide) (by decide) (by decide) (by decide) (by decide)).trans low2
   have sample3 : q86.regs.get? .x11 = some sample :=
@@ -3888,13 +4123,13 @@ theorem repeats (c : Context) (later : (before c).first ≠ unset) :
       WordUnchanged c.p.entry m58 (c.physical off) :=
     unchangedAfterStore c field (Or.inr (Or.inr (Or.inl rfl))) apartMinimum
       (unchangedAfterStore c field (Or.inl rfl) apartLatest (fun _ _ => rfl))
-  obtain ⟨q96, trace4, frame4, pc4, adjusted4, mem4, keep4⟩ :=
+  obtain ⟨q96, regs4, trace4, frame4, pc4, adjusted4, mem4, keep4⟩ :=
     repeatedDelayAdjust c q86 low capped frame3 pc3 low3 capped3 sample3
   have base4 : q96.regs.get? .x14 = some (c.p.conn + latestOffset) :=
     (keep4 .x14 (by decide) (by decide) (by decide) (by decide)).trans
       ((keep3 .x14 (by decide) (by decide) (by decide) (by decide) (by decide)).trans
       ((keep2 .x14 (by decide) (by decide) (by decide)).trans base1))
-  obtain ⟨q110, trace5, frame5, pc5, old5, delta5, mem5, keep5⟩ :=
+  obtain ⟨q110, regs5, trace5, frame5, pc5, old5, delta5, mem5, keep5⟩ :=
     repeatedDifference c q96 adjusted frame4 pc4 base4 adjusted4 (unchangedOfMem
       (mem4.trans (mem3.trans mem58))
       (unchangedAfterMinimum smoothedOffset (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) (by decide) (by decide)))
@@ -3904,11 +4139,12 @@ theorem repeats (c : Context) (later : (before c).first ≠ unset) :
     (keep5 .x11 (by decide) (by decide) (by decide) (by decide)).trans adjusted4
   have ra5 : q110.regs.get? .x1 = some c.p.target :=
     (frame5.1 .x1 (by simp [ScratchRegister])).symm.trans c.ra
-  obtain ⟨t, trace6, mem6, pc6, status6, keep6⟩ :=
+  obtain ⟨t, regs6, trace6, mem6, pc6, status6, keep6⟩ :=
     repeatedWeights c q110 adjusted delta frame5 pc5 base5 ra5 adjusted5 old5 delta5 (unchangedOfMem
       (mem5.trans (mem4.trans (mem3.trans mem58)))
       (unchangedAfterMinimum varianceOffset (Or.inr (Or.inr (Or.inr (Or.inr rfl)))) (by decide) (by decide)))
-  refine ⟨t, ?_, ?_, ⟨pc6, status6, ?_⟩, ?_⟩
+  refine ⟨t,fun r h => regs6 r (regs5 r (regs4 r (regs3 r (regs2 r (regs1 r h))))),
+    ?_, ?_, ⟨pc6, status6, ?_⟩, ?_⟩
   · simpa only [expectedTrace, later, if_neg, if_false, readEvent, pureEvent, writeEvent, List.append_assoc] using
       pushTrace trace1 (pushTrace trace2 (pushTrace trace3 (pushTrace trace4 (pushTrace trace5 trace6))))
   · have same : q110.mem = m58.mem := mem5.trans (mem4.trans (mem3.trans
@@ -3930,6 +4166,25 @@ theorem repeats (c : Context) (later : (before c).first ≠ unset) :
     rw [if_neg later]
     split <;> split <;> split <;> split <;> try split
     all_goals simp only [List.length_append, List.length_map, List.length_cons, List.length_nil] <;> omega
+
+theorem contractKeeping (c : Context) :
+    ∃ t, RetainsRegs c.p.entry t ∧ Fetched c.p.base c.p.entry (expectedTrace c) t ∧
+      t.mem = referenceMemory c ∧ NormalReturn c t ∧ (expectedTrace c).length ≤ 55 := by
+  by_cases h : (before c).first = unset
+  · exact initializesKeeping c h
+  · exact repeatsKeeping c h
+
+theorem initializes (c : Context) (init : (before c).first = unset) :
+    ∃ t, Fetched c.p.base c.p.entry (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
+      NormalReturn c t ∧ (expectedTrace c).length ≤ 55 := by
+  obtain ⟨t,_,rest⟩ := initializesKeeping c init
+  exact ⟨t,rest⟩
+
+theorem repeats (c : Context) (later : (before c).first ≠ unset) :
+    ∃ t, Fetched c.p.base c.p.entry (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
+      NormalReturn c t ∧ (expectedTrace c).length ≤ 55 := by
+  obtain ⟨t,_,rest⟩ := repeatsKeeping c later
+  exact ⟨t,rest⟩
 
 theorem contract : Contract := by
   intro c
@@ -3965,6 +4220,8 @@ theorem mutates_latest : LatestMutation := by
     simpa only [writeEstimate, init, decide_false, Bool.false_eq_true, if_false, addrOff, minimum, smoothed, variance,
       patchWord_byte _ _ _ _ hi] using equal
 
+#print axioms initializes
+#print axioms contractKeeping
 #print axioms equal
 #print axioms mutates_latest
 
