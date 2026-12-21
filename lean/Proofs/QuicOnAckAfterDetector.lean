@@ -12,7 +12,8 @@ open Quic.RangesAdd (readWord)
 
 def Detected (b : Buffers) (x : DetectLoss.Expected.Input) (m t : Bytes) :=
   ∃ initial out, RecordGone.Same b.extent initial (arenaBytes b m) ∧
-    DetectLoss.Registered.Effect b.extent b.conn x initial out ∧ RecordGone.Same b.extent (arenaBytes b t) out
+    DetectLoss.Registered.Effect b.extent b.conn x initial out ∧ RecordGone.Same b.extent (arenaBytes b t) out ∧
+    ∀ v : Address, ¬ b.state.Contains v → t v.toNat = m v.toNat
 
 variable {p : Profile} {b : Buffers} {m t u : Bytes} {slots : List (Nat × Address)} {v : Address}
   {x : DetectLoss.Expected.Input} {r : Ring} {count : Nat}
@@ -22,7 +23,7 @@ theorem Installed.afterDetector (h : Installed p b m t (detectSlots p b v slots)
     (valid : x.space ≤ 2) (data : DetectInput p b x r m) (ring : RingView b m r count)
     (effect : DetectLoss.Registered.Effect b.extent b.conn x (arenaBytes b t) (arenaBytes b u)) :
     Detected b x m (overlay b m u) ∧ RingView b (overlay b m u) r count := by
-  refine ⟨⟨_,_,h.relative g,effect,overlayArena b m u⟩,?_⟩
+  refine ⟨⟨_,_,h.relative g,effect,overlayArena b m u,fun _ away => overlayOutside m u away⟩,?_⟩
   obtain ⟨a,_,conn,config,_⟩ := h.detector g node space data
   have stable (i : Nat) (lo : 2192 ≤ i) (hi : i ≤ 2216) :
       (wordAt (overlay b m u) (b.connection+BitVec.ofNat 64 i)).toNat =
