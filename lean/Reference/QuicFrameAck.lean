@@ -26,18 +26,18 @@ def wordMax : Nat := 2^64 - 1
 def delayMicros (encoded exponent : Nat) : Nat :=
   min wordMax (encoded * 2^exponent)
 
-private def decode (wire : List UInt8) : Option (Nat × List UInt8) :=
+def decode (wire : List UInt8) : Option (Nat × List UInt8) :=
   match Vget.reference wire with
   | .error _ => none
   | .ok (_, value, rest) => some (value, rest)
 
-private def decodeECN (wire : List UInt8) : Option (List UInt8) := do
+def decodeECN (wire : List UInt8) : Option (List UInt8) := do
   let (_, wire) ← decode wire
   let (_, wire) ← decode wire
   let (_, wire) ← decode wire
   pure wire
 
-private def additional (size : Nat) (base : Request) (ecn : Bool) :
+def additional (size : Nat) (base : Request) (ecn : Bool) :
     Nat → Nat → List Range → List UInt8 → Outcome
   | 0, _, ranges, wire =>
     match (if ecn then decodeECN wire else some wire) with
