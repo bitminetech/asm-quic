@@ -26,7 +26,7 @@ open Quic.Action.Registered (expectedReads expectedWrites expectedReads_fit expe
 open Quic.Action.RISCV64 (aligned)
 
 variable {i : Fin 5} {count n : Nat}
-theorem AtAction.admit {kind : Address} (k : AtAction a s i) (e : Loaded load a) (z : ActionImage a)
+theorem AtAction.establishEntry {kind : Address} (k : AtAction a s i) (e : Loaded load a) (z : ActionImage a)
     (data : ActionData .linuxRV a.b (bytes a s) kind count n) :
     Action.RISCV64.Entry (a.calls (actionSite .linuxRV i)) (actionInput a s) := by
   have g := e.geometry

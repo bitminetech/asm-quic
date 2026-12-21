@@ -33,7 +33,7 @@ theorem AtStream.execute (k : AtStream a i s out) (e : Loaded l a) (z : StreamIm
     ∃ es t, Route engine .linuxRV a.b (streamChildren a inner rest) [.nested .streamHandle (.inl es)] s t ∧
       StreamReturn a s t i ∧ Installed .linuxRV a.b (written m out q.stream) (bytes a t) slots ∧
       es.length ≤ 31 ∧ StreamRun a inner i out s t es := by
-  obtain ⟨entry,map⟩ := k.admit e z data
+  obtain ⟨entry,map⟩ := k.establishEntry e z data
   obtain ⟨call,⟨t,path⟩,complete⟩ := StreamHandle.RISCV64.complete _ _ _ entry
   have run : StreamRun a inner i out s t (StreamHandle.RISCV64.CallTrace inner (streamCall a i out s)) :=
     ⟨entry,call,path⟩

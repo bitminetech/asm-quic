@@ -48,7 +48,7 @@ theorem AtConn.execute (k : AtConn a s out) (e : Loaded l a) (z : ConnImage a)
     (data : HandleData a.b (bytes a s) q) (rest : Children RAMMachine) :
     ∃ es t, Route engine .linuxRV a.b (connChildren a rest) [.nested .connHandle (.inl es)] s t ∧
       ConnReturn a s t out q es ∧ ConnSeen a out s t es := by
-  obtain ⟨ctx,p,map,entry,key⟩ := k.admit e z data
+  obtain ⟨ctx,p,map,entry,key⟩ := k.establishEntry e z data
   obtain ⟨log,t,run,_⟩ := connTotal entry
   have result := run.finish ConnHandle.RISCV64.linux_equal
   have store := result.output.1

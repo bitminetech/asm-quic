@@ -26,7 +26,7 @@ open Quic.TPRead.Registered (readsImage)
 
 variable {i : Fin 5} {inner : Load os.profile}
 
-theorem AtStream.admit (k : AtStream a i s out) (e : Loaded l a) (z : StreamImage a inner)
+theorem AtStream.establishEntry (k : AtStream a i s out) (e : Loaded l a) (z : StreamImage a inner)
     {q : Request} (data : HandleData a.b (bytes s.mem) q) :
     Nonempty (StreamHandle.ARM64.Entry (handleOS os) (handleLoad (a.calls (streamSite os.profile i))) (handleLoad inner) s) := by
   obtain ⟨h⟩ := e.fields
@@ -93,7 +93,7 @@ theorem AtStream.admit (k : AtStream a i s out) (e : Loaded l a) (z : StreamImag
 theorem AtStream.run (k : AtStream a i s out) (e : Loaded l a) (z : StreamImage a inner)
     {q : Request} (data : HandleData a.b (bytes s.mem) q) :
     ∃ es t, StreamRun a inner i out s t es := by
-  obtain ⟨entry⟩ := k.admit e z data
+  obtain ⟨entry⟩ := k.establishEntry e z data
   exact streamTotal entry ⟨k.base,k.slot,k.output,k.sp⟩
 
 end Quic.StreamTell.ARM64

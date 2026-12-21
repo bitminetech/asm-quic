@@ -54,7 +54,7 @@ theorem AtRoom.execute (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
     (data : RoomData os.profile a.b (bytes s.mem) q state) (rest : Children Arm64.State) :
     ∃ es t, Route engine os.profile a.b (roomChildren a rest) [.nested .room (.inl es)] s t ∧
       RoomReturn a s t i q state es ∧ RoomSeen a i s t es := by
-  obtain ⟨log,t,run,_⟩ := roomTotal (k.admit e z data)
+  obtain ⟨log,t,run,_⟩ := roomTotal (k.establishEntry e z data)
   have result := run.finish (roomEqual os)
   obtain ⟨size,count,reserve,_⟩ := k.words e.geometry data
   have store := result.value (q := q) (state := state) (size.trans data.extent.symm) count reserve

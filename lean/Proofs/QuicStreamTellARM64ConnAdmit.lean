@@ -24,7 +24,7 @@ open Quic.HeapFree.Registered (inside)
 open Quic.StreamFree (word)
 open Quic.TPRead.Registered (readsImage)
 
-theorem AtConn.admit (k : AtConn a s out) (e : Loaded l a) (z : ConnImage a)
+theorem AtConn.establishEntry (k : AtConn a s out) (e : Loaded l a) (z : ConnImage a)
     {q : Request} (data : HandleData a.b (bytes s.mem) q) :
     (ConnHandle.ARM64.registered (connOS os)).admitted (connLoad (a.calls (connSite os.profile))) s := by
   obtain ⟨h⟩ := e.fields

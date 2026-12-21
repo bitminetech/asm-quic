@@ -103,7 +103,10 @@ def Examples (profile : Profile) :=
       q.tag = (if v then 24 else 47) ∧ reference q s = s) ∧
     ExampleAt profile (fun q s => flags s &&& 2 ≠ 0 ∧
       (if v then q.id = -1 ∧ flags s &&& 1 ≠ 0 else q.id ≠ -1) ∧
-      room q s = 0 ∧ reference q s = s)
+      room q s = 0 ∧ reference q s = s) ∧
+    ExampleAt profile (fun q s => room q s = 64 ∧ (reference q s).actions = [.opened q.connection q.tag, .fin] ∧
+      (reference q s).count = 64 ∧ (reference q s).freed = true ∧
+      (reference q s).peerDone = (if v then 0 else 1))
 
 def requirements : Requirements :=
   { Quic.Put24.Contract.requirements {

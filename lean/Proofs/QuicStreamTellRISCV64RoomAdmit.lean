@@ -119,7 +119,7 @@ theorem AtRoom.context (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
     have := data.packed
     omega
 
-theorem AtRoom.admit (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
+theorem AtRoom.establishEntry (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
     (data : RoomData .linuxRV a.b (bytes a s) q state) :
     ∃ ctx : Room.RISCV64.Context, ctx.p = roomState a s i ∧ ctx.mapping = mapping a s ∧
       Room.RISCV64.LoadedEntry (a.calls (roomSite .linuxRV i)) ⟨ctx,s⟩ ∧

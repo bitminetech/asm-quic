@@ -52,7 +52,7 @@ theorem AtAction.execute (k : AtAction a s i) (e : Loaded l a) (z : ActionImage 
       ActionReturn a s t i ∧
       Installed .linuxRV a.b (posted a.b m kind count n) (bytes a t)
         ((actionOut .linuxRV,BitVec.ofNat 64 (24+count))::slots) := by
-  have entry := k.admit e z data
+  have entry := k.establishEntry e z data
   have key := k.key e data
   obtain ⟨_,_,_,tag,_⟩ := k.words e.geometry data
   have value : Action.RISCV64.kind (actionInput a s) = kind := by

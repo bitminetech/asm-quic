@@ -50,7 +50,7 @@ theorem AtAction.execute (k : AtAction a s i) (e : Loaded l a) (z : ActionImage 
       ActionReturn a s t i ∧
       Installed os.profile a.b (posted a.b m kind count n) (bytes t.mem)
         ((actionOut os.profile,BitVec.ofNat 64 (24+count))::slots) := by
-  have entry := k.admit e z data
+  have entry := k.establishEntry e z data
   have key := k.key e data
   obtain ⟨_,_,_,tag,_⟩ := k.words e.geometry data
   have value : Action.ARM64.currentKind (actionInput a s) = kind := by

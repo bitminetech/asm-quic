@@ -46,7 +46,7 @@ theorem AtStream.finish (k : AtStream a i s out) (e : Loaded l a) (z : StreamIma
     ⟨_,rd.1,rd.2.1⟩,rd.2.2.1,k.linkValue e data mem,⟨status,reg,mprv⟩,
     (e.live _ (before 0)).2.2.2.1,⟨mode,translation⟩⟩
 
-theorem AtStream.admit (k : AtStream a i s out) (e : Loaded l a) (z : StreamImage a inner)
+theorem AtStream.establishEntry (k : AtStream a i s out) (e : Loaded l a) (z : StreamImage a inner)
     (data : HandleData a.b (bytes a s) q) :
     ∃ entry : StreamHandle.RISCV64.Entry (a.calls (streamSite .linuxRV i)) inner
       (streamCall a i out s), entry.mapping = mapping a s := by
@@ -87,7 +87,7 @@ theorem AtStream.admit (k : AtStream a i s out) (e : Loaded l a) (z : StreamImag
 theorem AtStream.run (k : AtStream a i s out) (e : Loaded l a) (z : StreamImage a inner)
     (data : HandleData a.b (bytes a s) q) :
     ∃ es t, StreamRun a inner i out s t es := by
-  obtain ⟨entry,_⟩ := k.admit e z data
+  obtain ⟨entry,_⟩ := k.establishEntry e z data
   exact streamTotal entry
 
 end Quic.StreamTell.RISCV64

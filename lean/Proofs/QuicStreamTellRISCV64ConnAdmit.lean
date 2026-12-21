@@ -94,7 +94,7 @@ theorem AtConn.context (k : AtConn a s out) (e : Loaded l a) (z : ConnImage a) :
     obtain ⟨_,full,low,high⟩ := connFetch z j hj
     exact ⟨.inr ⟨rfl,full⟩,.inr ⟨rfl,low⟩,.inr ⟨rfl,high⟩⟩
 
-theorem AtConn.admit (k : AtConn a s out) (e : Loaded l a) (z : ConnImage a)
+theorem AtConn.establishEntry (k : AtConn a s out) (e : Loaded l a) (z : ConnImage a)
     (data : HandleData a.b (bytes a s) q) :
     ∃ ctx : ConnHandle.RISCV64.Context, ctx.p = connState a s out ∧ ctx.mapping = mapping a s ∧
       ConnHandle.RISCV64.Entry (a.calls (connSite .linuxRV)) ⟨ctx,s⟩ ∧

@@ -48,7 +48,7 @@ theorem AtRoom.execute (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
     (data : RoomData .linuxRV a.b (bytes a s) q state) (rest : Children RAMMachine) :
     ∃ es t, Route engine .linuxRV a.b (roomChildren a rest) [.nested .room (.inl es)] s t ∧
       RoomReturn a s t i q state es ∧ RoomSeen a i s t es := by
-  obtain ⟨ctx,p,map,entry,key⟩ := k.admit e z data
+  obtain ⟨ctx,p,map,entry,key⟩ := k.establishEntry e z data
   obtain ⟨log,t,run,_⟩ := roomTotal entry
   have result := run.finish Room.RISCV64.linux_equal
   obtain ⟨size,count,reserve,_⟩ := roomWords e.geometry data

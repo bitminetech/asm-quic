@@ -17,7 +17,7 @@ set_option maxHeartbeats 5000000
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {i : Fin 5} {s : Arm64.State}
     {kind : Address} {count n : Nat}
 
-theorem AtAction.admit (k : AtAction a s i) (e : Loaded l a) (z : ActionImage a)
+theorem AtAction.establishEntry (k : AtAction a s i) (e : Loaded l a) (z : ActionImage a)
     (data : ActionData os.profile a.b (bytes s.mem) kind count n) :
     Action.ARM64.Entry (actionOS os) (actionLoad os (a.calls (actionSite os.profile i))) (actionInput a s) := by
   have id := e.link.action i

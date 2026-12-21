@@ -55,7 +55,7 @@ theorem AtConn.execute (k : AtConn a s out) (e : Loaded l a) (z : ConnImage a)
     (data : HandleData a.b (bytes s.mem) q) (rest : Children Arm64.State) :
     ∃ es t, Route engine os.profile a.b (connChildren a rest) [.nested .connHandle (.inl es)] s t ∧
       ConnReturn a s t out q es ∧ ConnSeen a out s t es := by
-  obtain ⟨log,t,run,_⟩ := connTotal (k.admit e z data)
+  obtain ⟨log,t,run,_⟩ := connTotal (k.establishEntry e z data)
   have result := run.finish (connEqual os)
   have store := result.output.1
   change t.mem = s.mem.write64 (ConnHandle.ARM64.outputPtr s) (ConnHandle.ARM64.input s).word at store

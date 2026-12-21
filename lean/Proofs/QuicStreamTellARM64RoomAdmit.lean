@@ -26,7 +26,7 @@ open Quic.HeapFree.Registered (inside)
 
 variable {q : Request} {state : Quic.StreamTell.State}
 
-theorem AtRoom.admit (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
+theorem AtRoom.establishEntry (k : AtRoom a s i) (e : Loaded l a) (z : RoomImage a)
     (data : RoomData os.profile a.b (bytes s.mem) q state) :
     (Room.ARM64.registered (roomOS os)).admitted (roomLoad (a.calls (roomSite os.profile i))) s := by
   have g := e.geometry
