@@ -131,7 +131,6 @@ theorem at_inst1075 (e : Loaded l a) (f : Framed a s) (live : s.ms = none)
   apply wrapperAt e.geometry (size os _) 1075 ⟨.bin .and .d (.reg .rax) (.imm 7), 3⟩
     (by decide) (Framed.text e f).wrapper pc live (by decide +kernel) _ (.nil _)
   evaluateScalar inst1075
-  all_goals try congr 1 <;> bv_decide
   all_goals try rfl
 
 def inst1078 (s : Cpu) : Cpu :=
