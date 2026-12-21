@@ -1,3 +1,4 @@
+import Expected.QuicFramesOutPendingCall
 import Proofs.QuicFramesOutPendingPublic
 
 namespace Quic.FramesOut.Registered
@@ -22,17 +23,6 @@ variable {w : Word} {r : Address}
 
 
 set_option maxHeartbeats 800000
-
-/-- The selected connection and every member of its list carry matching live
-    generations. These are words of the initial state, before any calls. -/
-structure ListOwner (b : Buffers) (w : Word) : Prop where
-  live : ∃ i : Nat, i < (w (b.arena + 920)).toNat ∧
-    b.connOffset = (w (b.arena + 912)).toNat + i * 2520 ∧
-    ((w b.connection) >>> 32).truncate 32 = 1 ∧
-    ∀ x ∈ b.slots, x.index.toNat < (w (b.arena + 936)).toNat ∧
-      ((w (b.stream x.index)) >>> 32).truncate 32 = 1 ∧
-      (w (b.stream x.index + 8)).toNat = i ∧
-      (w (b.stream x.index + 16)).truncate 32 = (w b.connection).truncate 32
 
 theorem Geometry.connSmall (g : Geometry p b) :
     (BitVec.ofNat 64 b.connOffset).toNat = b.connOffset := by

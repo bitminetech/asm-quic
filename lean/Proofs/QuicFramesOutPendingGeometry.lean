@@ -1,3 +1,4 @@
+import Expected.QuicFramesOutPendingCall
 import Proofs.QuicFramesOutPendingLayout
 
 namespace Quic.FramesOut.Registered
@@ -24,13 +25,6 @@ variable {w : Word} {r : Address}
 open Quic.Expected.AppPending.Baseline (codeRegion stackRegion continuationRegion imageExtent returnWidth
   linkedEntry linkedCalls)
 set_option maxHeartbeats 2000000
-
-def pendingText (p : Profile) (b : Buffers) : Region := ⟨b.child .pending,imageExtent p⟩
-
-structure PendingText (p : Profile) (b : Buffers) : Prop where
-  valid : (pendingText p b).Valid
-  fixed : ∀ v, (pendingText p b).Contains v → untouched p b v
-  separate : (pendingText p b).Disjoint (b.code p)
 
 theorem pendingLink {l : Put24.Contract.Load p} {calls : Calls p} (bind : Resolved l calls) :
     (calls (Call.pending.index p)).linkedEntry = linkedEntry p ∧
