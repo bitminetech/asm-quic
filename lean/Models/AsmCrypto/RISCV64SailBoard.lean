@@ -36,7 +36,7 @@ theorem ScalarBoard.replaceRAM {s : RegisterMachine} (board : ScalarBoard s)
   board.of_system (fun _ _ => rfl)
 
 theorem ScalarBoard.decode {s : RegisterMachine} (board : ScalarBoard s) : DecodeProfile s :=
-  ⟨board.misa, board.privilege, board.security⟩
+  ⟨board.misa, run_currentlyEnabled_zicfilp s board.privilege board.security⟩
 
 theorem ScalarBoard.bare {s : RegisterMachine} (board : ScalarBoard s) : BareMachine s :=
   ⟨board.privilege, ⟨0, board.status, rfl⟩⟩

@@ -49,7 +49,7 @@ theorem load_retiresAs (m : Machine) (s : CPU) (view : StateAgrees m s)
     cases w <;> exact effect
   obtain ⟨out, retired, registers, same, system⟩ :=
     retireGpr m s view.regs bytes ins dst (w.load s.mem a) run
-  exact ⟨out, retired, ⟨registers, view.ram.of_mem_eq same⟩, system⟩
+  exact ⟨out, retired, ⟨registers, view.ram.of_mem_eq same⟩, system.system⟩
 
 theorem store_retiresAs (m : Machine) (s : CPU) (view : StateAgrees m s)
     (bytes : Nat) (src base : Reg) (imm : BitVec 12) (w : Width) :

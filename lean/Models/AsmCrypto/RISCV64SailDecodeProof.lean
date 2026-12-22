@@ -64,11 +64,10 @@ theorem decodeState_security : decodeState.regs.get? .mseccfg = some 0 := by
 
 structure DecodeProfile (s : RegisterMachine) : Prop where
   misa : s.regs.get? .misa = some 0x800000000014112d
-  privilege : s.regs.get? .cur_privilege = some .Machine
-  security : s.regs.get? .mseccfg = some 0
+  noLandingPads : (Quic.RVPlatform.currentlyEnabled .Ext_Zicfilp).run s = .ok false s
 
 theorem decodeState_profile : DecodeProfile decodeState :=
-  ⟨decodeState_misa, decodeState_privilege, decodeState_security⟩
+  ⟨decodeState_misa, run_currentlyEnabled_zicfilp _ decodeState_privilege decodeState_security⟩
 
 theorem run_currentlyEnabled_mul (s : RegisterMachine)
     (h : s.regs.get? .misa = some 0x800000000014112d) :
@@ -137,7 +136,7 @@ macro "sail_decode32 " word:term:max " in " s:term:max &" under " profile:term:m
      unfold Quic.RVPlatform.encdec_backwards
      simp (config := {decide := true}) only [↓run_bind, ↓run_pure, run_decode_register,
        run_decode_mul_op,
-       run_currentlyEnabled_pause, run_currentlyEnabled_zicfilp $s ($profile).privilege ($profile).security,
+       run_currentlyEnabled_pause, ($profile).noLandingPads,
        run_currentlyEnabled_mul $s ($profile).misa, run_currentlyEnabled_zmmul $s ($profile).misa,
        if_false, if_true]
      refine ⟨_, _, _, rfl, rfl, ?_⟩

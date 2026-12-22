@@ -11,9 +11,9 @@ private theorem finishRegisters {m : Machine} {s : CPU} {i : instruction} {op : 
     (view : StateAgrees m s) (same : ((⟨op,bytes⟩ : Instruction).step s).mem = s.mem)
     (exec : ∃ out, (retireScalar bytes i).run m = .ok true out ∧
       RegistersAgree out ((⟨op,bytes⟩ : Instruction).step s) ∧ out.mem = m.mem ∧
-      SystemRegistersAgree m out) : RetiresAs m s i ⟨op,bytes⟩ := by
+      IntegerFrame m out) : RetiresAs m s i ⟨op,bytes⟩ := by
   obtain ⟨out, ran, regs, mem, sys⟩ := exec
-  refine ⟨out, ran, ⟨regs, ?_⟩, sys⟩
+  refine ⟨out, ran, ⟨regs, ?_⟩, sys.system⟩
   rw [same]
   exact view.ram.of_mem_eq mem
 
@@ -47,10 +47,10 @@ theorem represented_retires {m : Machine} {s : CPU} {i : instruction} {op : Op} 
     exact finishRegisters view (registersMemory (.inl arithmetic))
       (retireScalar_sha_arithmetic m s view.regs bytes op i arithmetic (baseArithmetic valid))
   · refine ⟨?_, sha_control_noRedirect n s nview.regs op i _ _ control (baseControl even valid)
-      (lookup_setNextPC _ _) next.misa (by decide) next.privilege next.security⟩
+      (lookup_setNextPC _ _) next.misa (by decide) (fun _ h => (next.of_system h).decode.noLandingPads)⟩
     exact finishRegisters view (registersMemory (.inr control))
       (retireScalar_sha_control m s view.regs bytes op i _ control (baseControl even valid)
-        board.misa (by decide) board.privilege board.security)
+        board.misa (by decide) (fun _ h => (board.of_system h).decode.noLandingPads))
   · cases op <;> try (change (none : Option instruction) = some i at memory; cases memory)
     case load w d b imm =>
       obtain rfl := Option.some.inj memory

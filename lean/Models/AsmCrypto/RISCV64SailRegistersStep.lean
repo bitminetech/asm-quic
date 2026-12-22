@@ -30,6 +30,30 @@ def arithmeticImmediate : Op → Prop
   | .auipc _ imm => ((imm.extractLsb' 12 20) ++ 0#12).signExtend 64 = imm
   | _ => True
 
+/-- Integer retirement preserves the complete non-register state too,
+including tags, choice state, cycle accounting, and Sail output. -/
+structure IntegerFrame (a b : RegisterMachine) : Prop where
+  system : SystemRegistersAgree a b
+  tags : b.tags = a.tags
+  effects : b.sailOutput = a.sailOutput
+  cycles : b.cycleCount = a.cycleCount
+  choices : b.choiceState = a.choiceState
+
+theorem IntegerFrame.trans {a b c : RegisterMachine} (h : IntegerFrame a b) (k : IntegerFrame b c) :
+    IntegerFrame a c :=
+  ⟨h.system.trans k.system,k.tags.trans h.tags,k.effects.trans h.effects,k.cycles.trans h.cycles,
+    k.choices.trans h.choices⟩
+
+theorem IntegerFrame.setNextPC (m : RegisterMachine) (v : Addr) : IntegerFrame m (setNextPC m v) :=
+  ⟨SystemRegistersAgree.setNextPC m v,rfl,rfl,rfl,rfl⟩
+
+theorem IntegerFrame.setPC (m : RegisterMachine) (v : Addr) : IntegerFrame m (setPC m v) :=
+  ⟨SystemRegistersAgree.setPC m v,rfl,rfl,rfl,rfl⟩
+
+theorem IntegerFrame.writeGpr (m : RegisterMachine) (d : Reg) (v : Addr) :
+    IntegerFrame m (writeGpr m d v) := by
+  refine ⟨SystemRegistersAgree.writeGpr m d v,?_,?_,?_,?_⟩ <;> unfold SailPort.writeGpr <;> split <;> rfl
+
 /-- A GPR write followed by retirement advances the symbolic PC by the
 instruction width, preserves memory, and agrees on every architectural GPR. -/
 theorem retireGpr (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
@@ -37,7 +61,7 @@ theorem retireGpr (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
     (hwrite : (executeSupported i).run (setNextPC m (s.advance bytes).pc) =
       .ok (.Retire_Success ()) (writeGpr (setNextPC m (s.advance bytes).pc) dst value)) :
     ∃ m', (retireScalar bytes i).run m = .ok true m' ∧
-      RegistersAgree m' ((s.advance bytes).put dst value) ∧ m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
+      RegistersAgree m' ((s.advance bytes).put dst value) ∧ m'.mem = m.mem ∧ IntegerFrame m m' := by
   let pc := (s.advance bytes).pc
   let next := setNextPC m pc
   let written := writeGpr next dst value
@@ -47,8 +71,8 @@ theorem retireGpr (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
   · change (writeGpr next dst value).mem = m.mem
     rw [writeGpr_mem]
     rfl
-  · exact ((SystemRegistersAgree.setNextPC m pc).trans
-      (SystemRegistersAgree.writeGpr next dst value)).trans (SystemRegistersAgree.setPC written pc)
+  · exact ((IntegerFrame.setNextPC m pc).trans
+      (IntegerFrame.writeGpr next dst value)).trans (IntegerFrame.setPC written pc)
 
 /-- The exact architectural write represented by a symbolic arithmetic instruction. -/
 theorem run_sha_arithmetic (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
@@ -97,7 +121,7 @@ theorem retireScalar_sha_arithmetic (m : RegisterMachine) (s : CPU) (h : Registe
     (bytes : Nat) (op : Op) (i : instruction) (hinst : arithmeticInstruction op = some i)
     (himm : arithmeticImmediate op) :
     ∃ m', (retireScalar bytes i).run m = .ok true m' ∧
-      RegistersAgree m' ((⟨op, bytes⟩ : Instruction).step s) ∧ m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
+      RegistersAgree m' ((⟨op, bytes⟩ : Instruction).step s) ∧ m'.mem = m.mem ∧ IntegerFrame m m' := by
   let next := setNextPC m (s.advance bytes).pc
   obtain ⟨dst, value, hr, hs⟩ := run_sha_arithmetic next s (h.next _) op i hinst himm
   rw [hs bytes]
@@ -111,7 +135,7 @@ theorem retireScalar_sha_arithmetic_expanded (m : RegisterMachine) (s : CPU)
     (hexpand : (executeSupported i).run (setNextPC m (s.advance bytes).pc) =
       .ok (.ExecuteAs expanded) (setNextPC m (s.advance bytes).pc)) :
     ∃ m', (retireScalar bytes i).run m = .ok true m' ∧
-      RegistersAgree m' ((⟨op, bytes⟩ : Instruction).step s) ∧ m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
+      RegistersAgree m' ((⟨op, bytes⟩ : Instruction).step s) ∧ m'.mem = m.mem ∧ IntegerFrame m m' := by
   let pc := (s.advance bytes).pc
   let next := setNextPC m pc
   obtain ⟨dst, value, hr, hs⟩ := run_sha_arithmetic next s (h.next _) op expanded hinst himm
@@ -123,8 +147,8 @@ theorem retireScalar_sha_arithmetic_expanded (m : RegisterMachine) (s : CPU)
   · change (writeGpr next dst value).mem = m.mem
     rw [writeGpr_mem]
     rfl
-  · exact ((SystemRegistersAgree.setNextPC m pc).trans
-      (SystemRegistersAgree.writeGpr next dst value)).trans (SystemRegistersAgree.setPC written pc)
+  · exact ((IntegerFrame.setNextPC m pc).trans
+      (IntegerFrame.writeGpr next dst value)).trans (IntegerFrame.setPC written pc)
 
 /-- Sail's compressed nop leaves architectural registers unchanged and
 advances the PC by the width of the compressed instruction. -/
@@ -132,7 +156,7 @@ theorem retireScalar_sha_nop (m : RegisterMachine) (s : CPU) (h : RegistersAgree
     (raw : BitVec 6) :
     ∃ m', (retireScalar 2 (.C_NOP raw)).run m = .ok true m' ∧
       RegistersAgree m' ((⟨.addi 0 0 0, 2⟩ : Instruction).step s) ∧
-      m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
+      m'.mem = m.mem ∧ IntegerFrame m m' := by
   have hstep : (⟨.addi 0 0 0, 2⟩ : Instruction).step s = (s.advance 2).put 0 0 := by
     simp only [Instruction.step, reg_zero]
     rfl
@@ -160,7 +184,7 @@ theorem retireScalar_sha_branch (m : RegisterMachine) (s : CPU) (h : RegistersAg
     let i : instruction := .BTYPE (imm, .Regidx y, .Regidx x, branchForm test)
     let op : Op := .branch test x y (imm.signExtend 64)
     ∃ m', (retireScalar bytes i).run m = .ok true m' ∧
-      RegistersAgree m' ((⟨op, bytes⟩ : Instruction).step s) ∧ m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
+      RegistersAgree m' ((⟨op, bytes⟩ : Instruction).step s) ∧ m'.mem = m.mem ∧ IntegerFrame m m' := by
   let seqPC := (s.advance bytes).pc
   let dst := s.pc + imm.signExtend 64
   let next := setNextPC m seqPC
@@ -172,21 +196,21 @@ theorem retireScalar_sha_branch (m : RegisterMachine) (s : CPU) (h : RegistersAg
     cases test <;> rfl
   rw [ev] at he
   change ∃ m', _ ∧ RegistersAgree m' ((⟨.branch test x y (imm.signExtend 64), bytes⟩ :
-    Instruction).step s) ∧ m'.mem = m.mem ∧ SystemRegistersAgree m m'
+    Instruction).step s) ∧ m'.mem = m.mem ∧ IntegerFrame m m'
   by_cases ht : test.taken (s.reg x) (s.reg y) = true
   · simp only [ht, if_true] at he
     refine ⟨setPC (setNextPC next dst) dst, ?_, ?_, rfl, ?_⟩
     · exact run_retireScalar m _ s h bytes _ dst he (lookup_setNextPC next dst)
     · exact (hn.next dst).setPC dst
         |> fun hfinal => by simpa only [Instruction.step, ht, if_true] using hfinal
-    · exact ((SystemRegistersAgree.setNextPC m seqPC).trans
-        (SystemRegistersAgree.setNextPC next dst)).trans (SystemRegistersAgree.setPC _ dst)
+    · exact ((IntegerFrame.setNextPC m seqPC).trans
+        (IntegerFrame.setNextPC next dst)).trans (IntegerFrame.setPC _ dst)
   · simp only [ht] at he
     refine ⟨setPC next seqPC, ?_, ?_, rfl, ?_⟩
     · exact run_retireScalar m _ s h bytes _ seqPC he (lookup_setNextPC m seqPC)
     · exact hn.setPC seqPC
         |> fun hfinal => by simpa only [Instruction.step, ht, if_false] using hfinal
-    · exact (SystemRegistersAgree.setNextPC m seqPC).trans (SystemRegistersAgree.setPC _ seqPC)
+    · exact (IntegerFrame.setNextPC m seqPC).trans (IntegerFrame.setPC _ seqPC)
 
 theorem retireScalar_sha_jump (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
     (bytes : Nat) (imm : BitVec 21) (misaValue : Addr)
@@ -195,7 +219,7 @@ theorem retireScalar_sha_jump (m : RegisterMachine) (s : CPU) (h : RegistersAgre
     (hzca : _get_Misa_C misaValue = 1#1) :
     ∃ m', (retireScalar bytes (.JAL (imm, .Regidx 0))).run m = .ok true m' ∧
       RegistersAgree m' ((⟨.jump (imm.signExtend 64), bytes⟩ : Instruction).step s) ∧
-      m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
+      m'.mem = m.mem ∧ IntegerFrame m m' := by
   let seqPC := (s.advance bytes).pc
   let dst := s.pc + imm.signExtend 64
   let next := setNextPC m seqPC
@@ -205,31 +229,28 @@ theorem retireScalar_sha_jump (m : RegisterMachine) (s : CPU) (h : RegistersAgre
   refine ⟨setPC (setNextPC next dst) dst, ?_, (hn.next dst).setPC dst, rfl, ?_⟩
   · apply run_retireScalar m _ s h bytes _ dst _ (lookup_setNextPC next dst)
     simpa [writeGpr] using he
-  · exact ((SystemRegistersAgree.setNextPC m seqPC).trans
-      (SystemRegistersAgree.setNextPC next dst)).trans (SystemRegistersAgree.setPC _ dst)
+  · exact ((IntegerFrame.setNextPC m seqPC).trans
+      (IntegerFrame.setNextPC next dst)).trans (IntegerFrame.setPC _ dst)
 
 theorem retireScalar_sha_ret (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
     (bytes : Nat) (misaValue : Addr)
     (hmisa : m.regs.get? .misa = some misaValue)
     (hzca : _get_Misa_C misaValue = 1#1)
-    (hpriv : m.regs.get? .cur_privilege = some .Machine)
-    (hcfg : m.regs.get? .mseccfg = some 0) :
+    (hcf : ∀ next, SystemRegistersAgree m next → (Quic.RVPlatform.currentlyEnabled .Ext_Zicfilp).run next = .ok false next) :
     ∃ m', (retireScalar bytes (.JALR (0, .Regidx 1, .Regidx 0))).run m = .ok true m' ∧
-      RegistersAgree m' ((⟨.ret, bytes⟩ : Instruction).step s) ∧ m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
+      RegistersAgree m' ((⟨.ret, bytes⟩ : Instruction).step s) ∧ m'.mem = m.mem ∧ IntegerFrame m m' := by
   let seqPC := (s.advance bytes).pc
   let dst := s.reg 1 &&& ~~~(1 : Addr)
   let next := setNextPC m seqPC
   have hn : RegistersAgree next s := h.next _
-  have hcf := zicfilp_disabled_in_machine next
-    ((lookup_setNextPC_other m seqPC .cur_privilege (by decide)).trans hpriv)
-    ((lookup_setNextPC_other m seqPC .mseccfg (by decide)).trans hcfg)
+  have disabled := hcf next (SystemRegistersAgree.setNextPC m _)
   have he := run_JALR next s hn 0 1 0 seqPC misaValue (lookup_setNextPC m seqPC)
-    ((lookup_setNextPC_other m seqPC .misa (by decide)).trans hmisa) hzca hcf
+    ((lookup_setNextPC_other m seqPC .misa (by decide)).trans hmisa) hzca disabled
   refine ⟨setPC (setNextPC next dst) dst, ?_, (hn.next dst).setPC dst, rfl, ?_⟩
   · apply run_retireScalar m _ s h bytes _ dst _ (lookup_setNextPC next dst)
     simpa [writeGpr, dst] using he
-  · exact ((SystemRegistersAgree.setNextPC m seqPC).trans
-      (SystemRegistersAgree.setNextPC next dst)).trans (SystemRegistersAgree.setPC _ dst)
+  · exact ((IntegerFrame.setNextPC m seqPC).trans
+      (IntegerFrame.setNextPC next dst)).trans (IntegerFrame.setPC _ dst)
 
 /-- The general-jump, return, and conditional-branch Sail forms represented by
 the symbolic control-flow operations. -/
@@ -254,11 +275,10 @@ theorem retireScalar_sha_control (m : RegisterMachine) (s : CPU) (h : RegistersA
     (hinst : controlInstruction op = some i) (himm : controlImmediate s op)
     (hmisa : m.regs.get? .misa = some misaValue)
     (hzca : _get_Misa_C misaValue = 1#1)
-    (hpriv : m.regs.get? .cur_privilege = some .Machine)
-    (hcfg : m.regs.get? .mseccfg = some 0) :
+    (hcf : ∀ next, SystemRegistersAgree m next → (Quic.RVPlatform.currentlyEnabled .Ext_Zicfilp).run next = .ok false next) :
     ∃ m', (retireScalar bytes i).run m = .ok true m' ∧
       RegistersAgree m' ((⟨op, bytes⟩ : Instruction).step s) ∧
-      m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
+      m'.mem = m.mem ∧ IntegerFrame m m' := by
   cases op
   all_goals
     try
@@ -283,7 +303,7 @@ theorem retireScalar_sha_control (m : RegisterMachine) (s : CPU) (h : RegistersA
   case ret =>
     injection hinst with hiInst
     subst i
-    exact retireScalar_sha_ret m s h bytes misaValue hmisa hzca hpriv hcfg
+    exact retireScalar_sha_ret m s h bytes misaValue hmisa hzca hcf
 
 theorem sha_arithmetic_noRedirect (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s)
     (op : Op) (i : instruction) (hinst : arithmeticInstruction op = some i)
@@ -297,8 +317,7 @@ theorem sha_control_noRedirect (m : RegisterMachine) (s : CPU) (h : RegistersAgr
     (hlink : m.regs.get? .nextPC = some link)
     (hmisa : m.regs.get? .misa = some misaValue)
     (hzca : _get_Misa_C misaValue = 1#1)
-    (hpriv : m.regs.get? .cur_privilege = some .Machine)
-    (hcfg : m.regs.get? .mseccfg = some 0) :
+    (hcf : ∀ next, SystemRegistersAgree m next → (Quic.RVPlatform.currentlyEnabled .Ext_Zicfilp).run next = .ok false next) :
     NoRedirect m i := by
   cases op
   all_goals
@@ -326,7 +345,7 @@ theorem sha_control_noRedirect (m : RegisterMachine) (s : CPU) (h : RegistersAgr
     injection hinst with encoding
     subst i
     exact noRedirect_of_success
-      (run_JALR m s h 0 1 0 link misaValue hlink hmisa hzca (zicfilp_disabled_in_machine m hpriv hcfg))
+      (run_JALR m s h 0 1 0 link misaValue hlink hmisa hzca (hcf m (fun _ _ => rfl)))
 
 /-- MUL and MULHU are the low signed-product and high unsigned-product
 encodings used by the RV64 Poly1305 routine. -/
@@ -340,7 +359,7 @@ theorem retireScalar_mul (m : RegisterMachine) (s : CPU) (h : RegistersAgree m s
     let value := BitVec.ofNat 64 (if high then product / 2 ^ 64 else product)
     ∃ m', (retireScalar 4 (mulInstruction high d x y)).run m = .ok true m' ∧
       RegistersAgree m' ((s.advance 4).put d value) ∧
-      m'.mem = m.mem ∧ SystemRegistersAgree m m' := by
+      m'.mem = m.mem ∧ IntegerFrame m m' := by
   intro product value
   apply retireGpr m s h 4 _ d value
   exact run_MUL _ s (h.next _) d x y high
