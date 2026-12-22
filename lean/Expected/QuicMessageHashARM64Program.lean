@@ -18,7 +18,7 @@ def words : List (BitVec 32) :=
     armImage[i + 3]!.toBitVec ++ armImage[i + 2]!.toBitVec ++
       armImage[i + 1]!.toBitVec ++ armImage[i]!.toBitVec
 
-def program (base : Address) : Program := Program.ofWords base words
+def program (base : Address) : Program := Program.ofWords base words [] noSyscalls
 
 def HasImage (base : Address) (m : Memory) : Prop :=
   ∀ i : Fin words.length,
