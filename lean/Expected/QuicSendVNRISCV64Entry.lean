@@ -63,12 +63,17 @@ structure ActionRAM (p : Placement) (base : Address) (s : RAMMachine) : Prop whe
   misa : s.regs.get? .misa = some 0x800000000014112d
   senvcfg : s.regs.get? .senvcfg = some 0
   menvcfg : s.regs.get? .menvcfg = some 0
-  fetch : ∀ t, Frame s t (writes p s) → ∀ j ∈ Quic.Action.RISCV64.offsets,
-    InitialFetchGranules (view p t) t (offset (actionPC base) j)
+  fetch : ∀ t, Frame s t (writes p s) → ∀ u, ResidentFrame (protectedByte p base s) t u →
+    ∀ j ∈ Quic.Action.RISCV64.offsets,
+    InitialFetchGranules (view p u) u (offset (actionPC base) j)
       (Quic.Action.RISCV64.halfword j) (Quic.Action.RISCV64.halfword (j+2))
-  store : ∀ t, Frame s t (writes p s) → ∀ a,
+  read : ∀ t, Frame s t (writes p s) → ∀ u, ResidentFrame (protectedByte p base s) t u →
+    ∀ a w, (a,w) ∈ Quic.Action.Registered.expectedReads .linuxRV (keyAt p base s) →
+    OrdinaryRead (view p u) u a w (.Load .Data) ∧
+    (transform_effective_address (.Virtaddr a) (.Load .Data)).run u = .ok (.Virtaddr a) u
+  store : ∀ t, Frame s t (writes p s) → ∀ u, ResidentFrame (protectedByte p base s) t u → ∀ a,
     (a,8) ∈ Quic.Action.Registered.expectedWrites (keyAt p base s) →
-      OrdinaryWordWrite t a (p.physical a)
+      OrdinaryWordWrite u a (p.physical a)
   text : ∀ i < Quic.Action.RISCV64.image.length,
     ¬ writes p s (p.physical (offset (actionPC base) i)).toNat
 
