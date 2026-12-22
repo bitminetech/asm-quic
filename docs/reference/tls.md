@@ -635,17 +635,37 @@ quic_install_keys(space, client_secret, server_secret)
 | `client_secret` | input | 32 bytes |
 | `server_secret` | input | 32 bytes |
 
+### Caller must
+
+- Supply a connection with role 0 (client) or 1 (server) and a valid space index.
+- Provide two readable 32-byte secrets and a writable packet number space. Keep the flags and key output separate from the secrets, role, linked labels and stack.
+- Prevent concurrent access to the writable regions and concurrent changes to inputs.
+- Treat the role, index, addresses and invocation site as public. Protect secrets, keys and residual stack contents and control invocation timing and use of results.
+- Meet the [platform entry conditions](../formal/quic-install-keys.md), including aligned word accesses on RISC-V.
+
 ### Function does
 
-- Derives both directions and gives each its role: the client sends with the client secret.
+- Writes the peer's 48-byte receive keys at offset 272 in the selected space and the local send keys at offset 320.
+- Sets the low two flag bits and preserves every other flag bit.
+- Returns the address just past the send keys at offset 368.
 
 ### Function never
 
-- Makes an OS call.
+- Writes outside the key slots, flags and private stack.
+- Makes an OS call, invokes a callback or leaves pending work.
 
 ### Limits
 
 - Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Including callees, the stack bounds are 1,632 bytes on x86-64, 1,600 bytes on ARM64 and 1,744 bytes on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicInstallKeys.lean) selects the two traffic secrets and computes the keys and flags.
+
+### Proofs
+
+- The [`equal` claim](../formal/quic-install-keys.md) covers the linked wrapper and both calls. Its expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicInstallKeysX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicInstallKeysARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicInstallKeysRISCV64Registered.lean).
 
 ### ABI
 
