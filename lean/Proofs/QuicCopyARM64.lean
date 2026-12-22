@@ -708,4 +708,62 @@ theorem accessCall (base : Address) (s : State) (pc : s.pc = base) (live : s.sta
   rw [trace,countEq,dstEq,srcEq] at run
   exact ⟨out,followedBy (entry base s pc live img readCount) run,frame⟩
 
+theorem cellsCall (base : Address) (s : State) (pc : s.pc = base) (live : s.status = .Running)
+    (img : HasImage base s.mem) (readCount : s.mem.canRead (getCount s) 8 = true)
+    (perms : ∀ i width, i + width ≤ (s.mem.read64 (getCount s)).toNat →
+      s.mem.canRead (address (getSrc s) i) width = true ∧
+      s.mem.canWrite (address (getDst s) i) width = true)
+    (separate : ∀ i, i < (s.mem.read64 (getCount s)).toNat → ∀ j, j < words.length * 4 →
+      address (getDst s) i ≠ address base j) :
+    ∃ t, Executes base (expectedTrace base (getDst s) (getSrc s) (getCount s)
+      (s.mem.read64 (getCount s)).toNat) s t ∧
+      (∀ p, (∀ i < (s.mem.read64 (getCount s)).toNat, p ≠ address (getDst s) i) → t.mem.cells p = s.mem.cells p) := by
+  let count := s.mem.read64 (getCount s)
+  let next := (s.writeReg64 .x2 count).setPC (site base 1)
+  have countEq : getCount next = count := by
+    simp [next, getCount, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, State.setPC]
+  have srcEq : getSrc next = getSrc s := by
+    simp [next, getSrc, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, State.setPC]
+  have dstEq : getDst next = getDst s := by
+    simp [next, getDst, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, State.setPC]
+  have ready : LoopReady base next := by
+    unfold LoopReady
+    rw [countEq,srcEq,dstEq]
+    exact ⟨live,img,perms,separate⟩
+  let outside (t : State) :=
+    ∀ p, (∀ i < count.toNat, p ≠ address (getDst s) i) → t.mem.cells p = s.mem.cells p
+  let inv (t : State) :=
+    ∃ done, done + (getCount t).toNat = count.toNat ∧
+      getDst t = address (getDst s) done ∧ outside t
+  have start : inv next := by
+    exact ⟨0,by simpa using congrArg BitVec.toNat countEq,by simpa [address] using dstEq,fun _ _ => rfl⟩
+  have step (t : State) (eight : Bool) (h : inv t) (fits : chunkWidth eight ≤ (getCount t).toNat) :
+      inv (chunkAfter base t eight) := by
+    obtain ⟨done,todo,dst,prior⟩ := h
+    refine ⟨done + chunkWidth eight,?_,?_,?_⟩
+    · rw [chunkRemaining _ _ _ fits];omega
+    · rw [chunkWrites,dst,addressShift]
+    intro p apart
+    have away (j : Nat) (hj : j < chunkWidth eight) : p ≠ address (getDst t) j := by
+      rw [dst,addressShift]
+      exact apart _ (by omega)
+    have eq : (chunkAfter base t eight).mem = chunkMemory t eight := by cases eight <;> rfl
+    rw [eq]
+    refine Eq.trans ?_ (prior p apart)
+    cases eight with
+    | false =>
+      have other : p ≠ getDst t := by simpa [address] using away 0 (by decide)
+      simp [chunkMemory,Memory.write8,other]
+    | true =>
+      have neq (i : Nat) (hi : i < 8) : p ≠ getDst t + BitVec.ofNat 64 i := away i hi
+      have zero : p ≠ getDst t := by simpa using neq 0 (by decide)
+      simp [chunkMemory,Memory.write64,Memory.write8,zero,neq 1 (by decide),neq 2 (by decide),
+        neq 3 (by decide),neq 4 (by decide),neq 5 (by decide),neq 6 (by decide),neq 7 (by decide)]
+  have tail (t : State) (h : inv t) : inv ((t.setPState (comparison t)).setPC (site base 7)) := h
+  obtain ⟨events,out,run,_,_,_,_,frame,trace⟩ :=
+    loopWith base inv outside step tail (fun _ h _ => by obtain ⟨_,_,_,saved⟩ := h;exact saved)
+      next true ready rfl start
+  rw [trace,countEq,dstEq,srcEq] at run
+  exact ⟨out,followedBy (entry base s pc live img readCount) run,frame⟩
+
 end Quic.Copy.ARM64
