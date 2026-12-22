@@ -198,6 +198,7 @@ REGISTERED = {
     "KeyUpdate": (nested, "tls", False),
     "MaybeKeyUpdate": (nested, "tls", False),
     "FinishedMac": (nested, "tls", False),
+    "FinMessage": (nested, "tls", False),
     "SendVN": (nested, "packets", False),
     "MessageHash": (nested, "tls", False),
     "FrameAck": (nested, "packets", False),

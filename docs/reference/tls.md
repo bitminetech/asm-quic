@@ -1166,17 +1166,35 @@ quic_fin_message(dst, secret) -> next
 | `dst` | output | 36 bytes |
 | `secret` | input | 32 bytes |
 
+### Caller must
+
+- Provide a readable 32-byte handshake traffic secret and an aligned TLS block with a valid transcript of at most 7,440 bytes.
+- Reserve 36 writable bytes at `dst`, separate from the secret, TLS block, code and private stack. Keep the cursor one byte past the output representable.
+- On ARM64 and RISC-V align `dst + 4` to eight bytes. Meet the [platform conditions](../formal/quic-fin-message.md).
+- Treat addresses and transcript length as public. Keep the input bytes, outputs and stack private.
+
 ### Function does
 
-- Writes the MAC of the secret over the transcript hash.
+- Writes `14 00 00 20` in hexadecimal followed by the 32-byte [Finished MAC](#function-quic_finished_mac).
+- Writes the 32-byte transcript digest at TLS offset 616 and returns `dst + 36`.
 
 ### Function never
 
-- Makes an OS call.
+- Writes outside those outputs and its private stack.
+- Makes an OS call, invokes a callback or leaves pending work.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The wrapper uses 96 stack bytes on x86-64 including the return address, 96 on ARM64 and 112 on RISC-V.
+- Including callees the bounds are 1,920 bytes on x86-64, 1,888 on ARM64 and 2,032 on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicFinMessage.lean) constructs the complete message and digest from the initial inputs.
+
+### Proofs
+
+- The [`equal` proof](../formal/quic-fin-message.md) covers the linked MAC, cursor, restored ABI and traces. The expected statements cover [x86-64](../../lean/Expected/QuicFinMessageX86_64Registered.lean), [ARM64](../../lean/Expected/QuicFinMessageARM64Registered.lean) and [RISC-V](../../lean/Expected/QuicFinMessageRISCV64Registered.lean).
 
 ### ABI
 
@@ -1185,6 +1203,7 @@ quic_fin_message(dst, secret) -> next
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Registers it reads, on ARM64, x86-64, RISC-V: the TLS block in x20, rbp, s2.
 - Argument order: `dst`, `secret`.
+- Returns the cursor in x0, rax or a0 and restores the saved registers and stack pointer.
 
 ## Function `quic_tp_int`
 
