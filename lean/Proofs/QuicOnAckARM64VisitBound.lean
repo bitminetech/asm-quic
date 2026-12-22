@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64VisitBound
 import Proofs.QuicOnAckARM64VisitSent
 import Proofs.QuicOnAckCost
 
@@ -18,7 +19,6 @@ open Quic.StreamFree.Registered (subvalid)
 open Arm64
 variable {s : Arm64.State}
 
-
 open Quic.StreamFree.Registered (wordAt)
 variable {q : Request} {k : SpaceID} {m : Bytes}
 
@@ -27,9 +27,6 @@ variable {u : Bytes} {z : Evidence} {n : Address}
 open Quic.DetectLoss.Registered (Ring)
 
 variable {ring : Ring} {count i : Nat} {row : Receipt} {rs : List Range}
-
-def sentCharge {α : Type} (charge : α → Nat) :=
-  spaceCharge (recordCharge (Sum.elim RecordGone.ARM64.History.count charge))
 
 theorem slotCost {α : Type} (charge : α → Nat) (a : Invocation os) :
     cost (sentCharge charge) (retireSlotLog (Sum RecordGone.ARM64.History α) a) ≤ 32 := by

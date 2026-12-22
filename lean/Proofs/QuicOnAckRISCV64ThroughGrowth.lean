@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64ThroughGrowth
 import Proofs.QuicOnAckRISCV64DetectionPath
 import Proofs.QuicOnAckRISCV64GrowthBack
 
@@ -26,7 +27,6 @@ variable {m : Bytes}
 
 variable {slots : List (Nat × Address)} {row : Receipt} {n : Address}
 
-
 def GrowthShown (b : Buffers) (x : GrowthInput) (es : GrowthLog) :=
   ∃ c : CCAckedRFC.RISCV64.Context, c.base = b.child .growth ∧ c.body.p.cc = growthPtr b ∧
     c.body.p.sentPtr = sentPtr .linuxRV b ∧
@@ -45,8 +45,6 @@ theorem GrowthShown.equal {b : Buffers} {x : GrowthInput} {es fs : GrowthLog}
   exact eq c c' ⟨base,body,a1.trans a2.symm,l1.trans l2.symm,d1.trans d2.symm,
     congrArg GrowthInput.prior same,congrArg GrowthInput.sent same,
     congrArg GrowthInput.size same,n1.trans n2.symm,congrArg GrowthInput.underused same⟩
-
-abbrev GrowthTrace (α : Type) := DetectTrace (Sum GrowthLog α)
 
 def growthRoute (α : Type) (a : Invocation) (log : GrowthLog) : GrowthTrace α :=
   [Observation.step (callEvent a.b .grow),.nested .growth (.inr (.inr (.inr (.inr (.inr (.inl log))))))]

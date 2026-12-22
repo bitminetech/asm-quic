@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86ReturnCases
 import Proofs.QuicFrameAckX86Position
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86ResultSites
@@ -19,10 +20,6 @@ open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
 
 variable {s : Cpu}
-
-def successLog (b : Buffers) : List Event :=
-  [⟨b.entry+718,2,[]⟩,
-   ⟨b.entry+720,2,[]⟩]
 
 theorem successScope (e : Loaded l a) : Scoped os.profile a.b (successLog a.b) := by
   have g := e.geometry
@@ -65,10 +62,6 @@ theorem returnSuccess (e : Loaded l a) (h : AtResult a s 718) {next : Address}
   rw [List.map_append]
   exact ⟨t,(Route.block path (successScope e)).append tail,abi,status,out⟩
 
-def malformedLog (b : Buffers) : List Event :=
-  [⟨b.entry+722,5,[]⟩,
-   ⟨b.entry+727,2,[]⟩]
-
 theorem malformedScope (e : Loaded l a) : Scoped os.profile a.b (malformedLog a.b) := by
   have g := e.geometry
   refine Scoped.cons (g.observed (d := 722)
@@ -109,9 +102,6 @@ theorem returnMalformed (e : Loaded l a) (h : AtResult a s 722) {next : Address}
   have path : Path engine os.profile a.b (malformedLog a.b) s u2 := r0.append (r1)
   rw [List.map_append]
   exact ⟨t,(Route.block path (malformedScope e)).append tail,abi,status,out⟩
-
-def violationLog (b : Buffers) : List Event :=
-  [⟨b.entry+729,5,[]⟩]
 
 theorem violationScope (e : Loaded l a) : Scoped os.profile a.b (violationLog a.b) := by
   have g := e.geometry

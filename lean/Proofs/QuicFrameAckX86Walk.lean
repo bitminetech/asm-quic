@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Walk
 import Proofs.QuicFrameAckRangesEnd
 import Proofs.QuicFrameAckX86ThroughWidth
 import Proofs.QuicFrameAckRestore
@@ -18,13 +19,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def rangePlan (a : Invocation os) (x : Packet) (rest : Children Cpu) :
-    RangePlan (Observation (decoderChildren a (spaceChildren a (singleChildren a (pairChildren a rest)))).Log) where
-  test := (loopGateLog os a.b).map Observation.step
-  gap := gapLog a x rest
-  width i prior gap len := (widthLog os a.b i prior gap len).map Observation.step
-  fits wire := wire.length ≠ 0 → (pairLog os.profile a.b wire).length ≤ 272
 
 def atExit (a : Invocation os) (x : Packet) (delay : Nat) (t : Cpu) :
     RangeExit → Prop

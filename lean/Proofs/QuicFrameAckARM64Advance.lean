@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Advance
 import Proofs.QuicFrameAckARM64FirstRead
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64FirstSites
@@ -16,12 +17,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def firstAdvanceLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+264,4,[(.read,cell os.profile b 112,16)]⟩,
-   ⟨b.entry+268,4,[(.read,cell os.profile b 128,8)]⟩,
-   ⟨b.entry+272,4,[]⟩,
-   ⟨b.entry+276,4,[]⟩]
 
 theorem firstAdvanceScope (e : Loaded l a) : Scoped os.profile a.b (firstAdvanceLog os a.b) := by
   have g := e.geometry
@@ -97,11 +92,6 @@ theorem firstAdvance (e : Loaded l a) {q : Input} {u0 : Arm64.State} {cur width 
     ⟨act.frame,p4,act.sp,act.arena,act.work,act.space,act.connection,act.ranges,act.live,act.vectors,act.platform⟩,rfl,?_,
     val120,rfl,rfl,rfl,rfl,rfl⟩
   rw [← val112,← val128];rfl
-
-def extraAdvanceLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+412,4,[(.read,cell os.profile b 136,16)]⟩,
-   ⟨b.entry+416,4,[]⟩,
-   ⟨b.entry+420,4,[]⟩]
 
 theorem extraAdvanceScope (e : Loaded l a) : Scoped os.profile a.b (extraAdvanceLog os a.b) := by
   have g := e.geometry

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Arguments
 import Proofs.QuicFrameAckARM64Guards
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64FirstSites
@@ -16,11 +17,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def firstArgumentsLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+244,4,[]⟩,
-   ⟨b.entry+248,4,[]⟩,
-   ⟨b.entry+252,4,[]⟩]
 
 theorem firstArgumentsScope (e : Loaded l a) : Scoped os.profile a.b (firstArgumentsLog os a.b) := by
   have g := e.geometry
@@ -65,11 +61,6 @@ theorem firstArguments (e : Loaded l a) {q : Input} {u0 : Arm64.State}
   · exact ptr
   · exact congrArg (fun v : Address => v+8) ptr
   · exact congrArg (fun v : Address => v+16) ptr
-
-def extraArgumentsLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+392,4,[]⟩,
-   ⟨b.entry+396,4,[]⟩,
-   ⟨b.entry+400,4,[]⟩]
 
 theorem extraArgumentsScope (e : Loaded l a) : Scoped os.profile a.b (extraArgumentsLog os a.b) := by
   have g := e.geometry

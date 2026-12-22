@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86RowLocate
 import Proofs.QuicFrameAckX86RowCheck
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86PairSites
@@ -17,10 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def rowLocateLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+580,4,[]⟩,
-   ⟨b.entry+584,4,[(.read,cell os.profile b 0,8)]⟩]
 
 theorem rowLocateScope (e : Loaded l a) : Scoped os.profile a.b (rowLocateLog os a.b) := by
   have g := e.geometry

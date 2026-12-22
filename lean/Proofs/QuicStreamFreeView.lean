@@ -1,3 +1,4 @@
+import Expected.QuicStreamFreeView
 import Proofs.QuicStreamFreeFence
 import Proofs.QuicStreamDropRxWords
 
@@ -9,8 +10,6 @@ open Quic.Put24.Contract (Profile)
 open Quic.HeapAlloc.Registered (offset_nat)
 open Quic.HeapFree.Registered (inside)
 
-def wordAt (m : Bytes) (v : Address) := BitVec.ofNat 64 (readLE m v.toNat 8)
-def written (m : Bytes) (v value : Address) := (Write.mk v.toNat 8 value.toNat).apply m
 def cleared (m : Bytes) (v : Address) := (Write.mk v.toNat 4 0).apply m
 def ptr (p : Buffers) (d : Nat) := p.state + BitVec.ofNat 64 d
 def View (p : Buffers) (mem m : Bytes) : Prop := ∀ i < p.extent, stateBytes mem p i = m i

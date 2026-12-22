@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64RecoveryRun
 import Proofs.QuicOnAckARM64Equal
 import Proofs.QuicFrameAckARM64RecoveryGrant
 import Proofs.QuicFrameAckRestore
@@ -19,24 +20,6 @@ open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
 
 open Quic.OnAck.Registered (Batch)
-
-abbrev RecoveryTrace := Quic.OnAck.ARM64.Trace
-
-def recoveryChildren (z : Recovery a) : Children Arm64.State where
-  Log := RecoveryTrace
-  run k s t := k = .recovery ∧ ∃ f : Framed a s,
-    let env := z.grant s f
-    OnAck.Registered.First Quic.OnAck.ARM64.engine os.profile z.b
-      (Quic.OnAck.ARM64.children (z.invokeAt s) env.gone env.detect) s t
-  witness k s t log := k = .recovery ∧ ∃ f : Framed a s,
-    let env := z.grant s f
-    OnAck.Registered.Route Quic.OnAck.ARM64.engine os.profile z.b
-      (Quic.OnAck.ARM64.children (z.invokeAt s) env.gone env.detect) log s t
-
-abbrev children (z : Recovery a) := (decoderChildren a (spaceChildren a (singleChildren a (pairChildren a (recoveryChildren z)))))
-
-def recoveryEvent (z : Recovery a) (es : RecoveryTrace) : Observation (children z).Log :=
-  .nested .recovery (.inr (.inr (.inr (.inr es))))
 
 variable {s t : Arm64.State} {m : Bytes} {xs ys : Slots}
     {d : Batch} {loss : DetectLoss.Expected.Input}

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Seed
 import Proofs.QuicFrameAckARM64ThroughLimit
 import Proofs.QuicFrameAckRows
 import Proofs.QuicFrameAckARM64PairSites
@@ -16,11 +17,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def seedLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+308,4,[]⟩,
-   ⟨b.entry+312,4,[(.write,workAt b 128,16)]⟩,
-   ⟨b.entry+316,4,[]⟩]
 
 theorem seedScope (e : Loaded l a) : Scoped os.profile a.b (seedLog os a.b) := by
   have g := e.geometry

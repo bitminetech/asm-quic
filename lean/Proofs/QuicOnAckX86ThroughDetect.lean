@@ -1,3 +1,4 @@
+import Expected.QuicOnAckX86ThroughDetect
 import Proofs.QuicOnAckX86ThroughSample
 import Proofs.QuicOnAckX86DetectShown
 import Proofs.QuicOnAckX86PrepareDetect
@@ -19,10 +20,7 @@ open Quic.StreamFree.Registered (subvalid)
 
 variable {s : Cpu}
 
-
 open Quic.DetectLoss.Registered (Ring)
-
-abbrev DetectTrace (α : Type) := SampleTrace (Sum DetectLog α)
 
 def detectRoute (α : Type) (a : Invocation os) (log : DetectLog) : DetectTrace α :=
   [Observation.step (callEvent os.profile a.b .detect),.nested .detect (.inr (.inr (.inr (.inr (.inl log)))))]

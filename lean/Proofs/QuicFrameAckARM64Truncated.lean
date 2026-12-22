@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Truncated
 import Proofs.QuicFrameAckARM64Publish
 import Proofs.QuicFrameAckARM64ResultSites
 import Proofs.QuicFrameAckARM64RestoreFrame
@@ -16,15 +17,9 @@ open Quic.StreamAdvance.ARM64 (MemoryFrame)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 7000000
 
-
 open Quic.HeapFree.Registered (Event)
 
-
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s : Arm64.State}
-
-
-def truncLog (b : Buffers) : List Event :=
-  [⟨b.entry+616,4,[]⟩,⟨b.entry+620,4,[]⟩]
 
 theorem truncScope (e : Loaded l a) : Scoped os.profile a.b (truncLog a.b) := by
   have g := e.geometry

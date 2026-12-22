@@ -7,7 +7,7 @@ already in the core ABI registers.
 
 ## Reference and scope
 
-[Batch.result](../../lean/Proofs/QuicOnAckBatch.lean) is the byte-level
+[Batch.result](../../lean/Expected/QuicOnAckBatch.lean) is the byte-level
 reference for the registered claim. It threads the complete arena through
 the ACK. Record retirement and loss detection use the portable effects of
 the two registered operations. The [delivery relation](../../lean/Expected/QuicOnAckLimits.lean)
@@ -22,7 +22,7 @@ reserved stack scratch area. The status is zero.
   a retained, previously unacknowledged non-eliciting packet from a retired
   eliciting packet. The former can supply the largest send time. A sample
   also requires new eliciting evidence from the live ring. The
-  [timing decision](../../lean/Proofs/QuicOnAckTiming.lean) skips unset and
+  [timing decision](../../lean/Expected/QuicOnAckTiming.lean) skips unset and
   reversed clocks. Initial and Handshake spaces use zero delay.
 * Each newly covered live record passes through frame and flight accounting
   at its own physical slot. Loss detection sees the updated history, ring
@@ -50,9 +50,9 @@ establish a general isomorphism between all abstract and concrete states.
 The trusted caller supplies aligned, disjoint storage with independent
 extents, a live connection, an accurate ring and trailer, consistent
 chronological history, and exclusive access for the duration of the call.
-[Batch.Valid](../../lean/Proofs/QuicOnAckBatch.lean) requires the memory
+[Batch.Valid](../../lean/Expected/QuicOnAckBatch.lean) requires the memory
 decodings and the necessary frame ownership at portable retirement
-prefixes. [PostStorage](../../lean/Proofs/QuicOnAckPostScan.lean) requires
+prefixes. [PostStorage](../../lean/Expected/QuicOnAckPostScan.lean) requires
 the detector snapshot and handler storage at the portable state following
 any sample. A history-only ACK that reaches cleanup also needs a valid
 head in the allocated ring. These are caller obligations. This isolated

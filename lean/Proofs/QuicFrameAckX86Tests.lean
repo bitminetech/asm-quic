@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Tests
 import Proofs.QuicFrameAckX86Stage
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86FirstSites
@@ -17,12 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def firstStatusLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+300,5,[(.read,cell os.profile b 64,8)]⟩,
-   ⟨b.entry+305,5,[(.read,cell os.profile b 72,8)]⟩,
-   ⟨b.entry+310,3,[]⟩,
-   ⟨b.entry+313,2,[]⟩]
 
 theorem firstStatusScope (e : Loaded l a) : Scoped os.profile a.b (firstStatusLog os a.b) := by
   have g := e.geometry
@@ -98,10 +93,6 @@ theorem firstStatus (e : Loaded l a) {q : Input} {u0 : Cpu} {value : Address}
     rw [p3] at r3
     exact ⟨_,r0.append (r1.append (r2.append (r3))),⟨act.frame,rfl,act.sp,act.arena,act.work,act.space,act.connection,act.live,act.direction,act.ambient⟩,rfl,src,rfl,rfl⟩
 
-def firstPointerLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+334,3,[]⟩,
-   ⟨b.entry+337,6,[]⟩]
-
 theorem firstPointerScope (e : Loaded l a) : Scoped os.profile a.b (firstPointerLog os a.b) := by
   have g := e.geometry
   refine Scoped.cons (g.observed (d := 334)
@@ -150,10 +141,6 @@ theorem firstPointer (e : Loaded l a) {q : Input} {u0 : Cpu} {value : Address}
     rw [p1] at r1
     exact ⟨_,r0.append (r1),⟨act.frame,rfl,act.sp,act.arena,act.work,act.space,act.connection,act.live,act.direction,act.ambient⟩,rfl,v,rfl,rfl,rfl⟩
 
-def extraStatusLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+481,3,[]⟩,
-   ⟨b.entry+484,2,[]⟩]
-
 theorem extraStatusScope (e : Loaded l a) : Scoped os.profile a.b (extraStatusLog os a.b) := by
   have g := e.geometry
   refine Scoped.cons (g.observed (d := 481)
@@ -200,10 +187,6 @@ theorem extraStatus (e : Loaded l a) {q : Input} {u0 : Cpu} {value : Address}
     erw [tgt,Cpu.setRipChecked,if_pos canon] at r1
     rw [p1] at r1
     exact ⟨_,r0.append (r1),⟨act.frame,rfl,act.sp,act.arena,act.work,act.space,act.connection,act.live,act.direction,act.ambient⟩,rfl,rfl,rfl⟩
-
-def extraPointerLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+500,3,[]⟩,
-   ⟨b.entry+503,6,[]⟩]
 
 theorem extraPointerScope (e : Loaded l a) : Scoped os.profile a.b (extraPointerLog os a.b) := by
   have g := e.geometry

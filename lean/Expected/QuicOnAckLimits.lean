@@ -1,5 +1,4 @@
-import Proofs.QuicOnAckAgreement
-import Proofs.QuicOnAckOutside
+import Expected.QuicOnAckAgreement
 
 namespace Quic.OnAck.Registered
 open Quic.Baseline (Address)

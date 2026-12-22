@@ -1,4 +1,6 @@
+import Expected.QuicFrameAckARM64SingleGrant
 import Proofs.QuicFrameAckARM64SingleTrace
+
 namespace Quic.FrameAck.ARM64
 open Quic.Baseline Quic.FrameAck.Registered
 open Quic.Put24.Contract (Load Profile)
@@ -37,12 +39,6 @@ structure SingleReady (a : Invocation os) (t : Arm64.State)
   output : Quic.Vget.ARM64.output t = arg os.profile a.b 16
   size : Quic.Vget.ARM64.available t = count wire
   data : Stores t.mem.read8 (a.b.slot os.profile) (window wire)
-
-structure SingleGrant (a : Invocation os) : Prop where
-  code : (Quic.Baseline.Region.mk (a.b.child .single) Quic.Vget.ARM64.imageBytes.length).Valid
-  apart : (a.b.stack os.profile).Disjoint ⟨a.b.child .single,Quic.Vget.ARM64.imageBytes.length⟩
-  fixed : ∀ v, (Region.mk (a.b.child .single) Quic.Vget.ARM64.imageBytes.length).Contains v → untouched os.profile a.b v
-  initial : Quic.Vget.ARM64.HasImage (a.b.child .single) a.initial.mem
 
 theorem SingleGrant.image (z : SingleGrant a) (s : Arm64.State) (f : Framed a s) :
     Quic.Vget.ARM64.HasImage (a.b.child .single) s.mem := by

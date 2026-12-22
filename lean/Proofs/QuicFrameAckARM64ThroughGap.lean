@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64ThroughGap
 import Proofs.QuicFrameAckARM64RowBack
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64PairSites
@@ -46,12 +47,6 @@ theorem loopKeep {m t : Bytes} {ys : Slots} {index : Nat}
     (h : Working os.profile a.b m t (loopSlots a count prior index) ys) :
     Working os.profile a.b m t (held a) [] := by
   exact (h.restrictWork (zs := []) (by simp)).restrict (by intro z hz;simp [loopSlots,hz])
-
-def gapLog (a : Invocation os) (x : Packet) (rest : Children Arm64.State) (wire : Wire) :=
-  extraParsedLog a rest (pointer a.b x wire) wire ++
-    (match V2.reference wire with
-      | .error _ => []
-      | .ok _ => (gapGuardLog os a.b).map Observation.step)
 
 theorem throughGap (e : Loaded l a) (d : PairGrant l a) (v : SingleGrant a) (rest : Children Arm64.State)
     (gate : Gate a x delay (count+1) prior rs wire s) :

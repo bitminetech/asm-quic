@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Truncated
 import Proofs.QuicFrameAckRISCV64Publish
 import Proofs.QuicFrameAckRISCV64ResultSites
 import Proofs.QuicFrameAckRISCV64RestoreFrame
@@ -20,15 +21,9 @@ open Quic.Lookup (atByte)
 set_option maxRecDepth 30000
 set_option maxHeartbeats 7000000
 
-
 open Quic.HeapFree.Registered (Event)
 
-
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
-
-
-def truncLog (b : Buffers) : List Event :=
-  [⟨address b.entry 490,fetchWidth (address b.entry 490) 490,[]⟩,⟨address b.entry 492,fetchWidth (address b.entry 492) 492,[]⟩]
 
 theorem truncScope (e : Loaded l a) : Scoped .linuxRV a.b (truncLog a.b) := by
   have g := e.geometry

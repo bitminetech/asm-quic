@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Prepare
 import Proofs.QuicFrameAckX86Arguments
 import Proofs.QuicFrameAckClip
 import Proofs.QuicFrameAckX86FirstSites
@@ -36,17 +37,6 @@ theorem unsignedHi (a b : Address) (f : Flags) :
   apply Bool.eq_iff_iff.mpr
   simp only [Bool.and_eq_true,decide_eq_true_eq,ne_eq,←BitVec.toNat_inj]
   omega
-
-def firstPrepareLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+227,5,[(.write,cell os.profile b 64,8)]⟩,
-   ⟨b.entry+232,5,[(.write,cell os.profile b 72,8)]⟩,
-   ⟨b.entry+237,3,[]⟩,
-   ⟨b.entry+240,3,[]⟩,
-   ⟨b.entry+243,5,[]⟩,
-   ⟨b.entry+248,3,[]⟩,
-   ⟨b.entry+251,4,[]⟩,
-   ⟨b.entry+255,5,[(.write,cell os.profile b 40,8)]⟩,
-   ⟨b.entry+260,3,[]⟩]
 
 theorem firstPrepareScope (e : Loaded l a) : Scoped os.profile a.b (firstPrepareLog os a.b) := by
   have g := e.geometry
@@ -185,16 +175,6 @@ theorem firstPrepare (e : Loaded l a) {q : Input} {u0 : Cpu} {cur last : Address
   exact ⟨u9,r0.append (r1.append (r2.append (r3.append (r4.append (r5.append (r6.append (r7.append (r8)))))))),
     ⟨f8,p9,act.sp,act.arena,act.work,act.space,act.connection,act.live,act.direction,act.ambient⟩,
     b8,cursor,value,rfl,rfl,rfl⟩
-
-def extraPrepareLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+413,5,[(.write,cell os.profile b 80,8)]⟩,
-   ⟨b.entry+418,3,[]⟩,
-   ⟨b.entry+421,3,[]⟩,
-   ⟨b.entry+424,5,[]⟩,
-   ⟨b.entry+429,3,[]⟩,
-   ⟨b.entry+432,4,[]⟩,
-   ⟨b.entry+436,5,[(.write,cell os.profile b 48,8)]⟩,
-   ⟨b.entry+441,3,[]⟩]
 
 theorem extraPrepareScope (e : Loaded l a) : Scoped os.profile a.b (extraPrepareLog os a.b) := by
   have g := e.geometry

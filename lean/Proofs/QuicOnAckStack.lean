@@ -1,3 +1,4 @@
+import Expected.QuicOnAckStack
 import Expected.QuicOnAckContract
 import Proofs.QuicStreamFreeNested
 
@@ -16,27 +17,9 @@ namespace Geometry
 variable (g : Geometry p b)
 include g
 
-
 theorem pairs : b.pairs.Valid := g.valid _ (by simp [Buffers.regions])
-theorem stack : (b.stack p).Valid := g.valid _ (by simp [Buffers.regions,Buffers.exclusive])
 theorem code : (b.code p).Valid := g.valid _ (by simp [Buffers.regions])
-theorem state : b.state.Valid := g.valid _ (by simp [Buffers.regions,Buffers.exclusive])
-
 theorem args : b.args.Valid := g.valid _ (by simp [Buffers.regions])
-
-omit g in
-theorem scratchStack (p : Profile) (b : Buffers) : inside (b.stack p) (b.stackBase p) (writable p) := by
-  simp only [inside, Buffers.stack]
-  omega
-
-theorem scratch : (b.scratch p).Valid := subvalid g.stack (scratchStack p b)
-
-theorem connection_nat : b.connection.toNat = b.arena.toNat + b.conn := by
-  have := g.conn
-  have valid := g.state
-  simp only [Region.Valid,Buffers.state] at valid
-  rw [Buffers.connection,BitVec.toNat_add,BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by omega),
-    Nat.mod_eq_of_lt (by omega)]
 
 theorem protectedRead {r : Region} (mem : r ∈ [b.code p,b.args,b.pairs])
     {v} (live : r.Contains v) : untouched p b v :=
@@ -46,20 +29,6 @@ theorem protectedRead {r : Region} (mem : r ∈ [b.code p,b.args,b.pairs])
 
 theorem codeProtected {v} (live : (b.code p).Contains v) : untouched p b v :=
   g.protectedRead List.mem_cons_self live
-
-theorem stack_nat : (b.stackBase p).toNat = b.sp.toNat - writable p := by
-  have := g.below
-  have := BitVec.isLt b.sp
-  unfold Buffers.stackBase
-  rw [BitVec.toNat_sub_of_le (by rw [BitVec.le_def, BitVec.toNat_ofNat]; omega),
-    BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-
-theorem fp_nat : (b.fp p).toNat = b.sp.toNat - frame p := by
-  have h := g.below
-  unfold writable at h
-  unfold Buffers.fp
-  rw [BitVec.toNat_sub_of_le (by rw [BitVec.le_def, BitVec.toNat_ofNat]; omega),
-    BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
 
 theorem child_nat : (b.stackBase p).toNat = (b.fp p).toNat - depth p := by
   rw [g.stack_nat,g.fp_nat,writable,Nat.sub_sub]
@@ -91,14 +60,6 @@ theorem frameWord {off w : Nat} (fit : off + w ≤ frame p) (pos : 0 < w) :
   have := g.below
   simp only [inside, Buffers.scratch, writable] at *
   omega
-
-theorem nested_sp : (b.fp p - BitVec.ofNat 64 p.stack).toNat =
-    (b.fp p).toNat - p.stack := by
-  have bound := g.below
-  have eq := g.fp_nat
-  unfold writable depth at bound
-  rw [BitVec.toNat_sub_of_le (by rw [BitVec.le_def,BitVec.toNat_ofNat]; omega),
-    BitVec.toNat_ofNat,Nat.mod_eq_of_lt (by omega)]
 
 theorem nested_aligned : (b.fp p - BitVec.ofNat 64 p.stack).toNat % 16 = p.stack := by
   have bound := g.below

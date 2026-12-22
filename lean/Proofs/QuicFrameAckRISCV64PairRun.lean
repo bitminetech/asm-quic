@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64PairRun
 import Proofs.QuicFrameAckRISCV64PairGrant
 
 noncomputable section
@@ -44,17 +45,6 @@ theorem pairReply (e : Loaded l a) (d : PairGrant l a) (h : PairReady a s wire)
     rw [valAt 8 32 (by decide) left] at y
     rw [valAt 16 40 (by decide) right] at z
     exact ⟨status,x,y,z⟩
-
-def pairRun (a : Invocation) (s t : RAMMachine) :=
-  SetLossTimer.RFC9002.First (V2.RISCV64.advance (pairGuest a s)) (V2.RISCV64.stop (pairGuest a s)) s t
-
-def pairWitness (a : Invocation) (s t : RAMMachine) (es : List Vget.TraceEvent) :=
-  ∃ g : Grants (pairGuest a s), V2.Registered.Witness V2.RISCV64.model ⟨pairGuest a s,g⟩ t es
-
-def pairChildren (a : Invocation) (rest : Children RAMMachine) :=
-  withPair rest (pairRun a) (pairWitness a)
-
-def pairLog (b : Buffers) (wire : Wire) := V2.RISCV64.plan (PairCall.key .linuxRV b wire)
 
 theorem pairExecute (h : PairReady a s wire) (e : Loaded l a)
     (d : PairGrant l a) (rest : Children RAMMachine)

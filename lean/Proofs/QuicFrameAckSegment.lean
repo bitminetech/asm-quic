@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckSegment
 import Proofs.QuicFrameAckSingleReply
 import Proofs.QuicFrameAckAccess
 
@@ -8,20 +9,6 @@ open Quic.HeapFree.Registered (inside)
 open Quic.HeapAlloc (Bytes)
 open Quic.Put24.Contract (Profile)
 open Quic.Vget (relativeAddress)
-
-inductive ReadKind where
-  | first
-  | extra
-  deriving DecidableEq
-
-def capacity : ReadKind → Nat
-  | .first => 8
-  | .extra => 16
-
-def window (k : ReadKind) (wire : Wire) := wire.take (capacity k)
-
-/-- The decoder compares the one-past pointer as an unsigned machine word. -/
-def EndValid (b : Buffers) := b.packet.toNat + b.stop < 2^64
 
 variable {p : Profile} {b : Buffers} {m t u : Bytes} {cur last : Address} {wire : Wire}
   {i n : Nat} {k : ReadKind} {xs ys : Slots}

@@ -1,7 +1,7 @@
-import Expected.QuicOnAckX86Platform
 import Expected.QuicDetectLossX86
-import Proofs.QuicOnAckDetectLink
+import Expected.QuicOnAckDetectLink
 import Expected.QuicOnAckRecordCall
+import Expected.QuicOnAckX86Platform
 
 namespace Quic.OnAck.X86_64
 

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Start
 import Proofs.QuicFrameAckARM64Fetch
 import Proofs.QuicFrameAckScope
 
@@ -32,9 +33,6 @@ theorem opa9b27bfd_eq (pr : Program) (s : Arm64.State)
   evaluateScalar opa9b27bfd
   all_goals try rfl
   all_goals simp [BitVec.neg_eq_not_add,BitVec.add_comm] <;> congr 1 <;> ac_rfl
-
-
-def firstEvent (b : Buffers) : Event := ⟨b.entry,4,[(.write,b.sp - 224,16)]⟩
 
 theorem first {p : Profile} {b : Buffers} {s : Arm64.State}
     (g : Geometry p b) (sz : (b.code p).size = 664) (frameSize : frame p = 224)

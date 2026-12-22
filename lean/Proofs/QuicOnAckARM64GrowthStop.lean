@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64GrowthStop
 import Proofs.QuicOnAckGrowthEnd
 import Proofs.QuicCCAckedRFCARM64Baseline
 
@@ -9,8 +10,6 @@ open Quic.CCAcked.ARM64 (Fetched)
 
 set_option maxRecDepth 40000
 set_option maxHeartbeats 6000000
-
-def growthReturn (b : Baseline.Address) := ReturnsAt b [12,136,144]
 
 theorem growthStops (b : Baseline.Address) (s : Arm64.State) :
     EndsWith (growthReturn b) (expectedTrace b s) := by
@@ -35,9 +34,5 @@ theorem growthStops (b : Baseline.Address) (s : Arm64.State) :
     | (rw [bodyOffset];decide)
     | (rw [returnOffset];decide)
     | (unfold ReturnsAt;rw [BitVec.sub_self];decide)
-
-def growthRaw (b : Buffers) (s t : Arm64.State) : Prop :=
-  ∃ es, EndsWith (growthReturn (b.child .growth)) es ∧
-    Fetched (program (b.child .growth)) s es t
 
 end Quic.OnAck.ARM64

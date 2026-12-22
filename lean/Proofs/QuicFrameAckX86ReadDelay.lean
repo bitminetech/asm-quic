@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86ReadDelay
 import Proofs.QuicFrameAckX86ThroughSent
 import Proofs.QuicFrameAckX86Arithmetic
 import Proofs.QuicFrameAckRestore
@@ -18,12 +19,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def readDelayLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+166,4,[(.read,workAt b 80,8)]⟩,
-   ⟨b.entry+170,5,[(.write,cell os.profile b 8,8)]⟩,
-   ⟨b.entry+175,4,[(.read,workAt b 72,8)]⟩,
-   ⟨b.entry+179,7,[(.read,b.connection+2088,8)]⟩]
 
 theorem readDelayScope (e : Loaded l a) : Scoped os.profile a.b (readDelayLog os a.b) := by
   have g := e.geometry

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86RowNext
 import Proofs.QuicFrameAckX86RowStore
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86PairSites
@@ -17,11 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def rowNextLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+595,5,[(.read,cell os.profile b 24,8),(.write,cell os.profile b 24,8)]⟩,
-   ⟨b.entry+600,5,[(.read,cell os.profile b 8,8),(.write,cell os.profile b 8,8)]⟩,
-   ⟨b.entry+605,5,[]⟩]
 
 theorem rowNextScope (e : Loaded l a) : Scoped os.profile a.b (rowNextLog os a.b) := by
   have g := e.geometry

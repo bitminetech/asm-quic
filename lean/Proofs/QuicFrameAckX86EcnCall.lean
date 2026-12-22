@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86EcnCall
 import Proofs.QuicFrameAckX86EcnPrep
 import Proofs.QuicFrameAckEcnInput
 import Proofs.QuicFrameAckX86DecoderFrame
@@ -16,15 +17,9 @@ open Quic.StreamAdvance.X86_64 (MemoryFrame)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 1500000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os}
-
-def ecnCallLog (a : Invocation os) (i : Nat) (wire : Wire) (rest : Children Cpu) :
-    List (Observation (decoderChildren a rest).Log) :=
-  (ecnPrepLog os a.b).map Observation.step ++
-    [.step (callEvent os.profile a.b .ecn),.nested .triple (.inl (decoderTrace a .ecn i wire))]
 
 theorem ecnCall (e : Loaded l a) (d : DecoderLease a)
     {x : Packet} {u0 : Cpu} {i prior index : Nat} {wire : Wire} {ys : Slots}

@@ -1,4 +1,4 @@
-import Proofs.QuicOnAckX86ThroughTimer
+import Expected.QuicOnAckX86ThroughTimer
 
 namespace Quic.OnAck.X86_64
 open X86

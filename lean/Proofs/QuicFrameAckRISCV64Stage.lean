@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Stage
 import Proofs.QuicFrameAckRISCV64Prepare
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64FirstSites
@@ -21,10 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def firstStageLog (b : Buffers) (cur : Address) (wire : Wire) : List Event :=
-  firstPrepareLog b wire ++
-    (copyLog (byteLog .first b cur) 0 (window .first wire).length ++ firstArgumentsLog b)
 
 theorem firstStage (e : Loaded l a) {q : Input} {u0 : RAMMachine} {cur last : Address}
     {m : Bytes} {wire : Wire} {xs ys : Slots} (c : Children RAMMachine)
@@ -68,10 +65,6 @@ theorem firstStage (e : Loaded l a) {q : Input} {u0 : RAMMachine} {cur last : Ad
     fun v h => a4 v (c4 v (p4 v h))⟩
   · rw [same];exact bank'
   · rw [same];exact data
-
-def extraStageLog (b : Buffers) (cur : Address) (wire : Wire) : List Event :=
-  extraPrepareLog b wire ++
-    (copyLog (byteLog .extra b cur) 0 (window .extra wire).length ++ extraArgumentsLog b)
 
 theorem extraStage (e : Loaded l a) {q : Input} {u0 : RAMMachine} {cur last : Address}
     {m : Bytes} {wire : Wire} {xs ys : Slots} (c : Children RAMMachine)

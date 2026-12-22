@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86EcnPrep
 import Proofs.QuicFrameAckX86EcnTest
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86EcnSites
@@ -17,15 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def ecnPrepLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+617,8,[(.read,cell os.profile b 152,8)]⟩,
-   ⟨b.entry+625,5,[]⟩,
-   ⟨b.entry+630,3,[]⟩,
-   ⟨b.entry+633,3,[(.write,cell os.profile b 32,8)]⟩,
-   ⟨b.entry+636,3,[]⟩,
-   ⟨b.entry+639,4,[(.write,cell os.profile b 40,8)]⟩,
-   ⟨b.entry+643,5,[]⟩]
 
 theorem ecnPrepScope (e : Loaded l a) : Scoped os.profile a.b (ecnPrepLog os a.b) := by
   have g := e.geometry

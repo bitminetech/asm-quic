@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64TimerCall
 import Proofs.QuicOnAckARM64TimerLease
 import Proofs.QuicOnAckTimerInputs
 import Expected.QuicOnAckARM64TimerEnv
@@ -22,43 +23,14 @@ set_option maxHeartbeats 3500000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Arm64.State}
 
-
 open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
 variable {u : TimerPlacement a.calls}
-
-def timerOS : OS → SetLossTimer.RFC9002.ARM64.OS
-  | .linux => .linux
-  | .windows => .windows
-  | .macos => .macos
-
-def timerLoad {os : OS} {a : Invocation os} (u : TimerPlacement a.calls) : SetLossTimer.RFC9002.Registered.Load (timerOS os).profile := by
-  cases os <;> exact u.load
 
 theorem timer_base (u : TimerPlacement a.calls) : (timerLoad u).base = u.load.base := by
   cases os <;> rfl
 
 theorem timer_ret (u : TimerPlacement a.calls) : (timerLoad u).ret = u.load.ret := by
   cases os <;> rfl
-
-theorem TimerStart.sp_eq (h : TimerStart a s) : s.sp = (childSP os.profile (buffers a)) := by
-  rw [h.sp]
-
-theorem TimerStart.frame_eq (h : TimerStart a s) :
-    SetLossTimer.RFC9002.ARM64.frame s = (childSP os.profile (buffers a)) - 80 := by
-  unfold SetLossTimer.RFC9002.ARM64.frame
-  rw [h.sp_eq]
-
-theorem TimerStart.args (h : TimerStart a s) :
-    PTOPeriod.ARM64.ptr s 0 = a.b.connection ∧ PTOPeriod.ARM64.ptr s 1 = a.b.clock :=
-  ⟨h.conn,h.now⟩
-
-def timerCall (h : TimerStart a s) (e : Loaded l a) (u : TimerPlacement a.calls) :
-    SetLossTimer.RFC9002.ARM64.Invocation (timerOS os) where
-  load := timerLoad u
-  cpu := s
-  lease := by
-    rw [h.frame_eq,h.args.1,h.args.2]
-    exact timerMemory e
 
 theorem TimerStart.config (h : TimerStart a s) (e : Loaded l a) (u : TimerPlacement a.calls)
     {m : Bytes} (v : View (buffers a) (bytes s.mem) m) :
@@ -85,6 +57,5 @@ theorem TimerStart.binding (h : TimerStart a s) (e : Loaded l a)
     SetLossTimer.RFC9002.Registered.Binding (timerLoad u) s.mem.read8 (fun v => s.mem.canExec v 1 = true) := by
   have z := h.bound e img im
   cases os <;> exact z
-
 
 end Quic.OnAck.ARM64

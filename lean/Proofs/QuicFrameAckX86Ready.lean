@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Ready
 import Proofs.QuicFrameAckX86Prologue
 import Proofs.QuicFrameAckX86Exit
 import Proofs.QuicFrameAckRestore
@@ -27,16 +28,6 @@ structure Ready (a : Invocation os) (s : Cpu) : Prop where
   sp : s.regs.rsp = a.b.fp os.profile
   ambient : Quic.HeapFree.X86_64.ambient s = Quic.HeapFree.X86_64.ambient a.initial
   bank : Saved os.profile a.b (bytes s.mem) (saved a.initial)
-
-def restoreLog (p : Profile) (b : Buffers) : List Event :=
-  [⟨b.entry+771,7,[]⟩,
-   ⟨b.entry+778,2,[(.read,cell p b 168,8)]⟩,
-   ⟨b.entry+780,2,[(.read,cell p b 176,8)]⟩,
-   ⟨b.entry+782,2,[(.read,cell p b 184,8)]⟩,
-   ⟨b.entry+784,2,[(.read,cell p b 192,8)]⟩,
-   ⟨b.entry+786,1,[(.read,cell p b 200,8)]⟩,
-   ⟨b.entry+787,1,[(.read,cell p b 208,8)]⟩,
-   ⟨b.entry+788,1,[(.read,b.sp,8)]⟩]
 
 open Quic.HeapAlloc.Registered (offset_in)
 

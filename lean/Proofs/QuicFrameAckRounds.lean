@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRounds
 import Proofs.QuicFrameAckSegment
 import Proofs.QuicFrameAckScope
 
@@ -52,12 +53,6 @@ theorem Filled.step (h : Filled p b m t xs ys k wire i) (g : Geometry p b)
 theorem Geometry.slotByte (g : Geometry p b) (hi : i < (window k wire).length) :
     Writable p b (relativeAddress (b.slot p) i) := by
   simpa using g.writeByte (g.byteAccess hi) (i := 0) (by decide)
-
-/-- Each round consumes one byte from the segment and places it at the
-    same offset in the slot. The log does not include the byte's value. -/
-def copyLog (step : Nat → List Event) (start : Nat) : Nat → List Event
-  | 0 => []
-  | n+1 => step start ++ copyLog step (start+1) n
 
 theorem copyLog_length (step : Nat → List Event) {k : Nat} (len : ∀ j, (step j).length = k)
     (i n : Nat) : (copyLog step i n).length = n * k := by

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64RowStore
 import Proofs.QuicFrameAckRISCV64RowLocate
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64PairSites
@@ -21,10 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def rowStoreLog (b : Buffers) (i : Nat) : List Event :=
-  [⟨address b.entry 384,fetchWidth (address b.entry 384) 384,[(.write,workAt b (rowOffset i),8)]⟩,
-   ⟨address b.entry 388,fetchWidth (address b.entry 388) 388,[(.write,workAt b (rowOffset i+8),8)]⟩]
 
 theorem rowStoreScope (e : Loaded l a) {i : Nat} (room : i < Expected.capacity) : Scoped .linuxRV a.b (rowStoreLog a.b i) := by
   have g := e.geometry

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Budget
 import Proofs.QuicFrameAckCosts
 import Proofs.QuicFrameAckRISCV64Total
 import Proofs.QuicFrameAckRestore
@@ -24,13 +25,6 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 open Quic.RISCV64.WordRAM
 
 open Quic.OnAck.Registered (Batch)
-
-abbrev Trace := List (Observation (Nested RecoveryTrace))
-
-def charge := chargeNested (OnAck.Registered.cost Quic.OnAck.RISCV64.charge)
-
-def budget (z : Recovery a) (x : Packet) (d : Batch) (loss : DetectLoss.Expected.Input) :=
-  cost charge (plan z x []) + d.budget .linuxRV z.b loss
 
 variable {x : Packet} {d : Batch} {loss : DetectLoss.Expected.Input}
     {delay prior count : Nat} {rs : List Range} {wire : Wire} {s : RAMMachine}

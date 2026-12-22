@@ -1,8 +1,10 @@
+import Expected.QuicOnAckARM64TimerChild
 import Proofs.QuicOnAckARM64TimerData
 import Proofs.QuicOnAckTimerInputs
 import Expected.QuicOnAckARM64TimerEnv
 import Expected.QuicOnAckARM64TimerRun
 import Proofs.QuicSetLossTimerRFCARM64Baseline
+
 namespace Quic.OnAck.ARM64
 
 open Arm64
@@ -22,7 +24,6 @@ set_option maxHeartbeats 3500000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Arm64.State}
 
-
 open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
 variable {u : TimerPlacement a.calls}
 
@@ -31,18 +32,6 @@ theorem timer_total (target : SetLossTimer.RFC9002.ARM64.OS) : SetLossTimer.RFC9
   · exact SetLossTimer.RFC9002.ARM64.linux_baseline_equal.terminationAndBounds
   · exact SetLossTimer.RFC9002.ARM64.windows_baseline_equal.terminationAndBounds
   · exact SetLossTimer.RFC9002.ARM64.macos_baseline_equal.terminationAndBounds
-
-structure TimerResult (h : TimerStart a s) (e : Loaded l a) (u : TimerPlacement a.calls)
-    (m : Bytes) (es : List TimerEvent) (t : Arm64.State) : Prop where
-  run : TimerRun (a.b.child .timer) (resume a.b .timer) s es t
-  bound : es.length ≤ 365
-  pc : t.pc = resume a.b .timer
-  status : PTOPeriod.ARM64.ptr t 0 = 0
-  abi : SetLossTimer.RFC9002.ARM64.Abi (timerCall h e u) t
-  output : SetLossTimer.RFC9002.ARM64.Output (timerCall h e u) t
-    (SetLossTimer.RFC9002.reference (timers a.b m)).2
-  access : (SetLossTimer.RFC9002.ARM64.registered (timerOS os)).permitted (timerCall h e u) es
-  plan : (SetLossTimer.RFC9002.ARM64.registered (timerOS os)).scheduled (timerCall h e u) es
 
 theorem TimerStart.checked_timer (h : TimerStart a s) (e : Loaded l a) (u : TimerPlacement a.calls)
     {m : Bytes} (v : View (buffers a) (bytes s.mem) m)
@@ -66,6 +55,5 @@ theorem TimerStart.checked_timer (h : TimerStart a s) (e : Loaded l a) (u : Time
   have steps : SetLossTimer.RFC9002.Registered.steps (timerOS os).profile = 365 := by cases os <;> rfl
   refine ⟨es,t,⟨raw,fetched⟩,Nat.le_trans limit (Nat.le_of_eq steps),?_,Option.some.inj w.status,w.abi,output,w.access,w.plan⟩
   exact Option.some.inj raw.2
-
 
 end Quic.OnAck.ARM64

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64ThroughWidth
 import Proofs.QuicFrameAckRISCV64ThroughGap
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64PairSites
@@ -21,10 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def widthLog (b : Buffers) (i prior gap len : Nat) : List Event :=
-  if prior < gap+2 then [] else widthGuardLog b ++
-    if gap+2+len ≤ prior then rowBackLog b i else []
 
 theorem throughWidth (e : Loaded l a) {x : Packet} {delay count prior gap len n : Nat}
     {rs : List Range} {wire tail : Wire} {s u : RAMMachine}

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86DecoderGrant
 import Proofs.QuicFrameAckX86Setup
 import Proofs.QuicFrameAckDecoderProfile
 import Expected.QuicV3X86_64
@@ -17,11 +18,6 @@ set_option maxHeartbeats 4000000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os}
     {s : Cpu} {j : TripleSite} {i : Nat}
-
-structure DecoderLease (a : Invocation os) : Prop where
-  code : TripleCode os.profile a.b
-  text : readsImage a.initial.mem.read (a.b.child .triple) (V3.Linked.text os.profile)
-  exec : ∀ v, (tripleCode os.profile a.b).Contains v → a.executable v ∧ canonical v = true
 
 structure DecoderReady (a : Invocation os) (s : Cpu) (j : TripleSite) (i : Nat) : Prop where
   frame : Framed a s
@@ -60,13 +56,6 @@ theorem decoderLoaded (e : Loaded l a) (d : DecoderLease a) (h : DecoderReady a 
     have hit := Quic.HeapAlloc.Registered.inside_offset d.code.valid (d := n) (w := 1) hn (by decide)
     exact (decoderFixed d h _ (submem hit (by simp [Region.Contains,tripleCode,
       TripleSite.data,TripleSite.args,Quic.Lookup.atByte]))).trans (d.text n hn)
-
-def decoderOS : OS → V3.X86_64.OS
-  | .linux => .linux
-  | .windows => .windows
-  | .macos => .macos
-
-theorem decoderOS_eq (os : OS) : os.profile = (decoderOS os).profile := by cases os <;> rfl
 
 def decoderInvocation (e : Loaded l a) (d : DecoderLease a) (h : DecoderReady a s j i) :
     V3.X86_64.Call (decoderOS os) where

@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64GrowthTrace
 import Proofs.QuicOnAckRISCV64VisitGrowth
 import Proofs.QuicOnAckGrowthRound
 
@@ -26,15 +27,11 @@ variable {m : Bytes}
 
 variable {slots : List (Nat × Address)} {row : Receipt} {n : Address}
 
-
 variable {q : Request} {k : SpaceID} {u : Bytes} {z : Evidence} {v : Address}
 variable {origin : RAMMachine}
 
 open Quic.DetectLoss.Registered (Ring)
 variable {ring : Ring} {count i : Nat} {α : Type}
-
-def growthCharge {α : Type} (charge : α → Nat) :=
-  detectCharge (Sum.elim (List.length (α := CCAcked.TraceEvent)) charge)
 
 theorem applyCost (charge : α → Nat) (a : Invocation) (v : Address) (log : GrowthLog) :
     cost (growthCharge charge) (applyGrowthLog α a v log) ≤ 32 + log.length := by

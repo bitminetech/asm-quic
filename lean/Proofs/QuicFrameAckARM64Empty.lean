@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Empty
 import Proofs.QuicFrameAckARM64Tests
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64FirstSites
@@ -16,10 +17,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def firstEmptyLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+280,4,[]⟩,
-   ⟨b.entry+284,4,[]⟩]
 
 theorem firstEmptyScope (e : Loaded l a) : Scoped os.profile a.b (firstEmptyLog os a.b) := by
   have g := e.geometry
@@ -51,9 +48,6 @@ theorem firstEmpty (e : Loaded l a) {q : Input} {u0 : Arm64.State}
   rw [if_pos rfl] at done
   have path : Path engine os.profile a.b (firstEmptyLog os a.b) u0 u2 := r0.append (r1)
   exact ⟨t,.block (path.append check) ((firstEmptyScope e).append (firstPointerScope e)),done,same⟩
-
-def extraEmptyLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+424,4,[]⟩]
 
 theorem extraEmptyScope (e : Loaded l a) : Scoped os.profile a.b (extraEmptyLog os a.b) := by
   have g := e.geometry

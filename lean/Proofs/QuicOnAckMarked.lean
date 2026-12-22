@@ -1,3 +1,4 @@
+import Expected.QuicOnAckMarked
 import Proofs.QuicOnAckFixedRanges
 import Proofs.QuicOnAckLayout
 
@@ -41,9 +42,6 @@ theorem covers (r : Receipt) (sp delay : Word) (rs : List Range) :
   apply Bool.eq_iff_iff.mpr
   simp only [covered,Ack.covers,retained,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq,BitVec.toNat_inj]
   all_goals grind
-
-def checked (sp : Word) (rs : List Range) (r : Receipt) :=
-  if r.covered sp rs then r.mark else r
 
 theorem checkedRow (r : Receipt) (sp delay : Word) (rs : List Range) :
     (checked sp rs r).retained.row = { r.retained.row with

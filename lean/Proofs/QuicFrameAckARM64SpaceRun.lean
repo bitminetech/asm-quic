@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64SpaceRun
 import Proofs.QuicFrameAckARM64DecoderRun
 import Expected.QuicFrameAckARM64SpaceCall
 import Proofs.QuicFrameAckARM64SpaceEntry
@@ -48,13 +49,6 @@ theorem space_equal (os : OS) : Equal (Space.ARM64.registered (spaceOS os)).Requ
   | linux => exact Space.ARM64.linux_equal
   | windows => exact Space.ARM64.windows_equal
   | macos => exact Space.ARM64.macos_equal
-
-
-def pnKey (p : Profile) (b : Buffers) (k : SpaceID) : Space.Registered.Public :=
-  ⟨b.child .space,spaceIn p b,spaceOut p b,childSP p b,resume b k.call⟩
-
-def pnTrace (p : Profile) (b : Buffers) (k : SpaceID) :=
-  Space.Registered.trace p (pnKey p b k)
 
 structure SpaceEvidence (a : Invocation os) (k : SpaceID) (s t : Arm64.State) : Prop where
   pc : t.pc = resume a.b k.call

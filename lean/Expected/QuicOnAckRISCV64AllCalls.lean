@@ -1,4 +1,4 @@
-import Proofs.QuicOnAckRISCV64ThroughTimer
+import Expected.QuicOnAckRISCV64ThroughTimer
 
 noncomputable section
 namespace Quic.OnAck.RISCV64

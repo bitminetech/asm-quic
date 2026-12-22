@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64EcnTest
 import Proofs.QuicFrameAckRISCV64Reject
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64EcnSites
@@ -21,11 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def ecnTestLog (b : Buffers) : List Event :=
-  [⟨address b.entry 398,fetchWidth (address b.entry 398) 398,[(.read,workAt b 96,8)]⟩,
-   ⟨address b.entry 402,fetchWidth (address b.entry 402) 402,[]⟩,
-   ⟨address b.entry 404,fetchWidth (address b.entry 404) 404,[]⟩]
 
 theorem ecnTestScope (e : Loaded l a) : Scoped .linuxRV a.b (ecnTestLog a.b) := by
   have g := e.geometry
@@ -132,6 +128,5 @@ theorem ecnTest (e : Loaded l a) {x : Packet} {delay prior : Nat}
     · exact h.cursor
     · exact h.stop
     · exact h.index
-
 
 end Quic.FrameAck.RISCV64

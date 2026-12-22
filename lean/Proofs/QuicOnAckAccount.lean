@@ -1,3 +1,5 @@
+import Proofs.QuicOnAckAgreement
+import Proofs.QuicOnAckOutside
 import Expected.QuicOnAckLimits
 
 namespace Quic.OnAck.Registered

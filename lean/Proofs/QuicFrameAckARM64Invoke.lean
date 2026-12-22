@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Invoke
 import Proofs.QuicFrameAckDecoderRegions
 import Proofs.QuicFrameAckARM64CallSites
 
@@ -12,23 +13,10 @@ set_option maxHeartbeats 28000000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
-def callOffset : Call → Nat
-  | .header => 80
-  | .choose => 116
-  | .first => 256
-  | .extra => 404
-  | .ecn => 532
-  | .recover => 580
-
-def resume (b : Buffers) (j : Call) := b.entry + BitVec.ofNat 64 (callOffset j + 4)
-
 theorem resume_eq (e : Loaded l a) (j : Call) :
     resume a.b j = continuation (a.calls (j.index os.profile)) :=
   j.resumed e.incoming.1 e.located e.link (next := callOffset j + 4)
     (by cases os <;> cases j <;> decide +kernel)
-
-def callEvent (b : Buffers) (j : Call) : Event :=
-  ⟨b.entry + BitVec.ofNat 64 (callOffset j),4,[]⟩
 
 theorem callScope (e : Loaded l a) (j : Call) :
     Scoped os.profile a.b [callEvent a.b j] := by

@@ -1,3 +1,4 @@
+import Expected.QuicOnAckX86TimerView
 import Proofs.QuicOnAckX86Validation
 import Proofs.QuicOnAckTimerInputs
 import Expected.QuicOnAckX86TimerEnv
@@ -22,19 +23,8 @@ set_option maxHeartbeats 3500000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Cpu}
 
-
 open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
 variable {u : TimerPlacement a.calls}
-
-structure TimerStart (a : Invocation os) (s : Cpu) : Prop where
-  writes : Framed a s
-  pc : s.rip = a.b.child .timer
-  link : s.mem.readSize .q s.regs.rsp = resume a.b .timer
-  sp : s.regs.rsp = childSP os.profile a.b
-  running : s.ms = none
-  clear : s.flags.df = false
-  conn : s.regs.rdi = a.b.connection
-  now : s.regs.rsi = a.b.clock
 
 theorem timer_target (e : Loaded l a) (u : TimerPlacement a.calls) :
     u.load.base = a.b.child .timer ∧ u.load.ret = resume a.b .timer :=
@@ -56,6 +46,5 @@ theorem TimerStart.bound (h : TimerStart a s) (e : Loaded l a)
     (im : readsImage a.initial.mem.read (buffers a).entry (fetchImage os.profile)) :
     SetLossTimer.RFC9002.Registered.Binding u.load s.mem.read a.executable :=
   img.bind e.geometry e.incoming.1 e.located e.link im h.writes (fun _ h => h)
-
 
 end Quic.OnAck.X86_64

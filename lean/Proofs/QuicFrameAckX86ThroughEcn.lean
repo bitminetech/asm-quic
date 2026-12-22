@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86ThroughEcn
 import Proofs.QuicFrameAckX86EcnBack
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86PairSites
@@ -24,17 +25,6 @@ structure Publish (a : Invocation os) (x : Packet) (delay prior : Nat)
   bank : Working os.profile a.b (bytes a.initial.mem) (bytes t.mem) (loopSlots a 0 prior rs.length)
     (rows rs ++ retained x delay)
   cursor : t.regs.rbp = pointer a.b x wire
-
-def ecnLog (a : Invocation os) (x : Packet) (wire : Wire) (rest : Children Cpu) :
-    List (Observation (decoderChildren a rest).Log) :=
-  (ecnTestLog os a.b).map Observation.step ++
-    if x.ecn then
-      ecnCallLog a (packetIndex x wire) wire rest ++
-        ((ecnCheck a.b).map Observation.step ++
-          match triple wire with
-          | none => []
-          | some _ => (ecnBackLog os a.b).map Observation.step)
-    else []
 
 theorem throughEcn (e : Loaded l a) (d : DecoderLease a) {x : Packet}
     (valid : x.Valid a.b (bytes a.initial.mem)) (rest : Children Cpu)

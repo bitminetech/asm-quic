@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64AtSample
 import Proofs.QuicOnAckARM64PrepareSample
 import Proofs.QuicOnAckARM64SampleStop
 import Proofs.QuicOnAckSampleLink
@@ -21,21 +22,6 @@ open Quic.StreamFree.Registered (subvalid subinside submem)
 variable {m : Bytes}
 
 variable {slots : List (Nat × Address)} {v w : Address} {q : Request}
-
-def sampleText (b : Buffers) : Region := ⟨b.child .rtt,188⟩
-
-structure SampleImage {os : OS} (a : Invocation os) : Prop where
-  valid : (sampleText a.b).Valid
-  fixed : ∀ v, (sampleText a.b).Contains v → untouched os.profile a.b v
-  child : RTTSample.ARM64.HasImage (a.b.child .rtt) a.initial.mem
-
-def sampleOS : OS → RTTSample.ARM64.OS
-  | .linux => .linux
-  | .macos => .macos
-  | .windows => .windows
-
-def sampleLoad {os : OS} (l : Load os.profile) : Load (sampleOS os).profile := by
-  cases os <;> exact l
 
 structure AtSample (a : Invocation os) (m : Bytes) (slots : List (Nat × Address)) (v w : Address)
     (s : Arm64.State) : Prop extends Launched a m (sampleSlots os.profile v w slots) .sample s where

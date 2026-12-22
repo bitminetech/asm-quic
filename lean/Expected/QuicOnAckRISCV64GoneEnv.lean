@@ -1,7 +1,7 @@
+import Expected.QuicOnAckLoan
 import Expected.QuicOnAckRISCV64Platform
-import Expected.QuicRecordGoneRISCV64Checked
-import Proofs.QuicOnAckGoneLink
 import Expected.QuicOnAckRecordCall
+import Expected.QuicRecordGoneRISCV64Checked
 
 noncomputable section
 namespace Quic.OnAck.RISCV64

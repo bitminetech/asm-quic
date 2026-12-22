@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64HeaderCases
 import Proofs.QuicFrameAckARM64HeaderCheck
 import Proofs.QuicFrameAckARM64Truncated
 
@@ -14,16 +15,9 @@ open Quic.StreamAdvance.ARM64 (MemoryFrame)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 8000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os}
-
-def checkedLog (a : Invocation os) (x : Packet) (rest : Children Arm64.State) :=
-  headerLog a x rest ++ (headerCheck a.b).map Observation.step
-
-def shortLog (a : Invocation os) (x : Packet) (rest : Children Arm64.State) :=
-  checkedLog a x rest ++ (truncLog a.b ++ (resultLog os a.b ++ restoreLog os.profile a.b)).map Observation.step
 
 theorem shortHeader (e : Loaded l a) (d : DecoderLease a) {x : Packet}
     (valid : x.Valid a.b (bytes a.initial.mem)) (rest : Children Arm64.State) (short : triple x.wire = none) :

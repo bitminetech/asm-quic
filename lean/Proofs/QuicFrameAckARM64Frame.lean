@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Frame
 import Proofs.QuicFrameAckARM64Fetch
 import Expected.QuicFrameAckARM64Platform
 import Proofs.QuicStreamAdvanceARM64Memory
@@ -16,15 +17,10 @@ open Quic.Put24.Contract (Load Profile)
 set_option maxRecDepth 30000
 set_option maxHeartbeats 3500000
 
-abbrev buffers {os : OS} (a : Invocation os) := a.b
-
 theorem size (os : OS) (p : Buffers) : (p.code os.profile).size = 664 := by
   cases os <;> rfl
 
 variable {os : OS} {load : Load os.profile} {a : Invocation os} {s t : Arm64.State}
-
-def Framed (a : Invocation os) (s : Arm64.State) :=
-  MemoryFrame (Writable os.profile (buffers a)) a.initial.mem s.mem
 
 theorem Framed.start (a : Invocation os) : Framed a a.initial := MemoryFrame.refl _ _
 

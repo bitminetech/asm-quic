@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Seed
 import Proofs.QuicFrameAckRISCV64ThroughLimit
 import Proofs.QuicFrameAckRows
 import Proofs.QuicFrameAckRISCV64PairSites
@@ -21,12 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def seedLog (b : Buffers) : List Event :=
-  [⟨address b.entry 248,fetchWidth (address b.entry 248) 248,[]⟩,
-   ⟨address b.entry 252,fetchWidth (address b.entry 252) 252,[(.write,workAt b 128,8)]⟩,
-   ⟨address b.entry 256,fetchWidth (address b.entry 256) 256,[(.write,workAt b 136,8)]⟩,
-   ⟨address b.entry 260,fetchWidth (address b.entry 260) 260,[]⟩]
 
 theorem seedScope (e : Loaded l a) : Scoped .linuxRV a.b (seedLog a.b) := by
   have g := e.geometry

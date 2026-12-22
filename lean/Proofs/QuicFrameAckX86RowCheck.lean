@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86RowCheck
 import Proofs.QuicFrameAckX86WidthGuard
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86PairSites
@@ -17,14 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def rowCheckLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+552,3,[]⟩,
-   ⟨b.entry+555,3,[]⟩,
-   ⟨b.entry+558,5,[(.write,cell os.profile b 16,8)]⟩,
-   ⟨b.entry+563,5,[(.read,cell os.profile b 24,8)]⟩,
-   ⟨b.entry+568,6,[]⟩,
-   ⟨b.entry+574,6,[]⟩]
 
 theorem rowCheckScope (e : Loaded l a) : Scoped os.profile a.b (rowCheckLog os a.b) := by
   have g := e.geometry

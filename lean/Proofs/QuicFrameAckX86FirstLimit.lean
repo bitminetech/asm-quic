@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86FirstLimit
 import Proofs.QuicFrameAckX86ThroughFirst
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86FirstSites
@@ -17,12 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def firstLimitLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+343,3,[]⟩,
-   ⟨b.entry+346,4,[(.read,workAt b 64,8)]⟩,
-   ⟨b.entry+350,3,[]⟩,
-   ⟨b.entry+353,6,[]⟩]
 
 theorem firstLimitScope (e : Loaded l a) : Scoped os.profile a.b (firstLimitLog os a.b) := by
   have g := e.geometry

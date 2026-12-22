@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Issue
 import Proofs.QuicFrameAckParsed
 import Proofs.QuicFrameAckX86ThroughEcn
 import Proofs.QuicFrameAckRestore
@@ -18,19 +19,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def issueLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+671,5,[]⟩,
-   ⟨b.entry+676,3,[]⟩,
-   ⟨b.entry+679,3,[]⟩,
-   ⟨b.entry+682,3,[(.write,cell os.profile b 112,8)]⟩,
-   ⟨b.entry+685,4,[(.write,cell os.profile b 120,8)]⟩,
-   ⟨b.entry+689,5,[(.read,cell os.profile b 24,8)]⟩,
-   ⟨b.entry+694,4,[(.write,cell os.profile b 128,8)]⟩,
-   ⟨b.entry+698,4,[(.read,workAt b 88,8)]⟩,
-   ⟨b.entry+702,4,[(.write,cell os.profile b 136,8)]⟩,
-   ⟨b.entry+706,3,[]⟩,
-   ⟨b.entry+709,4,[(.read,cell os.profile b 0,8)]⟩]
 
 theorem issueScope (e : Loaded l a) : Scoped os.profile a.b (issueLog os a.b) := by
   have g := e.geometry

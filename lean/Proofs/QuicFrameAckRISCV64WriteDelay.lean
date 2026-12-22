@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64WriteDelay
 import Proofs.QuicFrameAckRISCV64ReadDelay
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64DelaySites
@@ -21,9 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def writeDelayLog (b : Buffers) : List Event :=
-  [⟨address b.entry 150,fetchWidth (address b.entry 150) 150,[(.write,workAt b 88,8)]⟩]
 
 theorem writeDelayScope (e : Loaded l a) : Scoped .linuxRV a.b (writeDelayLog a.b) := by
   have g := e.geometry

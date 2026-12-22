@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64EcnPrep
 import Proofs.QuicFrameAckRISCV64EcnTest
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64EcnSites
@@ -21,15 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def ecnPrepLog (b : Buffers) : List Event :=
-  [⟨address b.entry 408,fetchWidth (address b.entry 408) 408,[(.read,cell .linuxRV b 232,8)]⟩,
-   ⟨address b.entry 410,fetchWidth (address b.entry 410) 410,[]⟩,
-   ⟨address b.entry 414,fetchWidth (address b.entry 414) 414,[]⟩,
-   ⟨address b.entry 418,fetchWidth (address b.entry 418) 418,[(.write,cell .linuxRV b 112,8)]⟩,
-   ⟨address b.entry 420,fetchWidth (address b.entry 420) 420,[(.write,cell .linuxRV b 120,8)]⟩,
-   ⟨address b.entry 422,fetchWidth (address b.entry 422) 422,[]⟩,
-   ⟨address b.entry 424,fetchWidth (address b.entry 424) 424,[]⟩]
 
 theorem ecnPrepScope (e : Loaded l a) : Scoped .linuxRV a.b (ecnPrepLog a.b) := by
   have g := e.geometry

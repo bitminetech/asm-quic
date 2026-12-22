@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64RowBack
 import Proofs.QuicFrameAckARM64RowNext
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64PairSites
@@ -16,9 +17,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def rowBackLog (os : OS) (b : Buffers) (i : Nat) :=
-  rowCheckLog os b ++ (rowLocateLog os b ++ (rowStoreLog os b i ++ rowNextLog os b))
 
 theorem rowBack (e : Loaded l a) {u0 : Arm64.State} {x : Packet} {wire tail : Wire}
     {delay count prior n gap len : Nat} {rs : List Range}

@@ -1,3 +1,4 @@
+import Expected.QuicOnAckSpaceLink
 import Expected.QuicSpaceImages
 import Proofs.QuicOnAckNested
 import Proofs.QuicOnAckBranch
@@ -47,27 +48,7 @@ theorem Geometry.spaceSeparate (g : Geometry p b) :
   simp only [Region.Contains,a,z] at hx hy
   omega
 
-inductive SpaceID where
-  | initial
-  | handshake
-  | application
-  | evidence
-
 namespace SpaceID
-
-def call : SpaceID → Call
-  | .evidence => .evidence
-  | _ => .choose
-
-def value : SpaceID → Address
-  | .initial => 0
-  | .application => 2
-  | .handshake | .evidence => 1
-
-def offset : SpaceID → Address
-  | .initial => 344
-  | .application => 1336
-  | .handshake | .evidence => 840
 
 def edge (k : SpaceID) (p : Profile) :=
   (Space.Registered.incoming p)[match k with | .evidence => 6 | _ => 5]'(by cases k <;> cases p <;> decide)

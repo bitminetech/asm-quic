@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Issue
 import Proofs.QuicFrameAckParsed
 import Proofs.QuicFrameAckRISCV64ThroughEcn
 import Proofs.QuicFrameAckRestore
@@ -22,17 +23,6 @@ set_option maxHeartbeats 3000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def issueLog (b : Buffers) : List Event :=
-  [⟨address b.entry 438,fetchWidth (address b.entry 438) 438,[]⟩,
-   ⟨address b.entry 440,fetchWidth (address b.entry 440) 440,[]⟩,
-   ⟨address b.entry 444,fetchWidth (address b.entry 444) 444,[(.write,cell .linuxRV b 192,8)]⟩,
-   ⟨address b.entry 448,fetchWidth (address b.entry 448) 448,[(.write,cell .linuxRV b 200,8)]⟩,
-   ⟨address b.entry 452,fetchWidth (address b.entry 452) 452,[(.write,cell .linuxRV b 208,8)]⟩,
-   ⟨address b.entry 456,fetchWidth (address b.entry 456) 456,[(.read,workAt b 88,8)]⟩,
-   ⟨address b.entry 460,fetchWidth (address b.entry 460) 460,[(.write,cell .linuxRV b 216,8)]⟩,
-   ⟨address b.entry 464,fetchWidth (address b.entry 464) 464,[]⟩,
-   ⟨address b.entry 466,fetchWidth (address b.entry 466) 466,[]⟩]
 
 theorem issueScope (e : Loaded l a) : Scoped .linuxRV a.b (issueLog a.b) := by
   have g := e.geometry

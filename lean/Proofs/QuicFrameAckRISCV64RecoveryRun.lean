@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64RecoveryRun
 import Proofs.QuicOnAckRISCV64Equal
 import Proofs.QuicFrameAckRISCV64RecoveryGrant
 import Proofs.QuicFrameAckRestore
@@ -24,24 +25,6 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 open Quic.RISCV64.WordRAM
 
 open Quic.OnAck.Registered (Batch)
-
-abbrev RecoveryTrace := Quic.OnAck.RISCV64.Trace
-
-def recoveryChildren (z : Recovery a) : Children RAMMachine where
-  Log := RecoveryTrace
-  run k s t := k = .recovery ∧ ∃ f : CallFrame a s,
-    let env := z.grant s f
-    OnAck.Registered.First Quic.OnAck.RISCV64.engine .linuxRV z.b
-      (Quic.OnAck.RISCV64.children (z.invokeAt s) env.gone env.detect) s t
-  witness k s t log := k = .recovery ∧ ∃ f : CallFrame a s,
-    let env := z.grant s f
-    OnAck.Registered.Route Quic.OnAck.RISCV64.engine .linuxRV z.b
-      (Quic.OnAck.RISCV64.children (z.invokeAt s) env.gone env.detect) log s t
-
-abbrev children (z : Recovery a) := (decoderChildren a (spaceChildren a (singleChildren a (pairChildren a (recoveryChildren z)))))
-
-def recoveryEvent (z : Recovery a) (es : RecoveryTrace) : Observation (children z).Log :=
-  .nested .recovery (.inr (.inr (.inr (.inr es))))
 
 variable {s t : RAMMachine} {m : Bytes} {xs ys : Slots}
     {d : Batch} {loss : DetectLoss.Expected.Input}

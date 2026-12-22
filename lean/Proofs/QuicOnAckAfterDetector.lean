@@ -1,3 +1,4 @@
+import Expected.QuicOnAckAfterDetector
 import Proofs.QuicOnAckDetectData
 import Proofs.QuicOnAckOverlay
 import Proofs.QuicOnLossTimerDetectorStable
@@ -9,11 +10,6 @@ open Quic.StreamFree.Registered (wordAt)
 open Quic.Put24.Contract (Profile)
 open Quic.DetectLoss.Registered (Ring Effect Input)
 open Quic.RangesAdd (readWord)
-
-def Detected (b : Buffers) (x : DetectLoss.Expected.Input) (m t : Bytes) :=
-  ∃ initial out, RecordGone.Same b.extent initial (arenaBytes b m) ∧
-    DetectLoss.Registered.Effect b.extent b.conn x initial out ∧ RecordGone.Same b.extent (arenaBytes b t) out ∧
-    ∀ v : Address, ¬ b.state.Contains v → t v.toNat = m v.toNat
 
 variable {p : Profile} {b : Buffers} {m t u : Bytes} {slots : List (Nat × Address)} {v : Address}
   {x : DetectLoss.Expected.Input} {r : Ring} {count : Nat}

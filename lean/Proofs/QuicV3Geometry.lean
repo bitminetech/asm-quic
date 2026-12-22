@@ -1,3 +1,4 @@
+import Expected.QuicV3Geometry
 import Proofs.QuicV3Baseline
 import Proofs.QuicLookupBounds
 
@@ -45,9 +46,5 @@ theorem pubNext {a : Args} {old fresh : Address → Address} {vs : List Address}
 
 theorem packetCell {i : Nat} (hi : i < d.a.stop) : ¬ d.a.result.Contains (d.a.byte i) :=
   d.disjoint d.a.bytes (by simp) _ (member d.packet hi)
-
-def ev (a : Args) (i : Nat) : Obs := (atByte a.entry i,none,none)
-def load (a : Args) (i : Nat) (v : Address) (n : Nat) : Obs := (atByte a.entry i,some (v,n),none)
-def putWord (a : Args) (i j : Nat) : Obs := (atByte a.entry i,none,some (a.slot j,8))
 
 end Quic.V3

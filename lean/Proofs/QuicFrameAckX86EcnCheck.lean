@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86EcnCheck
 import Proofs.QuicFrameAckX86EcnCall
 import Proofs.QuicFrameAckX86EcnSites
 
@@ -14,13 +15,9 @@ open Quic.StreamAdvance.X86_64 (MemoryFrame)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 8000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os}
-
-def ecnCheck (b : Buffers) : List Quic.HeapFree.Registered.Event :=
-  [⟨b.entry+653,3,[]⟩,⟨b.entry+656,2,[]⟩]
 
 theorem ecnCheckScope (e : Loaded l a) : Scoped os.profile a.b (ecnCheck a.b) := by
   refine Scoped.cons (e.geometry.observed (d := 653) (by rw [size os];decide) (by decide) noAccess) ?_

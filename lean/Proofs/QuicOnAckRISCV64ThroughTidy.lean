@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64ThroughTidy
 import Proofs.QuicOnAckRISCV64TidyExecute
 import Expected.QuicOnAckRISCV64TidyEnv
 
@@ -29,22 +30,6 @@ open Quic.DetectLoss.Registered (Ring)
 variable {r : Ring} {n : Nat} {slots : List (Nat × Address)} {t : RAMMachine}
 
 variable {q : Request} {k : SpaceID} {w : Bytes} {z : Evidence}
-
-def tidyChildren (a : Invocation) (rest : Children RAMMachine) : Children RAMMachine where
-  Log := Sum TidyLog rest.Log
-  run j s t := match j with
-    | .tidy => tidyRaw a s t
-    | _ => rest.run j s t
-  witness j s t log := match j,log with
-    | .tidy,.inl es => tidyReturn a (resume a.b .tidy) es s t
-    | .tidy,.inr _ => False
-    | _,.inl _ => False
-    | _,.inr es => rest.witness j s t es
-
-abbrev CleanupTrace (α : Type) := GrowthTrace (Sum TidyLog α)
-
-def cleanupCharge {α : Type} (charge : α → Nat) :=
-  growthCharge (Sum.elim (fun es : TidyLog => es.length) charge)
 
 def cleanupLog (α : Type) (a : Invocation) (es : TidyLog) : CleanupTrace α :=
   (prepareTidyLog a.b).map Observation.step ++

@@ -1,3 +1,4 @@
+import Expected.QuicOnAckFrameKeep
 import Proofs.QuicOnAckBorrow
 
 namespace Quic.OnAck.Registered
@@ -38,11 +39,6 @@ theorem selectedReset {s} (selected : action m f.reference = .reset s) :
       · cases selected;exact ⟨live,rfl⟩
       cases selected
   cases selected
-
-structure References (d : FrameData c m f) (r : Ring) : Prop where
-  resident : RingLoan d.heap [] r
-  separate : ∀ {ps q}, action m f.reference = .stream q →
-    ∀ h : Heap m c.extent, StreamAdvance.Queue h q.stream ps → RingLoan d.heap ps r
 
 theorem frameKeep (d : FrameData c m f) (rights : References d r)
     (conn : f.connection = b.conn) (fit : f.reference < 2^64) (ack : f.acknowledged = true)

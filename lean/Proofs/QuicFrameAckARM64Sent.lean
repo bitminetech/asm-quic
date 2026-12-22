@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Sent
 import Proofs.QuicFrameAckARM64ThroughSpace
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64DelaySites
@@ -17,14 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def sentLog (k : SpaceID) (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+120,4,[(.read,cell os.profile b 168,8)]⟩,
-   ⟨b.entry+124,4,[]⟩,
-   ⟨b.entry+128,4,[(.read,b.connection+k.offset+8,8)]⟩,
-   ⟨b.entry+132,4,[(.read,workAt b 64,8)]⟩,
-   ⟨b.entry+136,4,[]⟩,
-   ⟨b.entry+140,4,[]⟩]
 
 theorem sentScope (k : SpaceID) (e : Loaded l a) : Scoped os.profile a.b (sentLog k os a.b) := by
   have g := e.geometry

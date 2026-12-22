@@ -1,3 +1,4 @@
+import Expected.QuicOnAckX86TimingBound
 import Proofs.QuicOnAckX86SamplePath
 
 namespace Quic.OnAck.X86_64
@@ -20,11 +21,7 @@ variable {m : Bytes}
 
 variable {slots : List (Nat × Address)} {v w : Address}
 
-
 variable {b : Buffers} {choice : Timing} {es fs : SampleLog}
-
-def sampleCharge {α : Type} (charge : α → Nat) :=
-  sentCharge (Sum.elim (List.length (α := RTTSample.TraceEvent)) charge)
 
 theorem TimingSeen.equal {n : Bytes}
     (left : TimingSeen os b m v choice es) (right : TimingSeen os b n v choice fs)

@@ -1,8 +1,10 @@
+import Expected.QuicOnAckX86TimerChild
 import Proofs.QuicOnAckX86TimerDispatch
 import Proofs.QuicOnAckTimerInputs
 import Expected.QuicOnAckX86TimerEnv
 import Expected.QuicOnAckX86TimerRun
 import Proofs.QuicSetLossTimerRFCX86_64Baseline
+
 namespace Quic.OnAck.X86_64
 
 open X86
@@ -22,7 +24,6 @@ set_option maxHeartbeats 3500000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Cpu}
 
-
 open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
 variable {u : TimerPlacement a.calls}
 
@@ -31,18 +32,6 @@ theorem timer_total (target : SetLossTimer.RFC9002.X86_64.OS) : SetLossTimer.RFC
   · exact SetLossTimer.RFC9002.X86_64.linux_baseline_equal.terminationAndBounds
   · exact SetLossTimer.RFC9002.X86_64.windows_baseline_equal.terminationAndBounds
   · exact SetLossTimer.RFC9002.X86_64.macos_baseline_equal.terminationAndBounds
-
-structure TimerResult (h : TimerStart a s) (e : Loaded l a) (u : TimerPlacement a.calls)
-    (m : Bytes) (es : List TimerEvent) (t : Cpu) : Prop where
-  run : TimerRun (a.b.child .timer) (resume a.b .timer) s es t
-  bound : es.length ≤ 370
-  pc : t.rip = resume a.b .timer
-  status : t.regs.rax = 0
-  abi : SetLossTimer.RFC9002.X86_64.Abi (timerCall h e u) t
-  output : SetLossTimer.RFC9002.X86_64.Output (timerCall h e u) t
-    (SetLossTimer.RFC9002.reference (timers a.b m)).2
-  access : (SetLossTimer.RFC9002.X86_64.registered (timerOS os)).permitted (timerCall h e u) es
-  plan : (SetLossTimer.RFC9002.X86_64.registered (timerOS os)).scheduled (timerCall h e u) es
 
 theorem TimerStart.checked_timer (h : TimerStart a s) (e : Loaded l a) (u : TimerPlacement a.calls)
     {m : Bytes} (v : View (buffers a) (bytes s.mem) m)
@@ -66,6 +55,5 @@ theorem TimerStart.checked_timer (h : TimerStart a s) (e : Loaded l a) (u : Time
   have steps : SetLossTimer.RFC9002.Registered.steps (timerOS os).profile = 370 := by cases os <;> rfl
   refine ⟨es,t,⟨raw,fetched⟩,Nat.le_trans limit (Nat.le_of_eq steps),?_,Option.some.inj w.status,w.abi,output,w.access,w.plan⟩
   exact Option.some.inj raw.2
-
 
 end Quic.OnAck.X86_64

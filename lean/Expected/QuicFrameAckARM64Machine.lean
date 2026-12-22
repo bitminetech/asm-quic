@@ -1,9 +1,5 @@
+import Expected.QuicFrameAckARM64Budget
 import Expected.QuicFrameAckMachine
-import Proofs.QuicFrameAckARM64Budget
-import Proofs.QuicV2ARM64Equal
-import Proofs.QuicV3ARM64Equal
-import Proofs.QuicVgetARM64Baseline
-import Proofs.QuicOnAckARM64Equal
 
 noncomputable section
 namespace Quic.FrameAck.ARM64

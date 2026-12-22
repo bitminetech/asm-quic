@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64PairParsed
 import Proofs.QuicFrameAckARM64PairRead
 import Proofs.QuicFrameAckARM64Advance
 import Proofs.QuicFrameAckPop
@@ -17,13 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-
-def extraParsedLog (a : Invocation os) (rest : Children Arm64.State) (cur : Address) (wire : Wire) :=
-  extraReadLog a rest cur wire ++
-    ((match V2.reference wire with
-      | .error _ => extraEmptyLog os a.b
-      | .ok _ => extraAdvanceLog os a.b) ++ extraPointerLog os a.b).map Observation.step
 
 theorem extraParsed (e : Loaded l a) (d : PairGrant l a) (z : SingleGrant a) (rest : Children Arm64.State)
     {q : Input} {u0 : Arm64.State} {cur last : Address} {m : Bytes} {wire : Wire} {xs ys : Slots}

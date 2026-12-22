@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Guards
 import Proofs.QuicFrameAckX86CopyBytes
 import Proofs.QuicFrameAckX86DelaySites
 import Proofs.QuicFrameAckX86FirstSites
@@ -17,12 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def firstGuardLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+216,3,[]⟩,
-   ⟨b.entry+219,3,[]⟩,
-   ⟨b.entry+222,3,[]⟩,
-   ⟨b.entry+225,2,[]⟩]
 
 theorem firstGuardScope (e : Loaded l a) : Scoped os.profile a.b (firstGuardLog os a.b) := by
   have g := e.geometry
@@ -83,12 +78,6 @@ theorem firstGuard (e : Loaded l a) {q : Input} {u0 : Cpu} {cur last : Address}
       rw [p3];simp only [BitVec.add_assoc];rfl
     erw [tgt] at r3
     exact ⟨_,r0.append (r1.append (r2.append (r3))),⟨act.frame,rfl,act.sp,act.arena,act.work,act.space,act.connection,act.live,act.direction,act.ambient⟩,rfl,cursor,stop,rfl,rfl⟩
-
-def extraGuardLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+402,3,[]⟩,
-   ⟨b.entry+405,3,[]⟩,
-   ⟨b.entry+408,3,[]⟩,
-   ⟨b.entry+411,2,[]⟩]
 
 theorem extraGuardScope (e : Loaded l a) : Scoped os.profile a.b (extraGuardLog os a.b) := by
   have g := e.geometry

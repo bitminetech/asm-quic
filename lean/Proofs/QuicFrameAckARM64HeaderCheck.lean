@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64HeaderCheck
 import Proofs.QuicFrameAckARM64ThroughHeader
 import Proofs.QuicFrameAckARM64DelaySites
 
@@ -14,13 +15,9 @@ open Quic.StreamAdvance.ARM64 (MemoryFrame)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 8000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os}
-
-def headerCheck (b : Buffers) : List Quic.HeapFree.Registered.Event :=
-  [⟨b.entry+84,4,[]⟩]
 
 theorem checkScope (e : Loaded l a) : Scoped os.profile a.b (headerCheck a.b) := by
   exact Scoped.cons (e.geometry.observed (d := 84) (by rw [size os];decide) (by decide) noAccess) .empty

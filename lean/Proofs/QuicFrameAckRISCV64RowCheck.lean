@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64RowCheck
 import Proofs.QuicFrameAckRISCV64WidthGuard
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64PairSites
@@ -21,11 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def rowCheckLog (b : Buffers) : List Event :=
-  [⟨address b.entry 366,fetchWidth (address b.entry 366) 366,[]⟩,
-   ⟨address b.entry 370,fetchWidth (address b.entry 370) 370,[]⟩,
-   ⟨address b.entry 374,fetchWidth (address b.entry 374) 374,[]⟩]
 
 theorem rowCheckScope (e : Loaded l a) : Scoped .linuxRV a.b (rowCheckLog a.b) := by
   have g := e.geometry

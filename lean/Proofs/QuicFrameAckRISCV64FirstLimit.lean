@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64FirstLimit
 import Proofs.QuicFrameAckRISCV64ThroughFirst
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64FirstSites
@@ -21,11 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def firstLimitLog (b : Buffers) : List Event :=
-  [⟨address b.entry 238,fetchWidth (address b.entry 238) 238,[]⟩,
-   ⟨address b.entry 240,fetchWidth (address b.entry 240) 240,[(.read,workAt b 64,8)]⟩,
-   ⟨address b.entry 244,fetchWidth (address b.entry 244) 244,[]⟩]
 
 theorem firstLimitScope (e : Loaded l a) : Scoped .linuxRV a.b (firstLimitLog a.b) := by
   have g := e.geometry

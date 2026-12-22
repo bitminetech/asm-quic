@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64RowStore
 import Proofs.QuicFrameAckARM64RowLocate
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64PairSites
@@ -16,9 +17,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def rowStoreLog (os : OS) (b : Buffers) (i : Nat) : List Event :=
-  [⟨b.entry+480,4,[(.write,workAt b (rowOffset i),16)]⟩]
 
 theorem rowStoreScope (e : Loaded l a) {i : Nat} (room : i < Expected.capacity) : Scoped os.profile a.b (rowStoreLog os a.b i) := by
   have g := e.geometry

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86PairInvoke
 import Proofs.QuicFrameAckX86PairGrant
 
 namespace Quic.FrameAck.X86_64
@@ -15,9 +16,6 @@ set_option maxRecDepth 50000
 set_option maxHeartbeats 5000000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Cpu} {wire : Wire}
-
-def pairLoad (os : OS) : Load os.profile → Load (pairOS os).profile := by
-  cases os <;> exact id
 
 def pairPublic (a : Invocation os) (s : Cpu) :=
   V2.Registered.publicKey (a.calls (site os.profile)) s.regs.rsp s.regs.rdi s.regs.rsi

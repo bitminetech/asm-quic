@@ -1,5 +1,5 @@
+import Expected.QuicFrameAckReadWord
 import Proofs.QuicFrameAckInstalled
-
 
 namespace Quic.FrameAck.Registered
 
@@ -22,19 +22,6 @@ theorem sameWord (valid : r.Valid) (hit : inside r v 8)
   have eq := same _ (offset_in valid hit hi)
   rw [offset_nat (r := ⟨v,8⟩) (subvalid valid hit) (d := i) (w := 1) (by exact hi) (by decide)] at eq
   exact eq
-
-structure Input where
-  space : Address
-  kind : Address
-  first : Address
-  deriving DecidableEq, Repr
-
-structure Arguments (b : Buffers) (m : Bytes) (q : Input) : Prop where
-  conn : wordAt m b.request = BitVec.ofNat 64 b.conn
-  space : wordAt m (b.request+8) = q.space
-  kind : wordAt m (b.request+16) = q.kind
-  first : wordAt m (b.request+24) = q.first
-  stop : wordAt m (b.request+32) = BitVec.ofNat 64 b.stop
 
 theorem Geometry.requestRead (g : Geometry p b) {n : Nat} (fit : d + n ≤ 40) (pos : 0 < n) :
     reads p b (b.request + BitVec.ofNat 64 d) n :=

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64RecoveryFinish
 import Proofs.QuicFrameAckRecoveryPost
 import Proofs.QuicFrameAckARM64RecoveryBack
 import Proofs.QuicFrameAckRestore
@@ -19,13 +20,6 @@ open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
 
 open Quic.OnAck.Registered (Batch)
-
-def recoveryLog (z : Recovery a) (es : RecoveryTrace) : List (Observation (children z).Log) :=
-  (issueLog os a.b).map Observation.step ++
-    ([.step (callEvent a.b .recover)] ++
-      ([recoveryEvent z es] ++
-        (successLog a.b ++ (positionLog os a.b ++
-          (resultLog os a.b ++ restoreLog os.profile a.b))).map Observation.step))
 
 def RecoveryProof (z : Recovery a) (d : Batch) (loss : DetectLoss.Expected.Input)
     (q : Request) (es : RecoveryTrace) : Prop :=

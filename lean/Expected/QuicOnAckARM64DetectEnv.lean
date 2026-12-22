@@ -1,6 +1,6 @@
-import Expected.QuicOnAckARM64Platform
 import Expected.QuicDetectLossARM64
-import Proofs.QuicOnAckDetectLink
+import Expected.QuicOnAckARM64Platform
+import Expected.QuicOnAckDetectLink
 import Expected.QuicOnAckRecordCall
 
 namespace Quic.OnAck.ARM64

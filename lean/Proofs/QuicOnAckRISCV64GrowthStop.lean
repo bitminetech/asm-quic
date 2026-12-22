@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64GrowthStop
 import Proofs.QuicOnAckGrowthEnd
 import Proofs.QuicCCAckedRFCRISCV64Baseline
 
@@ -10,8 +11,6 @@ open Quic.CCAckedRFC.RISCV64 (expectedTrace bodyBase Fetched )
 
 set_option maxRecDepth 40000
 set_option maxHeartbeats 6000000
-
-def growthReturn (b : Baseline.Address) := ReturnsAt b [12,124,132]
 
 theorem growthStops (c : CCAckedRFC.RISCV64.Context) :
     EndsWith (growthReturn c.base) (expectedTrace c) := by
@@ -37,9 +36,5 @@ theorem growthStops (c : CCAckedRFC.RISCV64.Context) :
     | (rw [bodyOffset];decide)
     | (rw [returnOffset];decide)
     | (unfold ReturnsAt;rw [BitVec.sub_self];decide)
-
-def growthRaw (b : Buffers) (s t : RAMMachine) : Prop :=
-  ∃ es, EndsWith (growthReturn (b.child .growth)) es ∧
-    Fetched (b.child .growth) s es t
 
 end Quic.OnAck.RISCV64

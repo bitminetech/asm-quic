@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Stage
 import Proofs.QuicFrameAckX86Prepare
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86FirstSites
@@ -17,10 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def firstStageLog (os : OS) (b : Buffers) (cur : Address) (wire : Wire) : List Event :=
-  firstPrepareLog os b ++
-    (copyLog (byteLog .first os.profile b cur) 0 (window .first wire).length ++ firstArgumentsLog os b)
 
 theorem firstStage (e : Loaded l a) {q : Input} {u0 : Cpu} {cur last : Address}
     {m : Bytes} {wire : Wire} {xs ys : Slots} (c : Children Cpu)
@@ -58,10 +55,6 @@ theorem firstStage (e : Loaded l a) {q : Input} {u0 : Cpu} {cur last : Address}
     a1.trans (c1.trans p1)⟩
   · rw [same];exact bank'
   · rw [same];exact data
-
-def extraStageLog (os : OS) (b : Buffers) (cur : Address) (wire : Wire) : List Event :=
-  extraPrepareLog os b ++
-    (copyLog (byteLog .extra os.profile b cur) 0 (window .extra wire).length ++ extraArgumentsLog os b)
 
 theorem extraStage (e : Loaded l a) {q : Input} {u0 : Cpu} {cur last : Address}
     {m : Bytes} {wire : Wire} {xs ys : Slots} (c : Children Cpu)

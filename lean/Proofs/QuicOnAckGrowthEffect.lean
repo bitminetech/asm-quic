@@ -1,3 +1,4 @@
+import Expected.QuicOnAckGrowthEffect
 import Proofs.QuicOnAckGrowthLink
 
 namespace Quic.OnAck.Registered
@@ -8,25 +9,6 @@ open Quic.HeapFree.Registered (inside)
 open Quic.StreamFree.Registered (wordAt written subvalid subinside)
 open Quic.HeapAlloc.Registered (inside_offset)
 open Quic.CCAcked (windowOffset thresholdOffset recoveryOffset updatesWindow)
-
-structure GrowthInput where
-  prior : CCAcked.CongestionState
-  sent : Address
-  size : Address
-  underused : Address
-
-def growthInput (b : Buffers) (m : Bytes) (row : Receipt) (f : Address) : GrowthInput :=
-  ⟨CCAcked.snapshot (wordAt m) (growthPtr b),row.time,row.info &&& 65535,f⟩
-
-def GrowthInput.apply {M : Type} (write : M → Address → M) (m : M) (x : GrowthInput) :=
-  if x.underused = 0 then
-    if updatesWindow x.prior x.sent x.size then
-      write m (CCAcked.transition x.prior x.sent x.size).state.window
-    else m
-  else m
-
-def growthEffect (b : Buffers) (m : Bytes) (row : Receipt) (f : Address) :=
-  (growthInput b m row f).apply (fun u => written u (growthPtr b)) m
 
 variable {p : Profile} {b : Buffers} {m t : Bytes} {row : Receipt} {f : Address}
   {slots : List (Nat × Address)}

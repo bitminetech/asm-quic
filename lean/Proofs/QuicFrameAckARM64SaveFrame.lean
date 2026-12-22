@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64SaveFrame
 import Proofs.QuicFrameAckARM64Init
 import Proofs.QuicFrameAckInstalled
 
@@ -17,14 +18,6 @@ def saved (s : Arm64.State) : List (Nat × Address) :=
 
 def initialSlots (s : Arm64.State) : List (Nat × Address) :=
   saved s
-
-def initLog (p : Profile) (b : Buffers) : List Event :=
-  [⟨b.entry + 4,4,[]⟩,
-   ⟨b.entry + 8,4,[(.write,cell p b 16,16)]⟩,
-   ⟨b.entry + 12,4,[(.write,cell p b 32,16)]⟩,
-   ⟨b.entry + 16,4,[(.write,cell p b 48,16)]⟩,
-   ⟨b.entry + 20,4,[(.write,cell p b 64,16)]⟩,
-   ⟨b.entry + 24,4,[(.write,cell p b 80,16)]⟩]
 
 theorem initScope (e : Loaded l a) : Scoped os.profile a.b (initLog os.profile a.b) := by
   have g := e.geometry

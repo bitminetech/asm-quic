@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckPairRegions
 import Proofs.QuicFrameAckPairLink
 
 namespace Quic.FrameAck.Registered.PairCall
@@ -10,13 +11,7 @@ open Quic.StreamFree.Registered (subvalid submem subinside)
 open Quic.V2.Registered (Public Lease Owned frameSize inputRegions)
 open Quic.Vget (relativeAddress AlignedExtent)
 
-def stack (p : Profile) (b : Buffers) : Region :=
-  ⟨childSP p b - BitVec.ofNat 64 (frameSize p),frameSize p + p.stack⟩
-
 def output (p : Profile) (b : Buffers) : Region := ⟨arg p b 24,24⟩
-
-def loan (p : Profile) (b : Buffers) (exec : Address → Prop) : Lease :=
-  ⟨(b.scratch p).Contains,(b.scratch p).Contains,(b.scratch p).Contains,exec,[]⟩
 
 structure Layout (p : Profile) (b : Buffers) (key : Public) : Prop where
   sp : key.stack = childSP p b

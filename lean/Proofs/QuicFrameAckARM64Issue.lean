@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Issue
 import Proofs.QuicFrameAckParsed
 import Proofs.QuicFrameAckARM64ThroughEcn
 import Proofs.QuicFrameAckRestore
@@ -17,15 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def issueLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+552,4,[]⟩,
-   ⟨b.entry+556,4,[]⟩,
-   ⟨b.entry+560,4,[(.write,cell os.profile b 176,16)]⟩,
-   ⟨b.entry+564,4,[(.read,workAt b 88,8)]⟩,
-   ⟨b.entry+568,4,[(.write,cell os.profile b 192,16)]⟩,
-   ⟨b.entry+572,4,[]⟩,
-   ⟨b.entry+576,4,[]⟩]
 
 theorem issueScope (e : Loaded l a) : Scoped os.profile a.b (issueLog os a.b) := by
   have g := e.geometry

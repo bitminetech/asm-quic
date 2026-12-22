@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64FirstParsed
 import Proofs.QuicFrameAckRISCV64Advance
 import Proofs.QuicFrameAckPop
 import Proofs.QuicFrameAckRISCV64FirstSites
@@ -21,13 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-
-def firstParsedLog (a : Invocation) (rest : Children RAMMachine) (cur : Address) (wire : Wire) :=
-  firstReadLog a rest cur wire ++
-    ((match Quic.FrameAck.decode wire with
-      | none => firstEmptyLog a.b
-      | some _ => firstAdvanceLog a.b) ++ firstPointerLog a.b).map Observation.step
 
 theorem firstParsed (e : Loaded l a) (z : SingleGrant a) (rest : Children RAMMachine)
     {q : Input} {u0 : RAMMachine} {cur last : Address} {m : Bytes} {wire : Wire} {xs ys : Slots}

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64ThroughEcn
 import Proofs.QuicFrameAckRISCV64EcnBack
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64PairSites
@@ -29,17 +30,6 @@ structure Publish (l : Load .linuxRV) (a : Invocation) (x : Packet) (delay prior
     (rows rs ++ retained x delay)
   cursor : HasWord t 18 (pointer a.b x wire)
   count : HasWord t 24 (BitVec.ofNat 64 rs.length)
-
-def ecnLog (a : Invocation) (x : Packet) (wire : Wire) (rest : Children RAMMachine) :
-    List (Observation (decoderChildren a rest).Log) :=
-  (ecnTestLog a.b).map Observation.step ++
-    if x.ecn then
-      ecnCallLog a (packetIndex x wire) wire rest ++
-        ((ecnCheck a.b).map Observation.step ++
-          match triple wire with
-          | none => []
-          | some _ => (ecnBackLog a.b).map Observation.step)
-    else []
 
 theorem throughEcn (e : Loaded l a) (d : DecoderLease a) {x : Packet}
     (valid : x.Valid a.b (bytes a a.initial)) (rest : Children RAMMachine)

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Tests
 import Proofs.QuicFrameAckARM64Stage
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64FirstSites
@@ -16,9 +17,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def firstStatusLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+260,4,[]⟩]
 
 theorem firstStatusScope (e : Loaded l a) : Scoped os.profile a.b (firstStatusLog os a.b) := by
   have g := e.geometry
@@ -52,9 +50,6 @@ theorem firstStatus (e : Loaded l a) {q : Input} {u0 : Arm64.State} {value : Add
       change u0.pc+20 = _
       rw [act.pc,BitVec.add_assoc];rfl
     exact ⟨t,path,⟨act.frame,pc,act.sp,act.arena,act.work,act.space,act.connection,act.ranges,act.live,act.vectors,act.platform⟩,rfl,rfl,rfl,rfl,rfl,rfl⟩
-
-def firstPointerLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+288,4,[]⟩]
 
 theorem firstPointerScope (e : Loaded l a) : Scoped os.profile a.b (firstPointerLog os a.b) := by
   have g := e.geometry
@@ -90,9 +85,6 @@ theorem firstPointer (e : Loaded l a) {q : Input} {u0 : Arm64.State} {value : Ad
       rw [act.pc,BitVec.add_assoc];rfl
     exact ⟨t,path,⟨act.frame,pc,act.sp,act.arena,act.work,act.space,act.connection,act.ranges,act.live,act.vectors,act.platform⟩,rfl,v,rfl,rfl,rfl,rfl,rfl,rfl⟩
 
-def extraStatusLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+408,4,[]⟩]
-
 theorem extraStatusScope (e : Loaded l a) : Scoped os.profile a.b (extraStatusLog os a.b) := by
   have g := e.geometry
   refine Scoped.cons (g.observed (d := 408)
@@ -125,9 +117,6 @@ theorem extraStatus (e : Loaded l a) {q : Input} {u0 : Arm64.State} {value : Add
       change u0.pc+16 = _
       rw [act.pc,BitVec.add_assoc];rfl
     exact ⟨t,path,⟨act.frame,pc,act.sp,act.arena,act.work,act.space,act.connection,act.ranges,act.live,act.vectors,act.platform⟩,rfl,rfl,rfl,rfl,rfl,rfl⟩
-
-def extraPointerLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+428,4,[]⟩]
 
 theorem extraPointerScope (e : Loaded l a) : Scoped os.profile a.b (extraPointerLog os a.b) := by
   have g := e.geometry

@@ -1,3 +1,4 @@
+import Expected.QuicOnAckX86TimerCall
 import Proofs.QuicOnAckX86TimerLease
 import Proofs.QuicOnAckTimerInputs
 import Expected.QuicOnAckX86TimerEnv
@@ -22,17 +23,8 @@ set_option maxHeartbeats 3500000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Cpu}
 
-
 open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
 variable {u : TimerPlacement a.calls}
-
-def timerOS : OS → SetLossTimer.RFC9002.X86_64.OS
-  | .linux => .linux
-  | .windows => .windows
-  | .macos => .macos
-
-def timerLoad {os : OS} {a : Invocation os} (u : TimerPlacement a.calls) : SetLossTimer.RFC9002.Registered.Load (timerOS os).profile := by
-  cases os <;> exact u.load
 
 theorem timer_base (u : TimerPlacement a.calls) : (timerLoad u).base = u.load.base := by
   cases os <;> rfl
@@ -42,17 +34,6 @@ theorem timer_ret (u : TimerPlacement a.calls) : (timerLoad u).ret = u.load.ret 
 
 theorem TimerStart.sp_eq (h : TimerStart a s) : s.regs.rsp = (childSP os.profile (buffers a)) := by
   rw [h.sp]
-
-def timerCall (h : TimerStart a s) (e : Loaded l a) (u : TimerPlacement a.calls) :
-    SetLossTimer.RFC9002.X86_64.Invocation (timerOS os) where
-  load := timerLoad u
-  cpu := s
-  readable := a.readable
-  writable := a.writable
-  executable := a.executable
-  buffers := by
-    rw [h.conn,h.now]
-    exact timerLease e.geometry
 
 theorem TimerStart.config (h : TimerStart a s) (e : Loaded l a) (u : TimerPlacement a.calls)
     {m : Bytes} (v : View (buffers a) (bytes s.mem) m) :
@@ -79,6 +60,5 @@ theorem TimerStart.binding (h : TimerStart a s) (e : Loaded l a)
     SetLossTimer.RFC9002.Registered.Binding (timerLoad u) s.mem.read a.executable := by
   have z := h.bound e img im
   cases os <;> exact z
-
 
 end Quic.OnAck.X86_64

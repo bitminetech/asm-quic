@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64FirstRead
 import Proofs.QuicFrameAckARM64Empty
 import Proofs.QuicFrameAckARM64SingleCall
 import Proofs.QuicFrameAckARM64FirstSites
@@ -16,16 +17,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-
-def firstReadLog (a : Invocation os) (rest : Children Arm64.State) (cur : Address) (wire : Wire) :
-    List (Observation (decoderChildren a (spaceChildren a (singleChildren a rest))).Log) :=
-  (firstGuardLog os a.b).map Observation.step ++
-    if wire.length = 0 then [] else
-      (firstStageLog os a.b cur wire).map Observation.step ++
-        ([.step (callEvent a.b .first),
-          .nested .single (.inr (.inr (.inl (varintLog os.profile a.b wire))))] ++
-         (firstStatusLog os a.b).map Observation.step)
 
 theorem firstRead (e : Loaded l a) (z : SingleGrant a) (rest : Children Arm64.State)
     {q : Input} {u0 : Arm64.State} {cur last : Address} {m : Bytes} {wire : Wire} {xs ys : Slots}

@@ -1,3 +1,4 @@
+import Expected.QuicStreamAdvanceX86Memory
 import Proofs.QuicStreamAdvanceX86Steps
 import Proofs.QuicStreamDropView
 import Proofs.QuicHeapFreeX86Memory
@@ -9,9 +10,6 @@ open X86 Quic.Baseline Quic.StreamAdvance.Registered
 open Quic.HeapAlloc (readLE Write)
 open Quic.HeapAlloc.Registered (inside_offset offset_in offset_nat)
 open Quic.HeapFree.Registered (inside)
-
-def MemoryFrame (allowed : Address → Prop) (m t : Mem) : Prop :=
-  ∀ a, ¬ allowed a → t.read a = m.read a
 
 theorem MemoryFrame.refl (allowed : Address → Prop) (m : Mem) : MemoryFrame allowed m m :=
   fun _ _ => rfl
@@ -75,7 +73,6 @@ theorem address_inside (base : Address) {off length : Nat}
     (base + BitVec.ofNat 64 off).toNat < base.toNat + length
   rw [BitVec.toNat_add_of_lt addFit, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fit]
   omega
-
 
 theorem MemoryFrame.state {allowed : Address → Prop} {m t : Mem} {p : Buffers}
     (h : MemoryFrame allowed m t) (valid : p.stateRegion.Valid)

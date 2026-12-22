@@ -1,17 +1,11 @@
+import Expected.QuicFrameAckDelivered
 import Proofs.QuicFrameAckBounds
 import Reference.QuicOnAck
 
 namespace Quic.FrameAck
 
-def Range.receipt (r : Range) : OnAck.Range := ⟨r.smallest,r.largest⟩
-
 def Request.ack (q : Request) : OnAck.Ack :=
   ⟨q.space,q.ranges.map Range.receipt,BitVec.ofNat 64 q.delay⟩
-
-def ValidRange (nextPN : Nat) (r : Range) :=
-  r.smallest ≤ r.largest ∧ r.largest < nextPN ∧ r.largest < 2^62
-
-def Separated (r s : Range) := s.largest + 2 ≤ r.smallest
 
 theorem Ordered.members {nextPN lo rs} (h : Ordered nextPN lo rs) :
     ∀ r ∈ rs, ValidRange nextPN r ∧ lo ≤ r.smallest := by
@@ -41,21 +35,6 @@ theorem Ordered.descending {nextPN lo rs} (h : Ordered nextPN lo rs) :
     change _ + 2 ≤ r.smallest
     dsimp
     omega
-
-structure Delivered (size nextPN space used : Nat) (q : Request) : Prop where
-  cursor : used ≤ size
-  minimum : 2*q.ranges.length + 2 ≤ used
-  nonempty : 0 < q.ranges.length
-  capacity : q.ranges.length ≤ Expected.capacity
-  spaceEq : q.space = space
-  delay : q.delay < 2^64
-  valid : ∀ r ∈ q.ranges, ValidRange nextPN r
-  sorted : q.ranges.Pairwise Separated
-
-def Bounded (size nextPN space : Nat) : Outcome → Prop
-  | .truncated => True
-  | .frameEncoding used | .protocolViolation used => used ≤ size
-  | .ack used q => Delivered size nextPN space used q
 
 theorem additional_bounded {size nextPN : Nat} {base : Request} {ecn : Bool}
     (delay : base.delay < 2^64) (count : Nat) {prior rs wire}

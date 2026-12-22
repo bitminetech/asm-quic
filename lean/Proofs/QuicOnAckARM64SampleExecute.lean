@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64SampleExecute
 import Proofs.QuicOnAckARM64SampleWrites
 
 namespace Quic.OnAck.ARM64
@@ -19,32 +20,13 @@ variable {m : Bytes}
 
 variable {slots : List (Nat × Address)} {v w : Address}
 
-
 open RTTSample.ARM64 (expectedTrace Fetched NormalReturn referenceMemory LoadedEntry)
-abbrev SampleLog := List RTTSample.TraceEvent
-
 theorem sampleEqual (os : OS) :
     Quic.Baseline.Equal (RTTSample.ARM64.requirementsFor (sampleOS os)) := by
   cases os with
   | linux => exact RTTSample.ARM64.linux_equal
   | windows => exact RTTSample.ARM64.windows_equal
   | macos => exact RTTSample.ARM64.macos_equal
-
-def SampleRun (a : Invocation os) (s : Arm64.State) (es : SampleLog) (t : Arm64.State) :=
-  LoadedEntry (sampleOS os) (sampleLoad (a.calls (Call.sample.index os.profile))) s ∧
-    es = expectedTrace (a.b.child .rtt) s ∧
-    Fetched (RTTSample.ARM64.program (a.b.child .rtt)) s es t
-
-def sampleChildren (a : Invocation os) (rest : Children Arm64.State) : Children Arm64.State where
-  Log := Sum SampleLog rest.Log
-  run k s t := match k with
-    | .rtt => sampleRaw a.b s t
-    | _ => rest.run k s t
-  witness k s t log := match k,log with
-    | .rtt,.inl es => SampleRun a s es t
-    | .rtt,.inr _ => False
-    | _,.inl _ => False
-    | _,.inr es => rest.witness k s t es
 
 theorem sampleUniqueReturn {t u : Arm64.State} {b : Buffers}
     (h : sampleRaw b s t) (k : sampleRaw b s u) : t = u := by

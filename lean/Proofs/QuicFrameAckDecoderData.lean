@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckDecoderData
 import Proofs.QuicFrameAckDecoderRegions
 
 namespace Quic.FrameAck.Registered
@@ -17,10 +18,6 @@ set_option maxRecDepth 40000
 set_option maxHeartbeats 6000000
 
 variable {p : Profile} {b : Buffers} {l : Load p} {calls : Calls p}
-
-def decoderLoan (p : Profile) (b : Buffers) : Loan :=
-  ⟨Readable p b,Writable p b,Readable p b,
-    fun x => Executable p b x ∨ (tripleCode p b).Contains x,[]⟩
 
 namespace TripleSite
 variable (j : TripleSite)

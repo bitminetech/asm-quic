@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86LoopGate
 import Proofs.QuicFrameAckX86PairParsed
 import Proofs.QuicFrameAckX86Loop
 import Proofs.QuicFrameAckRestore
@@ -18,10 +19,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def loopGateLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+390,6,[(.read,cell os.profile b 8,8)]⟩,
-   ⟨b.entry+396,6,[]⟩]
 
 theorem loopGateScope (e : Loaded l a) : Scoped os.profile a.b (loopGateLog os a.b) := by
   have g := e.geometry

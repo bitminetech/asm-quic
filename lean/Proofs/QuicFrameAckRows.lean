@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRows
 import Proofs.QuicFrameAckWork
 import Proofs.QuicOnAckRanges
 
@@ -9,14 +10,6 @@ open Quic.HeapAlloc (Bytes)
 open Quic.HeapAlloc.Registered (inside_offset offset_nat)
 open Quic.Put24.Contract (Profile)
 open Quic.StreamFree.Registered (wordAt wordWritten wordPreserved written subvalid submem subinside)
-
-def rowOffset (i : Nat) := 128 + 16*i
-
-/-- The head of the parser accumulator is the last pair written. -/
-def rows : List Range → Slots
-  | [] => []
-  | r::rs => (rowOffset rs.length+8,BitVec.ofNat 64 r.largest) ::
-    (rowOffset rs.length,BitVec.ofNat 64 r.smallest) :: rows rs
 
 variable {p : Profile} {b : Buffers} {m t u : Bytes} {xs ys : Slots}
     {rs : List Range} {i : Nat} {r : Range}

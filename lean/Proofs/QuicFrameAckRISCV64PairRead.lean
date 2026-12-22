@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64PairRead
 import Proofs.QuicFrameAckRISCV64Empty
 import Proofs.QuicFrameAckRISCV64PairCall
 import Proofs.QuicFrameAckRISCV64PairSites
@@ -21,16 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-
-def extraReadLog (a : Invocation) (rest : Children RAMMachine) (cur : Address) (wire : Wire) :
-    List (Observation (decoderChildren a (spaceChildren a (singleChildren a (pairChildren a rest)))).Log) :=
-  (extraGuardLog a.b).map Observation.step ++
-    if wire.length = 0 then [] else
-      (extraStageLog a.b cur wire).map Observation.step ++
-        ([.step (callEvent a.b .extra),
-          .nested .pair (.inr (.inr (.inr (.inl (pairLog a.b wire)))))] ++
-         (extraStatusLog a.b).map Observation.step)
 
 theorem extraRead (e : Loaded l a) (d : PairGrant l a) (rest : Children RAMMachine)
     {q : Input} {u0 : RAMMachine} {cur last : Address} {m : Bytes} {wire : Wire} {xs ys : Slots}

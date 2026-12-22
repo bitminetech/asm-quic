@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64PairRun
 import Proofs.QuicFrameAckARM64PairReply
 
 namespace Quic.FrameAck.ARM64
@@ -19,20 +20,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Arm64.State}
 open Quic.StreamAdvance.ARM64 (bytes_address)
 open Quic.Vget (TraceEvent)
 open Quic.HeapAlloc (Bytes)
-
-def pairRun (a : Invocation os) (s t : Arm64.State) :=
-  SetLossTimer.RFC9002.First V2.ARM64.advance
-    (fun t => t.pc = resume a.b .extra) s t
-
-def pairWitness (a : Invocation os) (s t : Arm64.State) (es : List Vget.TraceEvent) :=
-  ∃ b : V2.ARM64.Call (pairOS os), b.s = s ∧ b.l = pairLoad os (a.calls (site os.profile)) ∧
-    V2.Registered.Witness (V2.ARM64.model (pairOS os)) b t es
-
-def pairChildren (a : Invocation os) (rest : Children Arm64.State) :=
-  withPair rest (pairRun a) (pairWitness a)
-
-def pairLog (p : Profile) (b : Buffers) (wire : Wire) :=
-  V2.ARM64.plan (key p b wire)
 
 theorem PairReady.execute (h : PairReady a s wire) (e : Loaded l a)
     (d : PairGrant l a) (z : SingleGrant a) (rest : Children Arm64.State)

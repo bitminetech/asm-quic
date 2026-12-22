@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64ByteState
 import Proofs.QuicFrameAckRISCV64ByteSites
 import Proofs.QuicFrameAckRounds
 
@@ -22,14 +23,6 @@ open Quic.Vget (relativeAddress)
 open Quic.Put24.Contract (Profile)
 variable {t : RAMMachine}
 variable {m : Bytes} {xs ys : Slots} {k : ReadKind} {cur last : Address} {wire : Wire} {i : Nat}
-
-def byteLog (k : ReadKind) (b : Buffers) (cur : Address) (i : Nat) : List Event :=
-  [⟨b.entry + BitVec.ofNat 64 (byteOffset k + 0),fetchWidth (address b.entry (byteOffset k + 0)) (byteOffset k + 0),[]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 4),fetchWidth (address b.entry (byteOffset k + 4)) (byteOffset k + 4),[(.read,relativeAddress cur i,1)]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 8),fetchWidth (address b.entry (byteOffset k + 8)) (byteOffset k + 8),[]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 12),fetchWidth (address b.entry (byteOffset k + 12)) (byteOffset k + 12),[(.write,relativeAddress (b.slot .linuxRV) i,1)]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 16),fetchWidth (address b.entry (byteOffset k + 16)) (byteOffset k + 16),[]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 18),fetchWidth (address b.entry (byteOffset k + 18)) (byteOffset k + 18),[]⟩]
 
 theorem byteScope (k : ReadKind) (e : Loaded l a)
     (seg : Segment a.b m cur last wire) (hi : i < (window k wire).length) :

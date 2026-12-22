@@ -1,8 +1,8 @@
+import Expected.QuicOnAckX86DetectionPath
 import Proofs.QuicOnAckX86ThroughDetect
 import Proofs.QuicOnAckX86DetectGate
 import Proofs.QuicOnAckX86TimingBound
 import Proofs.QuicOnAckTimingKeep
-
 
 namespace Quic.OnAck.X86_64
 open X86
@@ -21,11 +21,7 @@ open Quic.StreamFree.Registered (subvalid)
 
 variable {s : Cpu}
 
-
 open Quic.DetectLoss.Registered (Ring)
-
-def detectCharge {α : Type} (charge : α → Nat) :=
-  sampleCharge (Sum.elim DetectLoss.Machine.X86_64.count charge)
 
 def detectionTrace (α : Type) (a : Invocation os) (log : DetectLog) : DetectTrace α :=
   (detectGateLog os.profile a.b).map Observation.step ++

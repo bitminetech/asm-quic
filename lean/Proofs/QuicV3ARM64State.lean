@@ -1,3 +1,4 @@
+import Expected.QuicV3ARM64State
 import Proofs.QuicV3ARM64Memory
 
 namespace Quic.V3.ARM64
@@ -13,23 +14,6 @@ variable {os : OS} {s t u : State} {es : List Obs} {c : Call os}
 
 open Quic.StreamDropRx.ARM64 (MemoryFrame)
 open Quic.Lookup.ARM64 (header reg)
-
-
-def blocks (a : Args) : Blocks where
-  enter := [load a 0 a.bounds 8, load a 4 (a.bounds+8) 8, ev a 8]
-  empty := [ev a 12, ev a 16, ev a 112, ev a 116]
-  short := fun i => [ev a 12, ev a 16, load a 20 (a.byte i) 1, ev a 24, ev a 28, ev a 32, ev a 36, ev a 40, ev a 44, ev a 112, ev a 116]
-  lead := fun i => [ev a 12, ev a 16, load a 20 (a.byte i) 1, ev a 24, ev a 28, ev a 32, ev a 36, ev a 40, ev a 44, ev a 48, ev a 52, ev a 56]
-  more := fun i => [ev a 60, ev a 64, load a 68 (a.byte i) 1, ev a 72, ev a 76, ev a 80]
-  store := fun j => [ev a 60, ev a 64, putWord a 84 j, ev a 88, ev a 92, ev a 96]
-  finish := [putWord a 100 3, ev a 104, ev a 108]
-  setupBound := by simp
-  failBound := by simp
-  shortBound := by intro;simp
-  leadBound := by intro;simp
-  moreBound := by intro;simp
-  storeBound := by intro;simp
-  finishBound := by simp
 
 abbrev width (c : Call os) (i : Nat) := span c.s.mem.read8 c.d.a.packet i
 abbrev acc (c : Call os) (i j : Nat) := Vget.accumulator c.s.mem.read8 (c.d.a.byte i) j

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Step
 import Proofs.QuicHeapAllocRISCV64Step
 import Proofs.QuicFrameAckRoute
 import Proofs.QuicFrameAckRISCV64Bytes
@@ -23,8 +24,6 @@ set_option maxHeartbeats 3000000
 set_option linter.unusedSimpArgs false
 
 open Quic.HeapFree.RISCV64 (Condition branch_effect jump)
-
-def address (base : Address) (off : Nat) : Address := base + BitVec.ofNat 64 off
 
 def stage (base : Address) (off : Nat) (s : RAMMachine) : RAMMachine :=
   put s .nextPC (address base off + BitVec.ofNat 64 (instructionWidth off))

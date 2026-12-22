@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86PairRead
 import Proofs.QuicFrameAckX86Empty
 import Proofs.QuicFrameAckX86PairCall
 import Proofs.QuicFrameAckX86PairSites
@@ -17,16 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-
-def extraReadLog (a : Invocation os) (rest : Children Cpu) (cur : Address) (wire : Wire) :
-    List (Observation (decoderChildren a (spaceChildren a (singleChildren a (pairChildren a rest)))).Log) :=
-  (extraGuardLog os a.b).map Observation.step ++
-    if wire.length = 0 then [] else
-      (extraStageLog os a.b cur wire).map Observation.step ++
-        ([.step (callEvent os.profile a.b .extra),
-          .nested .pair (.inr (.inr (.inr (.inl (pairLog os.profile a.b wire)))))] ++
-         (extraStatusLog os a.b).map Observation.step)
 
 theorem extraRead (e : Loaded l a) (d : PairGrant l a) (z : SingleGrant a) (rest : Children Cpu)
     {q : Input} {u0 : Cpu} {cur last : Address} {m : Bytes} {wire : Wire} {xs ys : Slots}

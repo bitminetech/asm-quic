@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64PairGuest
 import Proofs.QuicFrameAckPairOutside
 import Proofs.QuicFrameAckRISCV64SingleCall
 import Proofs.QuicV2RISCV64Equal
@@ -34,14 +35,6 @@ structure PairReady (a : Invocation) (s : RAMMachine) (wire : Wire) : Prop where
   output : HasWord s 12 (arg .linuxRV a.b 24)
   size : mappedBytes (mapping a s) (arg .linuxRV a.b 16) 8 = clipped .extra wire
   data : Stores (mappedRead a.physical s) (a.b.slot .linuxRV) (window .extra wire)
-
-def pairSaved (s : RAMMachine) (i : Nat) : Address :=
-  [reg s .x1,reg s .x8,reg s .x9,reg s .x18,reg s .x19,reg s .x20,reg s .x21,reg s .x22,reg s .x23,reg s .x24,reg s .x25,reg s .x26,reg s .x27][i]!
-
-def pairGuest (a : Invocation) (s : RAMMachine) : Guest :=
-  ⟨a.calls (PairCall.site .linuxRV),s,childSP .linuxRV a.b,a.b.slot .linuxRV,
-    arg .linuxRV a.b 16,arg .linuxRV a.b 24,pairSaved s,a.physical,
-    PairCall.loan .linuxRV a.b a.executable,reg s .mstatus,0x0013⟩
 
 theorem pairBase (e : Loaded l a) (s : RAMMachine) :
     (pairGuest a s).base = a.b.child .pair := (Call.extra.target e.located).symm

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64ThroughSpace
 import Proofs.QuicFrameAckSpaceChoice
 import Proofs.QuicFrameAckARM64HeaderCases
 import Proofs.QuicFrameAckARM64BeforeSpace
@@ -15,17 +16,9 @@ open Quic.StreamAdvance.ARM64 (MemoryFrame)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 8000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os}
-
-def selectedLog (a : Invocation os) (x : Packet) (rest : Children Arm64.State) :
-    List (Observation (decoderChildren a (spaceChildren a rest)).Log) :=
-  checkedLog a x (spaceChildren a rest) ++
-    ((beforeSpaceLog os a.b).map Observation.step ++
-      [.step (callEvent a.b .choose),
-       .nested .space (.inr (.inl (pnTrace os.profile a.b (selectSpace x.q))))])
 
 theorem throughSpace (e : Loaded l a) (d : DecoderLease a) (z : SpaceImage a) {x : Packet}
     (valid : x.Valid a.b (bytes a.initial.mem)) (rest : Children Arm64.State)

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64RowLocate
 import Proofs.QuicFrameAckRISCV64RowCheck
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64PairSites
@@ -21,10 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def rowLocateLog (b : Buffers) : List Event :=
-  [⟨address b.entry 378,fetchWidth (address b.entry 378) 378,[]⟩,
-   ⟨address b.entry 382,fetchWidth (address b.entry 382) 382,[]⟩]
 
 theorem rowLocateScope (e : Loaded l a) : Scoped .linuxRV a.b (rowLocateLog a.b) := by
   have g := e.geometry

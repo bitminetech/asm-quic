@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckPairData
 import Proofs.QuicFrameAckPairRegions
 import Proofs.QuicV2Decode
 
@@ -11,15 +12,6 @@ open Quic.TPRead (Stores)
 
 variable {p : Profile} {b : Buffers} {wire : Wire} {l : Load p} {calls : Calls p}
   {read : Address → BitVec 8}
-
-def widthAt (bs : Wire) (i : Nat) : Nat :=
-  if hi : i < bs.length then 2 ^ (bs[i].toBitVec.toNat / 64) else 0
-
-def key (p : Profile) (b : Buffers) (wire : Wire) : Public :=
-  let bs := window .extra wire
-  let a := widthAt bs 0
-  ⟨b.child .pair,b.child .single,b.entry + BitVec.ofNat 64 (Call.extra.next p),
-    childSP p b,b.slot p,arg p b 16,arg p b 24,clipped .extra wire,a,widthAt bs a⟩
 
 theorem length (wire : Wire) :
     (clipped .extra wire).toNat = (window .extra wire).length := by

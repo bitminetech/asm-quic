@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckSingleSlots
 import Proofs.QuicFrameAckDecoderRegions
 import Proofs.QuicTPReadOperands
 
@@ -9,9 +10,6 @@ open Quic.StreamFree.Registered (subvalid subinside submem)
 open Quic.HeapAlloc.Registered (offset_nat)
 open Quic.Put24.Contract (Profile)
 open Quic.Vget (AlignedExtent Apart relativeAddress)
-
-def Buffers.slot (b : Buffers) (p : Profile) : Address :=
-  b.fp p + BitVec.ofNat 64 (sharedOffset p)
 
 variable {p : Profile} {b : Buffers}
 

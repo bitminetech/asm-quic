@@ -1,3 +1,4 @@
+import Expected.QuicOnAckGoneNode
 import Proofs.QuicOnAckRingView
 import Proofs.QuicOnAckGonePerm
 import Proofs.QuicOnAckBatchMark
@@ -11,14 +12,6 @@ open Quic.HeapAlloc.Registered (offset_nat offset_in inside_offset)
 open Quic.StreamFree.Registered (wordAt subvalid)
 open Quic.Put24.Contract (Profile)
 open Quic.RecordGone (readLE Inside)
-
-def arenaBytes (b : Buffers) (m : Bytes) : Bytes := fun i => m (b.arena.toNat+i)
-
-structure NodeTable (b : Buffers) (m : Bytes) : Prop where
-  size : readLE (arenaBytes b m) 0 8 = b.extent
-  table : Inside b.extent (readLE (arenaBytes b m) 912 8) (2520 * readLE (arenaBytes b m) 920 8)
-  index : ∃ i < readLE (arenaBytes b m) 920 8, b.conn = readLE (arenaBytes b m) 912 8 + 2520*i
-  live : readLE (arenaBytes b m) (b.conn+4) 4 = 1
 
 variable {p : Profile} {b : Buffers} {m t : Bytes} {slots : List (Nat × Address)}
   {r : Ring} {i n d w : Nat}

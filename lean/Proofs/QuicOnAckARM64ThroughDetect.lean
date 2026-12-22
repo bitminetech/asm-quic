@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64ThroughDetect
 import Proofs.QuicOnAckARM64ThroughSample
 import Proofs.QuicOnAckARM64DetectShown
 import Proofs.QuicOnAckARM64PrepareDetect
@@ -19,10 +20,7 @@ open Quic.StreamFree.Registered (subvalid)
 open Arm64
 variable {s : Arm64.State}
 
-
 open Quic.DetectLoss.Registered (Ring)
-
-abbrev DetectTrace (α : Type) := SampleTrace (Sum DetectLog α)
 
 def detectRoute (α : Type) (a : Invocation os) (log : DetectLog) : DetectTrace α :=
   [Observation.step (callEvent a.b .detect),.nested .detect (.inr (.inr (.inr (.inr (.inl log)))))]

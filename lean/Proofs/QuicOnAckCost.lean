@@ -1,3 +1,4 @@
+import Expected.QuicOnAckCost
 import Expected.QuicOnAckExecution
 import Proofs.QuicOnAckRound
 
@@ -17,7 +18,5 @@ theorem costSteps (charge : α → Nat) (xs : List Event) :
   | cons x xs ih =>
     change 1 + cost charge (xs.map Observation.step) = xs.length + 1
     rw [ih,Nat.add_comm]
-
-def visitLimit (b : Buffers) (rs : List Range) := 80 + 12*rs.length + budgetGone b
 
 end Quic.OnAck.Registered

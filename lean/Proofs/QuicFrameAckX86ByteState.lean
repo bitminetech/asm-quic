@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86ByteState
 import Proofs.QuicFrameAckX86ByteSites
 import Proofs.QuicFrameAckRounds
 import Proofs.QuicTPWriteX86Byte
@@ -23,13 +24,6 @@ open Quic.Vget (relativeAddress)
 open Quic.TPWrite.X86_64 (byteRead)
 variable {t : Cpu}
 variable {m : Bytes} {xs ys : Slots} {k : ReadKind} {cur last : Address} {wire : Wire} {i : Nat}
-
-def byteLog (k : ReadKind) (p : Profile) (b : Buffers) (cur : Address) (i : Nat) : List Event :=
-  [⟨b.entry + BitVec.ofNat 64 (byteOffset k + 0),4,[(.read,relativeAddress cur i,1)]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 4),5,[(.write,relativeAddress (b.slot p) i,1)]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 9),3,[]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 12),3,[]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 15),2,[]⟩]
 
 theorem byteScope (k : ReadKind) (e : Loaded l a)
     (seg : Segment a.b m cur last wire) (hi : i < (window k wire).length) :

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Start
 import Proofs.QuicFrameAckX86Fetch
 import Proofs.QuicFrameAckScope
 import Proofs.QuicTPWriteX86Scalar
@@ -12,8 +13,6 @@ open Quic.TPWrite.X86_64 (op53 op53_eq)
 
 set_option maxRecDepth 30000
 set_option maxHeartbeats 3000000
-
-def firstEvent (b : Buffers) : Event := ⟨b.entry,1,[(.write,b.sp - 8,8)]⟩
 
 theorem first {p : Profile} {b : Buffers} {s : Cpu}
     (g : Geometry p b) (sz : (b.code p).size = 789) (frameSize : frame p = 216)

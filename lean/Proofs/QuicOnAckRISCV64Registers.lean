@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64Registers
 import Expected.QuicOnAckRISCV64Platform
 import Proofs.QuicHeapFreeRISCV64
 import Proofs.RISCV64Resident
@@ -23,43 +24,6 @@ def ValidReg (n : Nat) : Prop :=
   n = 1 ∨ n = 2 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 8 ∨ n = 9 ∨
   n = 10 ∨ n = 11 ∨ n = 12 ∨ n = 13 ∨ n = 14 ∨ n = 15 ∨ n = 16 ∨ n = 17 ∨ n = 18 ∨ n = 19 ∨ n = 20 ∨ n = 21 ∨
   n = 22 ∨ n = 23 ∨ n = 24 ∨ n = 25 ∨ n = 26 ∨ n = 27 ∨ n = 28 ∨ n = 29 ∨ n = 30 ∨ n = 31
-
-def xreg : Nat → Register
-  | 2 => .x2
-  | 5 => .x5
-  | 6 => .x6
-  | 7 => .x7
-  | 8 => .x8
-  | 9 => .x9
-  | 10 => .x10
-  | 11 => .x11
-  | 12 => .x12
-  | 13 => .x13
-  | 14 => .x14
-  | 15 => .x15
-  | 16 => .x16
-  | 17 => .x17
-  | 18 => .x18
-  | 19 => .x19
-  | 20 => .x20
-  | 21 => .x21
-  | 22 => .x22
-  | 23 => .x23
-  | 24 => .x24
-  | 25 => .x25
-  | 26 => .x26
-  | 27 => .x27
-  | 28 => .x28
-  | 29 => .x29
-  | 30 => .x30
-  | 31 => .x31
-  | _ => .x1
-
-private theorem xreg_word (n : Nat) : RegisterType (xreg n) = Address := by
-  unfold xreg
-  split <;> rfl
-
-def word (n : Nat) (v : Address) : RegisterType (xreg n) := cast (xreg_word n).symm v
 
 set_option linter.unusedSimpArgs false
 

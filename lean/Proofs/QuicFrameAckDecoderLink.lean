@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckDecoderLink
 import Expected.QuicFrameAckRegions
 import Proofs.QuicFrameAckBranch
 import Proofs.QuicFrameAckWork
@@ -19,19 +20,6 @@ open Quic.TPRead.Registered (readsImage)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 6000000
 
-inductive TripleSite where
-  | header
-  | ecn
-  deriving DecidableEq
-
-def tripleCode (p : Profile) (b : Buffers) : Region :=
-  ⟨b.child .triple,(V3.Linked.text p).length⟩
-
-structure TripleCode (p : Profile) (b : Buffers) : Prop where
-  valid : (tripleCode p b).Valid
-  apart : (b.code p).Disjoint (tripleCode p b)
-  fixed : ∀ x, (tripleCode p b).Contains x → untouched p b x
-
 theorem loadedWindow {d : Nat} {text window : List UInt8} {v : Address} {read : Address → BitVec 8}
     (image : readsImage read v text) (eq : window = (text.drop d).take window.length) :
     readsImage read (v + BitVec.ofNat 64 d) window := by
@@ -48,29 +36,11 @@ theorem loadedWindow {d : Nat} {text window : List UInt8} {v : Address} {read : 
 
 namespace TripleSite
 
-def call : TripleSite → Call
-  | .header => .header
-  | .ecn => .ecn
-
 def edge (j : TripleSite) (p : Profile) : Incoming :=
   (V3.Linked.sites p)[match j with | .header => 1 | .ecn => 2]'(by cases p <;> cases j <;> decide)
 
 def sourceOff (j : TripleSite) (p : Profile) :=
   j.call.offset p - (j.edge p).prefixBytes.length
-
-def args (j : TripleSite) (p : Profile) (b : Buffers) (i : Nat) : V3.Args where
-  entry := b.child .triple
-  ret := b.entry + BitVec.ofNat 64 (j.call.next p)
-  sp := childSP p b
-  packet := b.packet
-  bounds := match j with
-    | .header => b.request + 24
-    | .ecn => scratchAt p b 0
-  output := match j with
-    | .header => workAt b 64
-    | .ecn => scratchAt p b 16
-  first := i
-  stop := b.stop
 
 variable (j : TripleSite) {p : Profile} {b : Buffers} {l : Load p} {calls : Calls p}
 

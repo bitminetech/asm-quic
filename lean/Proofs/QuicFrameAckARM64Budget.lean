@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Budget
 import Proofs.QuicFrameAckCosts
 import Proofs.QuicFrameAckARM64Total
 import Proofs.QuicFrameAckRestore
@@ -19,13 +20,6 @@ open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
 
 open Quic.OnAck.Registered (Batch)
-
-abbrev Trace := List (Observation (Nested RecoveryTrace))
-
-def charge := chargeNested (OnAck.Registered.cost Quic.OnAck.ARM64.charge)
-
-def budget (z : Recovery a) (x : Packet) (d : Batch) (loss : DetectLoss.Expected.Input) :=
-  cost charge (plan z x []) + d.budget os.profile z.b loss
 
 variable {x : Packet} {d : Batch} {loss : DetectLoss.Expected.Input}
     {delay prior count : Nat} {rs : List Range} {wire : Wire} {s : Arm64.State}

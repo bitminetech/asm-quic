@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Reject
 import Proofs.QuicFrameAckRISCV64Walk
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64PairSites
@@ -28,12 +29,6 @@ def Failed (a : Invocation) (x : Packet) (out : Outcome) (t : RAMMachine) : Prop
   wordAt (bytes a t) (a.b.result+8) = errorCode out ∧
   (∀ v : Address, a.b.state.Contains v → bytes a t v.toNat = bytes a a.initial v.toNat) ∧
   (∀ v : Address, untouched .linuxRV a.b v → bytes a t v.toNat = bytes a a.initial v.toNat)
-
-def failedShort (b : Buffers) :=
-  (truncLog b ++ (resultLog b ++ restoreLog b))
-
-def failedRange (b : Buffers) :=
-  (malformedLog b ++ (positionLog b ++ (resultLog b ++ restoreLog b)))
 
 variable {x : Packet} {s : RAMMachine}
 

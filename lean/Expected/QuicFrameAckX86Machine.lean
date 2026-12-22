@@ -1,9 +1,5 @@
 import Expected.QuicFrameAckMachine
-import Proofs.QuicFrameAckX86Budget
-import Proofs.QuicV2X86_64Equal
-import Proofs.QuicV3X86_64Equal
-import Proofs.QuicVgetX86_64Baseline
-import Proofs.QuicOnAckX86Equal
+import Expected.QuicFrameAckX86Budget
 
 noncomputable section
 namespace Quic.FrameAck.X86_64

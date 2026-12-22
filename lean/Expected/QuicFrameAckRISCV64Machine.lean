@@ -1,9 +1,5 @@
 import Expected.QuicFrameAckMachine
-import Proofs.QuicFrameAckRISCV64Budget
-import Proofs.QuicV2RISCV64Equal
-import Proofs.QuicV3RISCV64Equal
-import Proofs.QuicVgetRISCV64Baseline
-import Proofs.QuicOnAckRISCV64Equal
+import Expected.QuicFrameAckRISCV64Budget
 
 noncomputable section
 namespace Quic.FrameAck.RISCV64

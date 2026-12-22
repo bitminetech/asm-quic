@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64ThroughEcn
 import Proofs.QuicFrameAckARM64EcnBack
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64PairSites
@@ -24,17 +25,6 @@ structure Publish (a : Invocation os) (x : Packet) (delay prior : Nat)
     (rows rs ++ retained x delay)
   cursor : reg t 20 = pointer a.b x wire
   count : reg t 26 = BitVec.ofNat 64 rs.length
-
-def ecnLog (a : Invocation os) (x : Packet) (wire : Wire) (rest : Children Arm64.State) :
-    List (Observation (decoderChildren a rest).Log) :=
-  (ecnTestLog os a.b).map Observation.step ++
-    if x.ecn then
-      ecnCallLog a (packetIndex x wire) wire rest ++
-        ((ecnCheck a.b).map Observation.step ++
-          match triple wire with
-          | none => []
-          | some _ => (ecnBackLog os a.b).map Observation.step)
-    else []
 
 theorem throughEcn (e : Loaded l a) (d : DecoderLease a) {x : Packet}
     (valid : x.Valid a.b (bytes a.initial.mem)) (rest : Children Arm64.State)

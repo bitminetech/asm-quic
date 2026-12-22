@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64GrowthExecute
 import Proofs.QuicOnAckARM64GrowthCore
 
 namespace Quic.OnAck.ARM64
@@ -19,33 +20,14 @@ variable {m : Bytes}
 
 variable {slots : List (Nat × Address)} {row : Receipt}
 
-
 open CCAckedRFC.ARM64 (expectedTrace NormalReturn referenceMemory LoadedEntry)
 open CCAcked.ARM64 (Fetched)
-abbrev GrowthLog := List CCAcked.TraceEvent
-
 theorem growthEqual (os : OS) :
     Quic.Baseline.Equal (CCAckedRFC.ARM64.requirementsFor (growthOS os)) := by
   cases os with
   | linux => exact CCAckedRFC.ARM64.linux_equal
   | windows => exact CCAckedRFC.ARM64.windows_equal
   | macos => exact CCAckedRFC.ARM64.macos_equal
-
-def GrowthRun (a : Invocation os) (s : Arm64.State) (es : GrowthLog) (t : Arm64.State) :=
-  LoadedEntry (growthOS os) (growthLoad (a.calls (Call.grow.index os.profile))) s ∧
-    es = expectedTrace (a.b.child .growth) s ∧
-    Fetched (CCAckedRFC.ARM64.program (a.b.child .growth)) s es t
-
-def growthChildren (a : Invocation os) (rest : Children Arm64.State) : Children Arm64.State where
-  Log := Sum GrowthLog rest.Log
-  run k s t := match k with
-    | .growth => growthRaw a.b s t
-    | _ => rest.run k s t
-  witness k s t log := match k,log with
-    | .growth,.inl es => GrowthRun a s es t
-    | .growth,.inr _ => False
-    | _,.inl _ => False
-    | _,.inr es => rest.witness k s t es
 
 theorem growthUniqueReturn {t u : Arm64.State} {b : Buffers}
     (h : growthRaw b s t) (k : growthRaw b s u) : t = u := by

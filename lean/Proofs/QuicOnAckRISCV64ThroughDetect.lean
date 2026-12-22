@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64ThroughDetect
 import Proofs.QuicOnAckRISCV64ThroughSample
 import Proofs.QuicOnAckRISCV64DetectShown
 import Proofs.QuicOnAckRISCV64PrepareDetect
@@ -21,10 +22,7 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
 
-
 open Quic.DetectLoss.Registered (Ring)
-
-abbrev DetectTrace (α : Type) := SampleTrace (Sum DetectLog α)
 
 def detectRoute (α : Type) (a : Invocation) (log : DetectLog) : DetectTrace α :=
   [Observation.step (callEvent a.b .detect),.nested .detect (.inr (.inr (.inr (.inr (.inl log)))))]

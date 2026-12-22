@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64GapGuard
 import Proofs.QuicFrameAckARM64LoopGate
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64PairSites
@@ -17,13 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def gapGuardLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+432,4,[]⟩,
-   ⟨b.entry+436,4,[(.read,cell os.profile b 120,16)]⟩,
-   ⟨b.entry+440,4,[]⟩,
-   ⟨b.entry+444,4,[]⟩,
-   ⟨b.entry+448,4,[]⟩]
 
 theorem gapGuardScope (e : Loaded l a) : Scoped os.profile a.b (gapGuardLog os a.b) := by
   have g := e.geometry

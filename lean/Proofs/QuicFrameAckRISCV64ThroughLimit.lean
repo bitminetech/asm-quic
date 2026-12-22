@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64ThroughLimit
 import Proofs.QuicFrameAckRISCV64FirstLimit
 import Proofs.QuicFrameAckFirstResult
 import Proofs.QuicFrameAckRISCV64FirstSites
@@ -21,10 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-
-def limitedLog (a : Invocation) (x : Packet) (delay : Nat) (suffix : Wire) (rest : Children RAMMachine) :=
-  throughFirstLog a x delay suffix rest ++ (firstLimitLog a.b).map Observation.step
 
 theorem throughLimit (e : Loaded l a) (d : DecoderLease a) (z : SpaceImage a) (v : SingleGrant a)
     {x : Packet} (valid : x.Valid a.b (bytes a a.initial)) (endOK : EndValid a.b)

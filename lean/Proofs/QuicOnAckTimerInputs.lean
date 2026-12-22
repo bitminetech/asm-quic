@@ -1,3 +1,4 @@
+import Expected.QuicOnAckTimerInputs
 import Proofs.QuicOnAckTimerLayout
 import Proofs.QuicOnAckMaximum
 import Proofs.QuicOnLossTimerTimerInputs
@@ -14,30 +15,6 @@ open Quic.OnLossTimer.Registered (publicSlots public_slot_bounds timer_slots tim
 
 variable {pr : Profile} {p : Buffers} {mem : Bytes} {v : Address}
 
-theorem Geometry.timer_read (g : Geometry pr p) (h : v ∈ readSlots p.connection) :
-    inside p.state v 8 ∧ v.toNat % 8 = 0 := by
-  obtain ⟨i,bound,align,rfl⟩ := timer_slot h
-  exact ⟨g.connHit bound (by decide),g.connAligned bound align⟩
-
-def timerLease (g : Geometry pr p) : BufferLease p.connection p.clock where
-  readable := p.state.Contains
-  exclusivelyWritable := p.state.Contains
-  connExtent := g.sampleState
-  clockExtent := ⟨g.clockAligned,subvalid g.state g.clockAccess⟩
-  separate := g.clockApart
-  reads := by
-    intro v hv j hj
-    rcases List.mem_cons.mp hv with rfl|h
-    · exact offset_in g.state g.clockAccess hj
-    · exact offset_in g.state (g.timer_read (List.mem_append_left _ h)).1 hj
-  readsRFC := fun _ hv _ hj => offset_in g.state (g.timer_read hv).1 hj
-  writeTimer := fun _ hj =>
-    offset_in g.state (g.connHit (d := 2304) (n := 8) (by decide) (by decide)) hj
-
-def timers (p : Buffers) (m : Bytes) := inputsAt (wordAt m) p.connection p.clock
-
-def View (p : Buffers) (mem m : Bytes) := ∀ v : Address, p.state.Contains v → mem v.toNat = m v.toNat
-
 theorem Installed.view {m : Bytes} {slots} (bank : Installed pr p m mem slots) (g : Geometry pr p) :
     View p mem m := fun _ hit => bank.arena g hit
 
@@ -49,10 +26,6 @@ theorem timer_inputs (g : Geometry pr p) {m : Bytes} (v : View p mem m)
   · intro i h
     have hit := g.connHit (d := i) (n := 8) (public_slot_bounds h).1 (by decide)
     exact (agreement _ hit).trans (sameWord g.state hit v)
-
-def timerValue (p : Buffers) (m : Bytes) := (SetLossTimer.RFC9002.reference (timers p m)).2
-def rearmed (p : Buffers) (m : Bytes) :=
-  written m (p.connection + 2304) (timerValue p m)
 
 theorem Geometry.timerWord (g : Geometry pr p) : inside p.state (p.connection + 2304) 8 :=
   g.connHit (d := 2304) (n := 8) (by decide) (by decide)
@@ -66,8 +39,6 @@ def timerWrite (p : Profile) (b : Buffers) (v : Address) :=
 
 theorem timer_allowed {v} (h : timerWrite pr b v) : Writable pr b v :=
   h.elim Or.inl (fun st => .inr st.1)
-
-
 
 theorem Installed.timer {before after : Bytes} {slots} (bank : Installed pr b m mem slots)
     (g : Geometry pr b)

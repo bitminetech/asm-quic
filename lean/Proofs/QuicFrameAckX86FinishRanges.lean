@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86FinishRanges
 import Proofs.QuicFrameAckX86RecoveryFinish
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86PairSites
@@ -20,26 +21,11 @@ open Quic.StreamFree.Registered (subvalid wordAt)
 
 open Quic.OnAck.Registered (Batch)
 
-def completionLog (z : Recovery a) (out : Outcome) (es : RecoveryTrace) :
-    List (Observation (children z).Log) :=
-  match out with
-  | .ack _ _ => recoveryLog z es
-  | _ => []
-
 def Concluded (z : Recovery a) (x : Packet) (d : Batch) (loss : DetectLoss.Expected.Input)
     (es : RecoveryTrace) (t : Cpu) : Prop :=
   match x.result with
   | .ack _ q => RecoveryProof z d loss q es ∧ Recovered z x d loss q t
   | out => es = [] ∧ Failed a x out t
-
-def exitLog (z : Recovery a) (x : Packet) : RangeExit → List (Observation (children z).Log)
-  | .short => (failedShort os a.b).map Observation.step
-  | .invalid _ => (failedRange os a.b).map Observation.step
-  | .complete _ _ wire =>
-    ecnLog a x wire (spaceChildren a (singleChildren a (pairChildren a (recoveryChildren z)))) ++
-      match (if x.ecn then decodeECN wire else some wire) with
-      | none => (failedShort os a.b).map Observation.step
-      | some _ => []
 
 variable {x : Packet} {d : Batch} {loss : DetectLoss.Expected.Input}
     {delay prior count : Nat} {rs : List Range} {wire : Wire} {s : Cpu}

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64ByteSites
 import Proofs.QuicFrameAckARM64FirstSites
 import Proofs.QuicFrameAckARM64PairSites
 import Proofs.QuicFrameAckRounds
@@ -15,13 +16,6 @@ set_option maxHeartbeats 3000000
 set_option linter.unusedSimpArgs false
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s : Arm64.State}
-
-
-def byteIndex : ReadKind → Nat
-  | .first => 56
-  | .extra => 93
-
-def byteOffset (k : ReadKind) := 4 * byteIndex k
 
 def byte0 (s : Arm64.State) : Arm64.State :=
   {s with regs := s.regs.write 6 ((s.mem.read8 (reg s 0+reg s 5)).setWidth 64),pc := s.pc+4}

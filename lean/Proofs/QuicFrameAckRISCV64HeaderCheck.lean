@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64HeaderCheck
 import Proofs.QuicFrameAckRISCV64ThroughHeader
 import Proofs.QuicFrameAckRISCV64DelaySites
 
@@ -18,13 +19,9 @@ open Quic.Lookup (atByte)
 set_option maxRecDepth 30000
 set_option maxHeartbeats 8000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {l : Load .linuxRV} {a : Invocation}
-
-def headerCheck (b : Buffers) : List Quic.HeapFree.Registered.Event :=
-  [⟨address b.entry 80,fetchWidth (address b.entry 80) 80,[]⟩]
 
 theorem checkScope (e : Loaded l a) : Scoped .linuxRV a.b (headerCheck a.b) := by
   have fw : 0 < fetchWidth (address a.b.entry 80) 80 ∧ fetchWidth (address a.b.entry 80) 80 ≤ 4 := by

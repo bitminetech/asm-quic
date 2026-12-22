@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64SampleStop
 import Proofs.QuicOnAckStops
 import Proofs.QuicRTTSampleRISCV64Baseline
 
@@ -11,8 +12,6 @@ open Quic.RTTSample.RISCV64 (Fetched expectedTrace)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 6000000
 
-def sampleRet (b : Baseline.Address) := relativeAddress b 180
-
 theorem sampleStops (c : RTTSample.RISCV64.Context) :
     StopsAt (sampleRet c.p.base) (expectedTrace c) := by
   unfold sampleRet expectedTrace
@@ -25,10 +24,6 @@ theorem sampleStops (c : RTTSample.RISCV64.Context) :
     | apply BeforeRet.choose
     | refine BeforeRet.single (by decide) ?_
     | exact BeforeRet.nil
-
-def sampleRaw (b : Buffers) (s t : RAMMachine) : Prop :=
-  ∃ es, StopsAt (sampleRet (b.child .rtt)) es ∧
-    Fetched (b.child .rtt) s es t
 
 theorem sampleUnique {b : Baseline.Address} {s t u : RAMMachine} {es fs : List TraceEvent}
     (left : Fetched b s es t)

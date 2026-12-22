@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64SingleTrace
 import Proofs.QuicFrameAckARM64SingleEntry
 import Proofs.QuicFrameAckARM64Launch
 import Proofs.QuicFrameAckSingleBinding
@@ -26,13 +27,6 @@ open Quic.TPRead.Registered (Before before_append before_cons before_nil before_
 open Arm64
 variable {t : Arm64.State}
 variable {m : Bytes} {cur last : Address} {wire : Wire} {i : Nat}
-
-def varintLog (p : Profile) (b : Buffers) (wire : Wire) : List Quic.Vget.TraceEvent :=
-  let base := b.child .single
-  let pure (off : Nat) : Quic.Vget.TraceEvent := (relativeAddress base off, none, none)
-  Quic.Vget.path base (b.slot p) (arg p b 8) (arg p b 16) (count wire) (Quic.TPRead.width wire)
-    0 [4] 8 [12, 16, 20, 24, 28] [pure 80, pure 84]
-    32 [36, 40] ([44, 48], []) 52 [56, 60, 64] 68 [pure 72, pure 76]
 
 theorem varintLog_public (p : Profile) (b : Buffers) (u v : Wire)
     (length : u.length = v.length) (head : Quic.TPRead.width u = Quic.TPRead.width v) :

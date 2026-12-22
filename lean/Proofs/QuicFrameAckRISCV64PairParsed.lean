@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64PairParsed
 import Proofs.QuicFrameAckRISCV64PairRead
 import Proofs.QuicFrameAckRISCV64Advance
 import Proofs.QuicFrameAckPop
@@ -22,13 +23,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-
-def extraParsedLog (a : Invocation) (rest : Children RAMMachine) (cur : Address) (wire : Wire) :=
-  extraReadLog a rest cur wire ++
-    ((match V2.reference wire with
-      | .error _ => extraEmptyLog a.b
-      | .ok _ => extraAdvanceLog a.b) ++ extraPointerLog a.b).map Observation.step
 
 theorem extraParsed (e : Loaded l a) (d : PairGrant l a) (rest : Children RAMMachine)
     {q : Input} {u0 : RAMMachine} {cur last : Address} {m : Bytes} {wire : Wire} {xs ys : Slots}

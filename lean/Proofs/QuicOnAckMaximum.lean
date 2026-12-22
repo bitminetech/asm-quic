@@ -1,3 +1,4 @@
+import Expected.QuicOnAckMaximum
 import Proofs.QuicOnAckSpaceLink
 import Proofs.QuicOnAckFields
 
@@ -12,10 +13,6 @@ open Quic.StreamFree.Registered (subvalid wordAt subinside written wordPreserved
 
 variable {p : Profile} {b : Buffers} {m t u : Bytes} {slots : List (Nat × Address)}
     {d : Nat} {v w : Address}
-
-def SpaceID.ptr (k : SpaceID) (b : Buffers) := b.connection + k.offset
-def largest (b : Buffers) (m : Bytes) := wordAt m (b.ranges+8)
-def prior (b : Buffers) (m : Bytes) (k : SpaceID) := wordAt m (k.ptr b+16)
 
 theorem Geometry.rangeHit (g : Geometry p b) (fit : d+8 ≤ b.rangeExtent) :
     inside b.pairs (b.ranges + BitVec.ofNat 64 d) 8 :=

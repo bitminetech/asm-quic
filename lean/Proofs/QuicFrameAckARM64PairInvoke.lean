@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64PairInvoke
 import Proofs.QuicFrameAckARM64PairEntry
 
 namespace Quic.FrameAck.ARM64
@@ -15,9 +16,6 @@ set_option maxRecDepth 50000
 set_option maxHeartbeats 5000000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Arm64.State} {wire : Wire}
-
-def pairLoad (os : OS) : Load os.profile → Load (pairOS os).profile := by
-  cases os <;> exact id
 
 def pairPublic (a : Invocation os) (s : Arm64.State) :=
   V2.Registered.publicKey (a.calls (site os.profile)) s.sp (V2.ARM64.entryWire s) (V2.ARM64.entryCount s)

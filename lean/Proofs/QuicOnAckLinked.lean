@@ -1,3 +1,4 @@
+import Expected.QuicOnAckLinkedFacts
 import Expected.QuicOnAckLinked
 import Expected.QuicSpaceImages
 import Expected.QuicRecordAtContract
@@ -27,15 +28,6 @@ def window (p : Profile) (e : Edge) : Bool :=
     (sites p).contains start && (sites p).contains off && (sites p).contains finish &&
     (sites p).contains (finish + e.resume.length) &&
     ((image p).drop start).take span.length == span
-
-def timerProfile : Profile → PTOPeriod.Linked.Profile
-  | .linuxArm => .linuxArm
-  | .windowsArm => .windowsArm
-  | .macosArm => .macosArm
-  | .linuxX86 => .linuxX86
-  | .windowsX86 => .windowsX86
-  | .macosX86 => .macosX86
-  | .linuxRV => .linuxRV
 
 def matchesChild (p : Profile) (c : Child) : Bool :=
   let e := c.edge

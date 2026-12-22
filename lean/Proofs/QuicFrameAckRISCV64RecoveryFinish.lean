@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64RecoveryFinish
 import Proofs.QuicFrameAckRecoveryPost
 import Proofs.QuicFrameAckRISCV64RecoveryBack
 import Proofs.QuicFrameAckRestore
@@ -24,13 +25,6 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 open Quic.RISCV64.WordRAM
 
 open Quic.OnAck.Registered (Batch)
-
-def recoveryLog (z : Recovery a) (es : RecoveryTrace) : List (Observation (children z).Log) :=
-  (issueLog a.b).map Observation.step ++
-    ([.step (callEvent a.b .recover)] ++
-      ([recoveryEvent z es] ++
-        (successLog a.b ++ (positionLog a.b ++
-          (resultLog a.b ++ restoreLog a.b))).map Observation.step))
 
 def RecoveryProof (z : Recovery a) (d : Batch) (loss : DetectLoss.Expected.Input)
     (q : Request) (es : RecoveryTrace) : Prop :=

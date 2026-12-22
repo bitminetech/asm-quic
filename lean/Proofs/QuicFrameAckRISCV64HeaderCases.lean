@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64HeaderCases
 import Proofs.QuicFrameAckRISCV64HeaderCheck
 import Proofs.QuicFrameAckRISCV64Truncated
 
@@ -18,16 +19,9 @@ open Quic.Lookup (atByte)
 set_option maxRecDepth 30000
 set_option maxHeartbeats 8000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {l : Load .linuxRV} {a : Invocation}
-
-def checkedLog (a : Invocation) (x : Packet) (rest : Children RAMMachine) :=
-  headerLog a x rest ++ (headerCheck a.b).map Observation.step
-
-def shortLog (a : Invocation) (x : Packet) (rest : Children RAMMachine) :=
-  checkedLog a x rest ++ (truncLog a.b ++ (resultLog a.b ++ restoreLog a.b)).map Observation.step
 
 theorem shortHeader (e : Loaded l a) (d : DecoderLease a) {x : Packet}
     (valid : x.Valid a.b (bytes a a.initial)) (rest : Children RAMMachine) (short : triple x.wire = none) :

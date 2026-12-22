@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64Invoke
 import Proofs.QuicOnAckARM64CallSites
 
 namespace Quic.OnAck.ARM64
@@ -10,20 +11,6 @@ set_option maxRecDepth 50000
 set_option maxHeartbeats 28000000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os}
-
-def callOffset : Call → Nat
-  | .choose => 88
-  | .lookup => 356
-  | .retire => 528
-  | .sample => 612
-  | .detect => 636
-  | .rescan => 676
-  | .grow => 740
-  | .tidy => 760
-  | .evidence => 796
-  | .timer => 832
-
-def resume (b : Buffers) (j : Call) := b.entry + BitVec.ofNat 64 (callOffset j + 4)
 
 theorem resume_eq (e : Loaded l a) (j : Call) :
     resume a.b j = continuation (a.calls (j.index os.profile)) :=

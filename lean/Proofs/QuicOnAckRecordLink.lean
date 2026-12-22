@@ -1,6 +1,8 @@
+import Expected.QuicOnAckRecordLink
 import Expected.QuicRecordAtContract
 import Proofs.QuicOnAckSpaceLink
 import Proofs.QuicOnAckFields
+
 namespace Quic.OnAck.Registered
 open Quic.Baseline
 open Quic.Put24.Contract (Profile Load)
@@ -11,12 +13,6 @@ open Quic.StreamFree.Registered (subvalid submem readsImage)
 set_option maxRecDepth 30000
 set_option maxHeartbeats 8000000
 
-def recordInOffset : Profile → Nat
-  | .linuxArm | .macosArm | .windowsArm => 144
-  | .linuxRV => 160
-  | _ => 80
-
-def recordIn (p : Profile) (b : Buffers) := cell p b (recordInOffset p)
 def recordOut (p : Profile) (b : Buffers) := cell p b (recordInOffset p+8)
 
 theorem Geometry.recordInHit (g : Geometry p b) : inside (b.scratch p) (recordIn p b) 8 :=

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86PairGrant
 import Proofs.QuicFrameAckPairSetup
 import Proofs.QuicFrameAckX86SingleCall
 import Expected.QuicV2X86_64Baseline
@@ -18,11 +19,6 @@ set_option maxHeartbeats 5000000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Cpu} {wire : Wire}
 
-def pairOS : OS → Vget.X86_64.OS
-  | .linux => .linux
-  | .windows => .windows
-  | .macos => .macos
-
 theorem pairProfile (os : OS) : os.profile = (pairOS os).profile := by cases os <;> rfl
 
 structure PairReady (a : Invocation os) (s : Cpu) (wire : Wire) : Prop where
@@ -37,10 +33,6 @@ structure PairReady (a : Invocation os) (s : Cpu) (wire : Wire) : Prop where
   dest : s.regs.rdx = arg os.profile a.b 24
   size : s.mem.readSize .q s.regs.rsi = clipped .extra wire
   data : Stores s.mem.read (a.b.slot os.profile) (window .extra wire)
-
-structure PairGrant (l : Load os.profile) (a : Invocation os) : Prop where
-  images : PairCall.Images l a.b a.executable a.initial.mem.read V2.X86_64.image Vget.X86_64.bytes
-  canon : V2.X86_64.Canon (a.b.child .pair) 219
 
 theorem pairReturn (a : Invocation os) :
     resume a.b .extra = a.b.entry + BitVec.ofNat 64 (Call.extra.next os.profile) := by

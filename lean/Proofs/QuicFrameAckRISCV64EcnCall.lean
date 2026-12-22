@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64EcnCall
 import Proofs.QuicFrameAckRISCV64EcnPrep
 import Proofs.QuicFrameAckEcnInput
 import Proofs.QuicFrameAckRISCV64DecoderFrame
@@ -20,15 +21,9 @@ open Quic.Lookup (atByte)
 set_option maxRecDepth 30000
 set_option maxHeartbeats 18000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {l : Load .linuxRV} {a : Invocation}
-
-def ecnCallLog (a : Invocation) (i : Nat) (wire : Wire) (rest : Children RAMMachine) :
-    List (Observation (decoderChildren a rest).Log) :=
-  (ecnPrepLog a.b).map Observation.step ++
-    [.step (callEvent a.b .ecn),.nested .triple (.inl (decoderTrace a .ecn i wire))]
 
 theorem ecnCall (e : Loaded l a) (d : DecoderLease a)
     {x : Packet} {u0 : RAMMachine} {i prior index : Nat} {wire : Wire} {ys : Slots}

@@ -1,8 +1,8 @@
+import Expected.QuicOnAckARM64DetectionPath
 import Proofs.QuicOnAckARM64ThroughDetect
 import Proofs.QuicOnAckARM64DetectGate
 import Proofs.QuicOnAckARM64TimingBound
 import Proofs.QuicOnAckTimingKeep
-
 
 namespace Quic.OnAck.ARM64
 open Quic.Baseline Quic.OnAck.Registered
@@ -21,11 +21,7 @@ open Quic.StreamFree.Registered (subvalid)
 open Arm64
 variable {s : Arm64.State}
 
-
 open Quic.DetectLoss.Registered (Ring)
-
-def detectCharge {α : Type} (charge : α → Nat) :=
-  sampleCharge (Sum.elim DetectLoss.Machine.ARM64.count charge)
 
 def detectionTrace (α : Type) (a : Invocation os) (log : DetectLog) : DetectTrace α :=
   (detectGateLog a.b).map Observation.step ++

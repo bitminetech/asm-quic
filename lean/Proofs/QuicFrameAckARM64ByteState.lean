@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64ByteState
 import Proofs.QuicFrameAckARM64ByteSites
 import Proofs.QuicFrameAckRounds
 import Proofs.QuicTPWriteARM64Byte
@@ -22,13 +23,6 @@ open Quic.Vget (relativeAddress)
 open Arm64
 variable {t : Arm64.State}
 variable {m : Bytes} {xs ys : Slots} {k : ReadKind} {cur last : Address} {wire : Wire} {i : Nat}
-
-def byteLog (k : ReadKind) (p : Profile) (b : Buffers) (cur : Address) (i : Nat) : List Event :=
-  [⟨b.entry + BitVec.ofNat 64 (byteOffset k + 0),4,[(.read,relativeAddress cur i,1)]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 4),4,[(.write,relativeAddress (b.slot p) i,1)]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 8),4,[]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 12),4,[]⟩,
-   ⟨b.entry + BitVec.ofNat 64 (byteOffset k + 16),4,[]⟩]
 
 theorem byteScope (k : ReadKind) (e : Loaded l a)
     (seg : Segment a.b m cur last wire) (hi : i < (window k wire).length) :

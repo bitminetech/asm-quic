@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Loop
 import Proofs.QuicFrameAckX86Seed
 import Proofs.QuicFrameAckAccumulator
 import Proofs.QuicFrameAckX86PairSites
@@ -18,7 +19,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
 
-
 def loopSlots (a : Invocation os) (count prior index : Nat) : Slots :=
   (24,BitVec.ofNat 64 index)::(16,BitVec.ofNat 64 prior)::(8,BitVec.ofNat 64 count)::held a
 
@@ -32,9 +32,6 @@ structure Loop (a : Invocation os) (x : Packet) (delay count prior : Nat)
   stop : s.regs.r12 = packetEnd a.b
   bounded : count < 2^62
   ordered : Prefix x.wire.length x.nextPN.toNat prior rs wire
-
-def loopStartLog (a : Invocation os) (x : Packet) (delay : Nat) (suffix : Wire) (rest : Children Cpu) :=
-  limitedLog a x delay suffix rest ++ (seedLog os a.b).map Observation.step
 
 theorem loopStart (e : Loaded l a) (d : DecoderLease a) (z : SpaceImage a) (v : SingleGrant a)
     {x : Packet} (valid : x.Valid a.b (bytes a.initial.mem)) (endOK : EndValid a.b)

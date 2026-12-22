@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Arithmetic
 import Proofs.QuicFrameAckScaleValue
 import Proofs.QuicFrameAckRISCV64ShiftOps
 import Proofs.QuicFrameAckRestore
@@ -23,13 +24,6 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
 
-def arithmeticLog (b : Buffers) (raw ex : Address) : List Event :=
-  [⟨address b.entry 136,fetchWidth (address b.entry 136) 136,[]⟩,
-   ⟨address b.entry 140,fetchWidth (address b.entry 140) 140,[]⟩,
-   ⟨address b.entry 144,fetchWidth (address b.entry 144) 144,[]⟩] ++
-    if raw <<< ex.toNat >>> ex.toNat = raw then [] else
-      [⟨address b.entry 148,fetchWidth (address b.entry 148) 148,[]⟩]
-
 theorem arithmeticScope (e : Loaded l a) (raw ex : Address) : Scoped .linuxRV a.b (arithmeticLog a.b raw ex) := by
   have g := e.geometry
   have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
@@ -46,7 +40,6 @@ theorem arithmeticScope (e : Loaded l a) (raw ex : Address) : Scoped .linuxRV a.
   refine Scoped.cons (g.observed (d := 148)
     (by change 148 + _ ≤ 536;have := (fw 148).2;omega) (fw 148).1 noAccess) ?_
   exact .empty
-
 
 theorem arithmetic (e : Loaded l a) {u0 : RAMMachine} {q : Input}
     {raw ex cursor stop count : Address}

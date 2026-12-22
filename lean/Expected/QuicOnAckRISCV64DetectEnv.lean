@@ -1,6 +1,6 @@
-import Expected.QuicOnAckRISCV64Platform
 import Expected.QuicDetectLossRISCV64
-import Proofs.QuicOnAckDetectLink
+import Expected.QuicOnAckDetectLink
+import Expected.QuicOnAckRISCV64Platform
 import Expected.QuicOnAckRecordCall
 
 noncomputable section

@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64TimerView
 import Proofs.QuicOnAckRISCV64Validation
 import Proofs.QuicOnAckTimerInputs
 import Expected.QuicOnAckRISCV64TimerEnv
@@ -25,19 +26,8 @@ set_option linter.unusedSimpArgs false
 
 variable {a : Invocation} {l : Load .linuxRV} {s t : RAMMachine}
 
-
 open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
 variable {u : TimerPlacement a.calls}
-
-structure TimerStart (a : Invocation) (s : RAMMachine) : Prop where
-  writes : CallFrame a s s
-  present : ∀ q ∈ [Register.x18,.x19,.x20], (s.regs.get? q).isSome
-  oldConn : HasWord s 9 a.b.connection
-  pc : s.regs.get? .PC = some (a.b.child .timer)
-  link : s.regs.get? .x1 = some (resume a.b .timer)
-  sp : s.regs.get? .x2 = some (childSP .linuxRV a.b)
-  conn : s.regs.get? .x10 = some a.b.connection
-  now : s.regs.get? .x11 = some (a.b.clock)
 
 theorem timer_target (e : Loaded l a) (u : TimerPlacement a.calls) :
     u.load.base = a.b.child .timer ∧ u.load.ret = resume a.b .timer :=

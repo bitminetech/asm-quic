@@ -1,3 +1,4 @@
+import Expected.QuicOnAckDetectLink
 import Proofs.QuicOnAckSite
 import Proofs.QuicOnAckLoan
 
@@ -12,18 +13,8 @@ set_option maxRecDepth 50000
 
 variable {p : Profile} {b : Buffers} {calls : Calls p} {l : Load p}
 
-def detectArgOffset : Profile → Nat
-  | .linuxArm | .macosArm | .windowsArm => 8
-  | .linuxRV => 120
-  | _ => 40
-
-def detectArg (p : Profile) (b : Buffers) := cell p b (detectArgOffset p)
-
 def detectSlots (p : Profile) (b : Buffers) (space : Address) (slots : List (Nat × Address)) :=
   (detectArgOffset p+8,space)::(detectArgOffset p,BitVec.ofNat 64 b.conn)::slots
-
-def detectBuffers (p : Profile) (b : Buffers) : DetectLoss.Registered.Buffers :=
-  ⟨b.child .detect,b.arena,detectArg p b,childSP p b,b.entry+BitVec.ofNat 64 (Call.detect.next p),b.extent⟩
 
 def detectSite (p : Profile) :=
   (DetectLoss.Registered.linkMap p).incoming[0]'(by cases p <;> decide)

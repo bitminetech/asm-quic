@@ -1,4 +1,4 @@
-import Proofs.QuicOnAckARM64ThroughTimer
+import Expected.QuicOnAckARM64ThroughTimer
 
 namespace Quic.OnAck.ARM64
 open Quic.Baseline Quic.OnAck.Registered

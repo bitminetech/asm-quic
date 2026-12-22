@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64TidyFirst
 import Proofs.QuicOnAckARM64TidyEntry
 import Expected.QuicRingTidyARM64Trace
 
@@ -25,14 +26,6 @@ variable {r : Ring} {n : Nat} {slots : List (Nat × Address)} {t : Arm64.State}
 
 open Quic.RingTidy.ARM64 (TraceEvent Fetched scanTrace publicTrace finishTrace program atSite retireTrace)
 open Quic.DetectLoss.Registered (Ring)
-
-abbrev TidyLog := List Quic.RingTidy.ARM64.TraceEvent
-
-def tidyReturn (base ret : Address) (es : TidyLog) (s t : Arm64.State) :=
-  Fetched (Quic.RingTidy.ARM64.program base) es s t ∧ t.pc = ret ∧ ∀ e ∈ es, e.1 ≠ ret
-
-def tidyRaw (base ret : Address) (s t : Arm64.State) :=
-  ∃ es, tidyReturn base ret es s t
 
 def tidyTrace (b : Buffers) (r : DetectLoss.Registered.Ring) (n : Nat) (m : Bytes) (_p : Profile) : TidyLog :=
   let base := b.child .tidy

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckClip
 import Proofs.QuicFrameAckSegment
 
 namespace Quic.FrameAck.Registered
@@ -5,8 +6,6 @@ open Quic.Baseline
 open Quic.HeapAlloc (Bytes)
 
 variable {b : Buffers} {m : Bytes} {cur last : Address} {wire : Wire}
-
-def clipped (k : ReadKind) (wire : Wire) : Address := BitVec.ofNat 64 (window k wire).length
 
 theorem Segment.clip (seg : Segment b m cur last wire) (k : ReadKind) :
     clipped k wire = if (last-cur).toNat ≤ (BitVec.ofNat 64 (capacity k)).toNat then

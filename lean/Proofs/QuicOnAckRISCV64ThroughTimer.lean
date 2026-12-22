@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64ThroughTimer
 import Proofs.QuicOnAckRISCV64TimerBack
 import Proofs.QuicOnAckRISCV64ThroughTidy
 import Proofs.QuicOnAckRISCV64PrepareTimer
@@ -21,28 +22,15 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
 
-
 open Quic.StreamFree.Registered (wordAt)
 variable {q : Request} {k : SpaceID} {m : Bytes}
 
 variable {u : Bytes} {z : Evidence} {v n : Address} {row : Receipt} {rs : List Range}
 
-
-def timerChildren (a : Invocation) : Children RAMMachine where
-  Log := TimerEvents
-  run j s t := j = .timer ∧ timerRaw (a.b.child .timer) (resume a.b .timer) s t
-  witness j s t es := j = .timer ∧
-    ∃ (l : Load .linuxRV) (h : TimerStart a s) (e : Loaded l a) (u : TimerPlacement a.calls) (m : Bytes),
-      TimerEnv a u ∧ View a.b (bytes a s) m ∧ TimerResult h e u m es t
-
-abbrev Trace := CleanupTrace TimerEvents
-
 def rearmLog (a : Invocation) (es : TimerEvents) : Trace :=
   (prepareTimerLog a.b).map Observation.step ++
     ([Observation.step (callEvent a.b .timer)] ++
       ([Observation.nested .timer (.inr (.inr (.inr (.inr (.inr (.inr (.inr es)))))))] ++ (endLog a.b).map Observation.step))
-
-def charge := cleanupCharge (fun es : TimerEvents => es.length)
 
 theorem rearmCost (a : Invocation) (es : TimerEvents) (limit : es.length ≤ 390) :
     cost charge (rearmLog a es) ≤ 430 := by
@@ -50,9 +38,6 @@ theorem rearmCost (a : Invocation) (es : TimerEvents) (limit : es.length ≤ 390
   change 2 + (1 + (es.length + 0 + _)) ≤ _
   simp [endLog,successLog,restoreLog]
   omega
-
-def TimerAccess (a : Invocation) : Prop :=
-  ∃ u : TimerPlacement a.calls, TimerEnv a u ∧ (a.b.child .timer).toNat % 4 = 0
 
 theorem rearm {origin : RAMMachine} (e : Loaded l a) (y : GoneEnv a) (env : DetectEnv a)
     (grant : TimerAccess a) (h : Late a q m s 710 l origin) :

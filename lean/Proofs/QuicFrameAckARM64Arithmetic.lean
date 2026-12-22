@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Arithmetic
 import Proofs.QuicFrameAckScaleValue
 import Proofs.QuicFrameAckARM64Setup
 import Proofs.QuicFrameAckRestore
@@ -18,12 +19,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def arithmeticLog (b : Buffers) : List Event :=
-  [⟨b.entry+156,4,[]⟩,
-   ⟨b.entry+160,4,[]⟩,
-   ⟨b.entry+164,4,[]⟩,
-   ⟨b.entry+168,4,[]⟩]
 
 theorem arithmeticScope (e : Loaded l a) : Scoped os.profile a.b (arithmeticLog a.b) := by
   have g := e.geometry

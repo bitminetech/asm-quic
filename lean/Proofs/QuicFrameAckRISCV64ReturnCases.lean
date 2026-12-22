@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64ReturnCases
 import Proofs.QuicFrameAckSpaceLink
 import Proofs.QuicFrameAckRISCV64Position
 import Proofs.QuicFrameAckRestore
@@ -22,10 +23,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def successLog (b : Buffers) : List Event :=
-  [⟨address b.entry 472,fetchWidth (address b.entry 472) 472,[]⟩,
-   ⟨address b.entry 474,fetchWidth (address b.entry 474) 474,[]⟩]
 
 theorem successScope (e : Loaded l a) : Scoped .linuxRV a.b (successLog a.b) := by
   have g := e.geometry
@@ -71,10 +68,6 @@ theorem returnSuccess {origin : RAMMachine} (e : Loaded l a) (h : AtResult (orig
   rw [List.map_append]
   exact ⟨t,(Route.block path (successScope e)).append tail,abi,status,out⟩
 
-def malformedLog (b : Buffers) : List Event :=
-  [⟨address b.entry 476,fetchWidth (address b.entry 476) 476,[]⟩,
-   ⟨address b.entry 478,fetchWidth (address b.entry 478) 478,[]⟩]
-
 theorem malformedScope (e : Loaded l a) : Scoped .linuxRV a.b (malformedLog a.b) := by
   have g := e.geometry
   have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
@@ -118,9 +111,6 @@ theorem returnMalformed (e : Loaded l a) (h : AtResult l a s 476) {next : Addres
   have path : Path engine .linuxRV a.b (malformedLog a.b) s u2 := r0.append (r1)
   rw [List.map_append]
   exact ⟨t,(Route.block path (malformedScope e)).append tail,abi,status,out⟩
-
-def violationLog (b : Buffers) : List Event :=
-  [⟨address b.entry 480,fetchWidth (address b.entry 480) 480,[]⟩]
 
 theorem violationScope (e : Loaded l a) : Scoped .linuxRV a.b (violationLog a.b) := by
   have g := e.geometry

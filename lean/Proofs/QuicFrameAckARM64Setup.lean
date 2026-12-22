@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Setup
 import Proofs.QuicFrameAckWork
 import Proofs.QuicFrameAckARM64RequestSites
 import Proofs.QuicFrameAckARM64SaveFrame
@@ -31,21 +32,6 @@ structure Active (a : Invocation os) (q : Input) (t : Arm64.State) (i : Nat) : P
   live : t.status = .Running
   vectors : t.vregs = a.initial.vregs
   platform : reg t 18 = reg a.initial 18
-
-def setupLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+28,4,[]⟩,
-   ⟨b.entry+32,4,[]⟩,
-   ⟨b.entry+36,4,[(.read,b.request,16)]⟩,
-   ⟨b.entry+40,4,[]⟩,
-   ⟨b.entry+44,4,[(.read,b.request+16,16)]⟩,
-   ⟨b.entry+48,4,[(.write,workAt b 96,16)]⟩,
-   ⟨b.entry+52,4,[(.read,b.request+32,8)]⟩,
-   ⟨b.entry+56,4,[]⟩,
-   ⟨b.entry+60,4,[(.write,cell os.profile b 208,16)]⟩,
-   ⟨b.entry+64,4,[]⟩,
-   ⟨b.entry+68,4,[]⟩,
-   ⟨b.entry+72,4,[]⟩,
-   ⟨b.entry+76,4,[]⟩]
 
 theorem setupScope (e : Loaded l a) : Scoped os.profile a.b (setupLog os a.b) := by
   have g := e.geometry

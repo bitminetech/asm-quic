@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckAccumulator
 import Proofs.QuicFrameAckRows
 import Proofs.QuicFrameAckFirstResult
 
@@ -5,11 +6,6 @@ namespace Quic.FrameAck.Registered
 open Quic.Baseline
 open Quic.HeapAlloc (Bytes)
 open Quic.Put24.Contract (Profile)
-
-def packetIndex (x : Packet) (wire : Wire) := x.first + (x.wire.length-wire.length)
-
-def pointer (b : Buffers) (x : Packet) (wire : Wire) :=
-  b.packet + BitVec.ofNat 64 (packetIndex x wire)
 
 def packetEnd (b : Buffers) := b.packet + BitVec.ofNat 64 b.stop
 

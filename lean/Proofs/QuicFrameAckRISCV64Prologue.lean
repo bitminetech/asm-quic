@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Prologue
 import Proofs.QuicFrameAckRISCV64Init
 import Proofs.QuicFrameAckRISCV64Step
 import Proofs.QuicFrameAckInstalled
@@ -30,7 +31,6 @@ theorem HasWord.regKeep {s : RAMMachine} {k dst off : Nat} {v w base : Address}
 theorem HasWord.storeKeep {s : RAMMachine} {k off n : Nat} {w base p : Address} {data : BitVec (8*n)}
     (h : HasWord s k w) : HasWord (storeStep base off s p n data) k w :=
   store_keeps h (by unfold xreg; split <;> decide) (by unfold xreg; split <;> decide)
-
 
 theorem reg2 {v : Address} (h : HasWord s 2 v) : reg s .x2 = v := by
   change s.regs.get? .x2 = some v at h
@@ -68,21 +68,6 @@ def saved (s : RAMMachine) : List (Nat × Address) :=
    (16,reg s .x9),
    (8,reg s .x8),
    (0,reg s .x1)]
-
-def initLog (b : Buffers) : List Event :=
-  [⟨address b.entry 2,fetchWidth (address b.entry 2) 2,[(.write,cell .linuxRV b 0,8)]⟩,
-   ⟨address b.entry 4,fetchWidth (address b.entry 4) 4,[(.write,cell .linuxRV b 8,8)]⟩,
-   ⟨address b.entry 6,fetchWidth (address b.entry 6) 6,[(.write,cell .linuxRV b 16,8)]⟩,
-   ⟨address b.entry 8,fetchWidth (address b.entry 8) 8,[(.write,cell .linuxRV b 24,8)]⟩,
-   ⟨address b.entry 10,fetchWidth (address b.entry 10) 10,[(.write,cell .linuxRV b 32,8)]⟩,
-   ⟨address b.entry 12,fetchWidth (address b.entry 12) 12,[(.write,cell .linuxRV b 40,8)]⟩,
-   ⟨address b.entry 14,fetchWidth (address b.entry 14) 14,[(.write,cell .linuxRV b 48,8)]⟩,
-   ⟨address b.entry 16,fetchWidth (address b.entry 16) 16,[(.write,cell .linuxRV b 56,8)]⟩,
-   ⟨address b.entry 18,fetchWidth (address b.entry 18) 18,[(.write,cell .linuxRV b 64,8)]⟩,
-   ⟨address b.entry 20,fetchWidth (address b.entry 20) 20,[(.write,cell .linuxRV b 72,8)]⟩,
-   ⟨address b.entry 22,fetchWidth (address b.entry 22) 22,[(.write,cell .linuxRV b 80,8)]⟩,
-   ⟨address b.entry 24,fetchWidth (address b.entry 24) 24,[(.write,cell .linuxRV b 88,8)]⟩,
-   ⟨address b.entry 26,fetchWidth (address b.entry 26) 26,[(.write,cell .linuxRV b 96,8)]⟩]
 
 theorem initScope (e : Loaded l a) : Scoped .linuxRV a.b (initLog a.b) := by
   have g := e.geometry

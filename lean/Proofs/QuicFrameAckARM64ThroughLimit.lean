@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64ThroughLimit
 import Proofs.QuicFrameAckARM64FirstLimit
 import Proofs.QuicFrameAckFirstResult
 import Proofs.QuicFrameAckARM64FirstSites
@@ -16,10 +17,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-
-def limitedLog (a : Invocation os) (x : Packet) (delay : Nat) (suffix : Wire) (rest : Children Arm64.State) :=
-  throughFirstLog a x delay suffix rest ++ (firstLimitLog os a.b).map Observation.step
 
 theorem throughLimit (e : Loaded l a) (d : DecoderLease a) (z : SpaceImage a) (v : SingleGrant a)
     {x : Packet} (valid : x.Valid a.b (bytes a.initial.mem)) (endOK : EndValid a.b)

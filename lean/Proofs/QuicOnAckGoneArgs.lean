@@ -1,3 +1,4 @@
+import Expected.QuicOnAckGoneArgs
 import Proofs.QuicOnAckRecordLink
 import Expected.QuicRecordGoneContract
 
@@ -10,9 +11,6 @@ open Quic.Put24.Contract (Profile)
 
 def goneSlots (p : Profile) (b : Buffers) (v : Address) (slots : List (Nat × Address)) :=
   (recordInOffset p+16,1)::(recordInOffset p+8,v)::(recordInOffset p,BitVec.ofNat 64 b.conn)::slots
-
-def goneBuffers (p : Profile) (b : Buffers) : RecordGone.Registered.Buffers :=
-  ⟨b.child .gone,b.arena,recordIn p b,childSP p b,b.entry+BitVec.ofNat 64 (Call.retire.next p),b.extent⟩
 
 variable {p : Profile} {b : Buffers} {m t : Bytes} {slots : List (Nat × Address)} {v : Address}
 

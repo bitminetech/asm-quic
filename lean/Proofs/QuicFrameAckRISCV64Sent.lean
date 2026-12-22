@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Sent
 import Proofs.QuicFrameAckRISCV64ThroughSpace
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64DelaySites
@@ -21,13 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def sentLog (k : SpaceID) (b : Buffers) : List Event :=
-  [⟨address b.entry 104,fetchWidth (address b.entry 104) 104,[(.read,cell .linuxRV b 184,8)]⟩,
-   ⟨address b.entry 106,fetchWidth (address b.entry 106) 106,[]⟩,
-   ⟨address b.entry 108,fetchWidth (address b.entry 108) 108,[(.read,b.connection+k.offset+8,8)]⟩,
-   ⟨address b.entry 112,fetchWidth (address b.entry 112) 112,[(.read,workAt b 64,8)]⟩,
-   ⟨address b.entry 116,fetchWidth (address b.entry 116) 116,[]⟩]
 
 theorem sentScope (k : SpaceID) (e : Loaded l a) : Scoped .linuxRV a.b (sentLog k a.b) := by
   have g := e.geometry

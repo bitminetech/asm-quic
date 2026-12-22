@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64ThroughSpace
 import Proofs.QuicFrameAckSpaceChoice
 import Proofs.QuicFrameAckRISCV64HeaderCases
 import Proofs.QuicFrameAckRISCV64BeforeSpace
@@ -19,17 +20,9 @@ open Quic.Lookup (atByte)
 set_option maxRecDepth 30000
 set_option maxHeartbeats 8000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {l : Load .linuxRV} {a : Invocation}
-
-def selectedLog (a : Invocation) (x : Packet) (rest : Children RAMMachine) :
-    List (Observation (decoderChildren a (spaceChildren a rest)).Log) :=
-  checkedLog a x (spaceChildren a rest) ++
-    ((beforeSpaceLog a.b).map Observation.step ++
-      [.step (callEvent a.b .choose),
-       .nested .space (.inr (.inl (pnTrace a.b (selectSpace x.q))))])
 
 theorem throughSpace (e : Loaded l a) (d : DecoderLease a) (z : SpaceImage a) {x : Packet}
     (valid : x.Valid a.b (bytes a a.initial)) (rest : Children RAMMachine)

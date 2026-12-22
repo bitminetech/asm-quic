@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRecoveryLayout
 import Proofs.QuicFrameAckParsed
 import Proofs.QuicFrameAckDecoderRegions
 import Expected.QuicOnAckRegions
@@ -74,7 +75,6 @@ theorem kept (g : Geometry p b) (bank : Working p b m t xs ys)
 
 end RecoveryLayout
 
-def recoverSite (p : Profile) := Call.recover.index p
 def recoverEdge (p : Profile) := (callSite (recoverSite p)).edge
 def recoverWindow (p : Profile) :=
   (recoverEdge p).setup ++ (recoverEdge p).call ++ (recoverEdge p).resume

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Setup
 import Proofs.QuicFrameAckWork
 import Proofs.QuicFrameAckRISCV64RequestSites
 import Proofs.QuicFrameAckRISCV64Prologue
@@ -38,25 +39,6 @@ structure Active (l : Load .linuxRV) (a : Invocation) (q : Input) (t : RAMMachin
   space : HasWord t 20 q.space
   connection : HasWord t 9 a.b.connection
   ranges : HasWord t 21 (a.b.work+128)
-
-def setupLog (b : Buffers) : List Event :=
-  [⟨address b.entry 28,fetchWidth (address b.entry 28) 28,[]⟩,
-   ⟨address b.entry 30,fetchWidth (address b.entry 30) 30,[]⟩,
-   ⟨address b.entry 32,fetchWidth (address b.entry 32) 32,[(.read,b.request,8)]⟩,
-   ⟨address b.entry 34,fetchWidth (address b.entry 34) 34,[]⟩,
-   ⟨address b.entry 36,fetchWidth (address b.entry 36) 36,[(.read,b.request+8,8)]⟩,
-   ⟨address b.entry 40,fetchWidth (address b.entry 40) 40,[(.read,b.request+16,8)]⟩,
-   ⟨address b.entry 44,fetchWidth (address b.entry 44) 44,[(.write,workAt b 96,8)]⟩,
-   ⟨address b.entry 48,fetchWidth (address b.entry 48) 48,[(.write,workAt b 104,8)]⟩,
-   ⟨address b.entry 52,fetchWidth (address b.entry 52) 52,[(.read,b.request+32,8)]⟩,
-   ⟨address b.entry 56,fetchWidth (address b.entry 56) 56,[]⟩,
-   ⟨address b.entry 58,fetchWidth (address b.entry 58) 58,[(.write,cell .linuxRV b 224,8)]⟩,
-   ⟨address b.entry 60,fetchWidth (address b.entry 60) 60,[(.write,cell .linuxRV b 232,8)]⟩,
-   ⟨address b.entry 62,fetchWidth (address b.entry 62) 62,[]⟩,
-   ⟨address b.entry 66,fetchWidth (address b.entry 66) 66,[]⟩,
-   ⟨address b.entry 68,fetchWidth (address b.entry 68) 68,[]⟩,
-   ⟨address b.entry 70,fetchWidth (address b.entry 70) 70,[]⟩,
-   ⟨address b.entry 72,fetchWidth (address b.entry 72) 72,[]⟩]
 
 theorem setupScope (e : Loaded l a) : Scoped .linuxRV a.b (setupLog a.b) := by
   have g := e.geometry

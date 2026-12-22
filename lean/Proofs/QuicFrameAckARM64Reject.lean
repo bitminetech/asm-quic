@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Reject
 import Proofs.QuicFrameAckARM64Walk
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64PairSites
@@ -23,12 +24,6 @@ def Failed (a : Invocation os) (x : Packet) (out : Outcome) (t : Arm64.State) : 
   wordAt (bytes t.mem) (a.b.result+8) = errorCode out ∧
   (∀ v : Address, a.b.state.Contains v → bytes t.mem v.toNat = bytes a.initial.mem v.toNat) ∧
   (∀ v : Address, untouched os.profile a.b v → bytes t.mem v.toNat = bytes a.initial.mem v.toNat)
-
-def failedShort (os : OS) (b : Buffers) :=
-  (truncLog b ++ (resultLog os b ++ restoreLog os.profile b))
-
-def failedRange (os : OS) (b : Buffers) :=
-  (malformedLog b ++ (positionLog os b ++ (resultLog os b ++ restoreLog os.profile b)))
 
 variable {x : Packet} {s : Arm64.State}
 

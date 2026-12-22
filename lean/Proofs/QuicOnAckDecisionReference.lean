@@ -1,3 +1,4 @@
+import Expected.QuicOnAckDecisionReference
 import Proofs.QuicOnAckDecision
 import Proofs.QuicOnAckReference
 
@@ -8,8 +9,6 @@ open Quic.HeapAlloc (Bytes)
 open Quic.StreamFree.Registered (wordAt wordWritten)
 
 variable {b : Buffers} {q : Request} {k : SpaceID} {m : Bytes}
-
-def optional (w : Address) : Option Nat := if w = -1 then none else some w.toNat
 
 theorem decisionKeep :
     decision b q k m = .keep ↔ prior b m k ≠ -1 ∧

@@ -1,3 +1,4 @@
+import Expected.QuicOnAckMark
 import Proofs.QuicOnAckMaximum
 import Proofs.QuicOnAckScope
 
@@ -40,8 +41,5 @@ theorem pairAccess {x y : Access × Address × Nat} (hx : Allowed p b x) (hy : A
   intro op mem
   simp only [List.mem_cons,List.not_mem_nil,or_false] at mem
   rcases mem with rfl|rfl <;> assumption
-
-def saveLargest (b : Buffers) (m : Bytes) (k : SpaceID) :=
-  written m (k.ptr b+16) (largest b m)
 
 end Quic.OnAck.Registered

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Ready
 import Proofs.QuicFrameAckARM64SaveFrame
 import Proofs.QuicFrameAckARM64Exit
 import Proofs.QuicFrameAckRestore
@@ -26,15 +27,6 @@ structure Ready (a : Invocation os) (s : Arm64.State) : Prop where
   sp : s.sp = a.b.fp os.profile + 0
   ambient : s.vregs = a.initial.vregs ∧ reg s 18 = reg a.initial 18
   bank : Saved os.profile a.b (bytes s.mem) (saved a.initial)
-
-def restoreLog (p : Profile) (b : Buffers) : List Event :=
-  [⟨b.entry+636,4,[(.read,cell p b 80,16)]⟩,
-   ⟨b.entry+640,4,[(.read,cell p b 64,16)]⟩,
-   ⟨b.entry+644,4,[(.read,cell p b 48,16)]⟩,
-   ⟨b.entry+648,4,[(.read,cell p b 32,16)]⟩,
-   ⟨b.entry+652,4,[(.read,cell p b 16,16)]⟩,
-   ⟨b.entry+656,4,[(.read,cell p b 0,16)]⟩,
-   ⟨b.entry+660,4,[]⟩]
 
 theorem restoreScope (e : Loaded l a) : Scoped os.profile a.b (restoreLog os.profile a.b) := by
   have g := e.geometry

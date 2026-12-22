@@ -1,3 +1,4 @@
+import Expected.QuicOnAckSampleArgs
 import Proofs.QuicOnAckTimeSet
 import Expected.QuicRTTSampleContract
 
@@ -5,14 +6,6 @@ namespace Quic.OnAck.Registered
 open Quic.Baseline
 open Quic.Put24.Contract (Profile)
 open Quic.HeapAlloc (Bytes)
-
-def latestSlot : Profile → Nat
-  | .linuxArm | .macosArm | .windowsArm => 16
-  | .linuxRV => 128
-  | _ => 48
-
-def latestPtr (p : Profile) (b : Buffers) := cell p b (latestSlot p)
-def delayPtr (p : Profile) (b : Buffers) := cell p b (latestSlot p+8)
 
 def sampleSlots (p : Profile) (v w : Address) (slots : List (Nat × Address)) :=
   (latestSlot p+8,w)::(latestSlot p,v)::slots

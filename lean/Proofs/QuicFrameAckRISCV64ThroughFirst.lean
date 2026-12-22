@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64ThroughFirst
 import Proofs.QuicFrameAckRISCV64FirstParsed
 import Proofs.QuicFrameAckRISCV64ThroughDelay
 import Proofs.QuicFrameAckRISCV64FirstSites
@@ -21,11 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-
-def throughFirstLog (a : Invocation) (x : Packet) (delay : Nat) (suffix : Wire) (rest : Children RAMMachine) :=
-  scaledLog a x delay (singleChildren a rest) ++
-    firstParsedLog a rest (a.b.packet + BitVec.ofNat 64 (x.first + (x.wire.length-suffix.length))) suffix
 
 theorem throughFirst (e : Loaded l a) (d : DecoderLease a) (z : SpaceImage a) (v : SingleGrant a)
     {x : Packet} (valid : x.Valid a.b (bytes a a.initial)) (endOK : EndValid a.b)

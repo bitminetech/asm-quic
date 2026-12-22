@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86FirstParsed
 import Proofs.QuicFrameAckX86Advance
 import Proofs.QuicFrameAckPop
 import Proofs.QuicFrameAckX86FirstSites
@@ -17,13 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-
-def firstParsedLog (a : Invocation os) (rest : Children Cpu) (cur : Address) (wire : Wire) :=
-  firstReadLog a rest cur wire ++
-    ((match Quic.FrameAck.decode wire with
-      | none => firstEmptyLog os a.b
-      | some _ => firstAdvanceLog os a.b) ++ firstPointerLog os a.b).map Observation.step
 
 theorem firstParsed (e : Loaded l a) (z : SingleGrant a) (rest : Children Cpu)
     {q : Input} {u0 : Cpu} {cur last : Address} {m : Bytes} {wire : Wire} {xs ys : Slots}

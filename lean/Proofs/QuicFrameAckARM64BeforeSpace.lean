@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64BeforeSpace
 import Proofs.QuicFrameAckARM64SpaceBack
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64DelaySites
@@ -16,15 +17,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def beforeSpaceLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+88,4,[(.read,cell os.profile b 216,8)]⟩,
-   ⟨b.entry+92,4,[(.read,workAt b 88,8)]⟩,
-   ⟨b.entry+96,4,[]⟩,
-   ⟨b.entry+100,4,[]⟩,
-   ⟨b.entry+104,4,[(.write,cell os.profile b 160,8)]⟩,
-   ⟨b.entry+108,4,[]⟩,
-   ⟨b.entry+112,4,[]⟩]
 
 theorem beforeSpaceScope (e : Loaded l a) : Scoped os.profile a.b (beforeSpaceLog os a.b) := by
   have g := e.geometry

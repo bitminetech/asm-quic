@@ -1,3 +1,4 @@
+import Expected.QuicTPReadArguments
 import Proofs.QuicTPReadRounds
 
 namespace Quic.TPRead.Registered
@@ -7,8 +8,6 @@ open Quic.HeapAlloc (Bytes)
 open Quic.HeapFree.Registered (inside)
 open Quic.StreamFree.Registered (wordAt written wordWritten wordPreserved subvalid)
 open Quic.Vget (relativeAddress)
-
-def count (wire : Wire) : Address := BitVec.ofNat 64 (window wire).length
 
 def arg (p : Profile) (b : Buffers) (off : Nat) := relativeAddress (b.slot p) off
 

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64ThroughHeader
 import Proofs.QuicFrameAckARM64DecoderFrame
 import Proofs.QuicFrameAckARM64Launch
 
@@ -14,17 +15,9 @@ open Quic.StreamAdvance.ARM64 (MemoryFrame)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 8000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os}
-
-def headerLog (a : Invocation os) (x : Packet) (rest : Children Arm64.State) :
-    List (Observation (decoderChildren a rest).Log) :=
-  (.step (firstEvent a.b) ::
-    (initLog os.profile a.b).map Observation.step) ++
-    ((setupLog os a.b).map Observation.step ++ [.step (callEvent a.b .header),
-      .nested .triple (.inl (decoderTrace a .header x.first x.wire))])
 
 theorem throughHeader (e : Loaded l a) (d : DecoderLease a) {x : Packet}
     (valid : x.Valid a.b (bytes a.initial.mem)) (rest : Children Arm64.State) :

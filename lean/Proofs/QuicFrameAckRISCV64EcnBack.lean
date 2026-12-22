@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64EcnBack
 import Proofs.QuicFrameAckRISCV64EcnCheck
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64EcnSites
@@ -21,11 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def ecnBackLog (b : Buffers) : List Event :=
-  [⟨address b.entry 432,fetchWidth (address b.entry 432) 432,[(.read,cell .linuxRV b 232,8)]⟩,
-   ⟨address b.entry 434,fetchWidth (address b.entry 434) 434,[(.read,cell .linuxRV b 152,8)]⟩,
-   ⟨address b.entry 436,fetchWidth (address b.entry 436) 436,[]⟩]
 
 theorem ecnBackScope (e : Loaded l a) : Scoped .linuxRV a.b (ecnBackLog a.b) := by
   have g := e.geometry

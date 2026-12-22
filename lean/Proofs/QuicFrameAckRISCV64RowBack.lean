@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64RowBack
 import Proofs.QuicFrameAckRISCV64RowNext
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64PairSites
@@ -21,9 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def rowBackLog (b : Buffers) (i : Nat) :=
-  rowCheckLog b ++ (rowLocateLog b ++ (rowStoreLog b i ++ rowNextLog b))
 
 theorem rowBack (e : Loaded l a) {u0 : RAMMachine} {x : Packet} {wire tail : Wire}
     {delay count prior n gap len : Nat} {rs : List Range}

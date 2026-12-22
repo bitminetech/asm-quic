@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64ThroughHeader
 import Proofs.QuicFrameAckRISCV64DecoderFrame
 import Proofs.QuicFrameAckRISCV64Launch
 
@@ -18,17 +19,9 @@ open Quic.Lookup (atByte)
 set_option maxRecDepth 30000
 set_option maxHeartbeats 8000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {l : Load .linuxRV} {a : Invocation}
-
-def headerLog (a : Invocation) (x : Packet) (rest : Children RAMMachine) :
-    List (Observation (decoderChildren a rest).Log) :=
-  (.step (observe a.b.entry 0 a.initial) ::
-    (initLog a.b).map Observation.step) ++
-    ((setupLog a.b).map Observation.step ++ [.step (callEvent a.b .header),
-      .nested .triple (.inl (decoderTrace a .header x.first x.wire))])
 
 theorem throughHeader (e : Loaded l a) (d : DecoderLease a) {x : Packet}
     (valid : x.Valid a.b (bytes a a.initial)) (rest : Children RAMMachine) :

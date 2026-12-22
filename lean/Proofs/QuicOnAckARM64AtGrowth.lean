@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64AtGrowth
 import Proofs.QuicOnAckARM64PrepareGrowth
 import Proofs.QuicOnAckARM64GrowthUnique
 import Proofs.QuicOnAckGrowthLink
@@ -21,25 +22,6 @@ open Quic.StreamFree.Registered (subvalid subinside submem)
 variable {m : Bytes}
 
 variable {slots : List (Nat × Address)} {row : Receipt} {q : Request}
-
-def growthText (b : Buffers) : Region := ⟨b.child .growth,148⟩
-
-structure GrowthImage {os : OS} (a : Invocation os) : Prop where
-  valid : (growthText a.b).Valid
-  fixed : ∀ v, (growthText a.b).Contains v → untouched os.profile a.b v
-  gate : ∀ i : Fin CCAckedRFC.ARM64.gate.length,
-    let v := CCAcked.relativeAddress (a.b.child .growth) (4*i.val)
-    v.toNat % 4 = 0 ∧ a.initial.mem.canExec v 4 = true ∧
-      a.initial.mem.read32 v = CCAckedRFC.ARM64.gate[i.val]
-  body : CCAcked.ARM64.HasImage (CCAckedRFC.ARM64.bodyBase (a.b.child .growth)) a.initial.mem
-
-def growthOS : OS → CCAckedRFC.ARM64.OS
-  | .linux => .linux
-  | .macos => .macos
-  | .windows => .windows
-
-def growthLoad {os : OS} (l : Load os.profile) : Load (growthOS os).profile := by
-  cases os <;> exact l
 
 structure AtGrowth (a : Invocation os) (m : Bytes) (slots : List (Nat × Address)) (row : Receipt)
     (s : Arm64.State) : Prop extends Launched a m (growthSlots os.profile row slots) .grow s where

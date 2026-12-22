@@ -1,8 +1,8 @@
+import Expected.QuicOnAckRISCV64DetectionPath
 import Proofs.QuicOnAckRISCV64ThroughDetect
 import Proofs.QuicOnAckRISCV64DetectGate
 import Proofs.QuicOnAckRISCV64TimingBound
 import Proofs.QuicOnAckTimingKeep
-
 
 noncomputable section
 namespace Quic.OnAck.RISCV64
@@ -23,11 +23,7 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
 
-
 open Quic.DetectLoss.Registered (Ring)
-
-def detectCharge {α : Type} (charge : α → Nat) :=
-  sampleCharge (Sum.elim DetectLoss.Machine.RISCV64.count charge)
 
 def detectionTrace (α : Type) (a : Invocation) (log : DetectLog) : DetectTrace α :=
   (detectGateLog a.b).map Observation.step ++

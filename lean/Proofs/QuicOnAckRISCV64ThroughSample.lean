@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64ThroughSample
 import Proofs.QuicOnAckRISCV64SampleBack
 
 noncomputable section
@@ -25,7 +26,6 @@ variable {m : Bytes}
 
 variable {slots : List (Nat × Address)} {v w : Address}
 
-
 def SampleShown (b : Buffers) (x : SampleInput) (es : SampleLog) :=
   ∃ c : RTTSample.RISCV64.Context, c.p.base = b.child .rtt ∧ c.p.conn = b.connection ∧
     c.p.latestPtr = latestPtr .linuxRV b ∧
@@ -44,8 +44,6 @@ theorem SampleShown.equal {b : Buffers} {x : SampleInput} {es fs : SampleLog}
     d1.trans d2.symm,n1.trans n2.symm,
     congrArg SampleInput.prior same,congrArg SampleInput.latest same,congrArg SampleInput.delay same,
     congrArg SampleInput.handshake same,congrArg SampleInput.cap same⟩
-
-abbrev SampleTrace (α : Type) := SentLog (Sum SampleLog α)
 
 def sampleRoute (α : Type) (a : Invocation) (log : SampleLog) : SampleTrace α :=
   [Observation.step (callEvent a.b .sample),.nested .rtt (.inr (.inr (.inr (.inl log))))]

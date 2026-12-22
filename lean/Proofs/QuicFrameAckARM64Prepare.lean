@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Prepare
 import Proofs.QuicFrameAckARM64Arguments
 import Proofs.QuicFrameAckClip
 import Proofs.QuicFrameAckARM64FirstSites
@@ -46,16 +47,6 @@ theorem cmpLS (x y : Address) :
   simp only [Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq,
     Bool.and_eq_false_iff,Bool.not_eq_false']
   omega
-
-def firstPrepareLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+192,4,[(.write,cell os.profile b 128,8)]⟩,
-   ⟨b.entry+196,4,[]⟩,
-   ⟨b.entry+200,4,[]⟩,
-   ⟨b.entry+204,4,[]⟩,
-   ⟨b.entry+208,4,[]⟩,
-   ⟨b.entry+212,4,[(.write,cell os.profile b 104,8)]⟩,
-   ⟨b.entry+216,4,[]⟩,
-   ⟨b.entry+220,4,[]⟩]
 
 theorem firstPrepareScope (e : Loaded l a) : Scoped os.profile a.b (firstPrepareLog os a.b) := by
   have g := e.geometry
@@ -176,16 +167,6 @@ theorem firstPrepare (e : Loaded l a) {q : Input} {u0 : Arm64.State} {cur last :
     b6,cursor,?_,value,rfl,rfl,rfl,rfl,rfl,rfl⟩
   change u0.sp+96 = _
   rw [act.sp];cases os <;> rfl
-
-def extraPrepareLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+340,4,[(.write,cell os.profile b 144,8)]⟩,
-   ⟨b.entry+344,4,[]⟩,
-   ⟨b.entry+348,4,[]⟩,
-   ⟨b.entry+352,4,[]⟩,
-   ⟨b.entry+356,4,[]⟩,
-   ⟨b.entry+360,4,[(.write,cell os.profile b 112,8)]⟩,
-   ⟨b.entry+364,4,[]⟩,
-   ⟨b.entry+368,4,[]⟩]
 
 theorem extraPrepareScope (e : Loaded l a) : Scoped os.profile a.b (extraPrepareLog os a.b) := by
   have g := e.geometry

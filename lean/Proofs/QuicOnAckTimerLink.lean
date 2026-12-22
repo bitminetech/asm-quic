@@ -1,3 +1,4 @@
+import Expected.QuicOnAckTimerLink
 import Proofs.QuicOnAckLinked
 import Proofs.QuicOnAckLoan
 import Proofs.QuicOnAckSampleLink
@@ -16,14 +17,6 @@ set_option maxRecDepth 50000
 set_option maxHeartbeats 8000000
 
 variable {pr : Profile} {l : Load pr} {d : Calls pr} {p : Buffers}
-
-def timerSite (pr : Profile) :=
-  (Artifact.incoming (timerProfile pr))[2]'(by cases pr <;> decide)
-
-structure TimerPlacement {pr : Profile} (d : Calls pr) where
-  load : SetLossTimer.RFC9002.Registered.Load (timerProfile pr)
-  site : load.site = timerSite pr
-  slide : load.slide = (d (Call.timer.index pr)).slide
 
 def timerBlock (pr : Profile) : Address × List UInt8 :=
   let site := timerSite pr

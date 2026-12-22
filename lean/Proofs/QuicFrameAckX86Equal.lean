@@ -1,3 +1,8 @@
+import Proofs.QuicFrameAckX86Budget
+import Proofs.QuicOnAckX86Equal
+import Proofs.QuicV2X86_64Equal
+import Proofs.QuicV3X86_64Equal
+import Proofs.QuicVgetX86_64Baseline
 import Proofs.QuicFrameAckLinked
 import Expected.QuicFrameAckX86Machine
 import Proofs.QuicFrameAckClaim

@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64TimingBound
 import Proofs.QuicOnAckRISCV64SamplePath
 
 noncomputable section
@@ -25,11 +26,7 @@ variable {m : Bytes}
 
 variable {slots : List (Nat × Address)} {v w : Address}
 
-
 variable {b : Buffers} {choice : Timing} {es fs : SampleLog}
-
-def sampleCharge {α : Type} (charge : α → Nat) :=
-  sentCharge (Sum.elim (List.length (α := RTTSample.TraceEvent)) charge)
 
 theorem TimingSeen.equal {n : Bytes}
     (left : TimingSeen b m v choice es) (right : TimingSeen b n v choice fs)

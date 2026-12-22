@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64ThroughSample
 import Proofs.QuicOnAckARM64SampleBack
 
 namespace Quic.OnAck.ARM64
@@ -19,7 +20,6 @@ variable {m : Bytes}
 
 variable {slots : List (Nat × Address)} {v w : Address}
 
-
 def SampleShown (os : OS) (b : Buffers) (x : SampleInput) (es : SampleLog) :=
   ∃ c : Arm64.State, RTTSample.ARM64.conn c = b.connection ∧
     RTTSample.ARM64.latestPtr c = latestPtr os.profile b ∧
@@ -38,8 +38,6 @@ theorem SampleShown.equal {b : Buffers} {x : SampleInput} {es fs : SampleLog}
     d1.trans d2.symm,n1.trans n2.symm,
     congrArg SampleInput.prior same,congrArg SampleInput.latest same,congrArg SampleInput.delay same,
     congrArg SampleInput.handshake same,congrArg SampleInput.cap same⟩
-
-abbrev SampleTrace (α : Type) := SentLog (Sum SampleLog α)
 
 def sampleRoute (α : Type) (a : Invocation os) (log : SampleLog) : SampleTrace α :=
   [Observation.step (callEvent a.b .sample),.nested .rtt (.inr (.inr (.inr (.inl log))))]

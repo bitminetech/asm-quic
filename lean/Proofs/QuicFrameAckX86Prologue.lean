@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Prologue
 import Proofs.QuicFrameAckX86Init
 import Proofs.QuicFrameAckInstalled
 
@@ -18,14 +19,6 @@ def saved (s : Cpu) : List (Nat × Address) :=
 
 def initialSlots (s : Cpu) : List (Nat × Address) :=
   saved s
-
-def initLog (p : Profile) (b : Buffers) : List Event :=
-  [⟨b.entry + 1,1,[(.write,cell p b 200,8)]⟩,
-   ⟨b.entry + 2,2,[(.write,cell p b 192,8)]⟩,
-   ⟨b.entry + 4,2,[(.write,cell p b 184,8)]⟩,
-   ⟨b.entry + 6,2,[(.write,cell p b 176,8)]⟩,
-   ⟨b.entry + 8,2,[(.write,cell p b 168,8)]⟩,
-   ⟨b.entry + 10,7,[]⟩]
 
 theorem initScope (e : Loaded l a) : Scoped os.profile a.b (initLog os.profile a.b) := by
   have g := e.geometry

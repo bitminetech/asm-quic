@@ -1,8 +1,10 @@
+import Expected.QuicOnAckRISCV64TimerChild
 import Proofs.QuicOnAckRISCV64TimerCode
 import Proofs.QuicOnAckTimerInputs
 import Expected.QuicOnAckRISCV64TimerEnv
 import Expected.QuicOnAckRISCV64TimerRun
 import Proofs.QuicSetLossTimerRFCRISCV64Baseline
+
 noncomputable section
 namespace Quic.OnAck.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
@@ -25,24 +27,11 @@ set_option linter.unusedSimpArgs false
 
 variable {a : Invocation} {l : Load .linuxRV} {s t : RAMMachine}
 
-
 open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
 variable {u : TimerPlacement a.calls}
 
 theorem timer_total : SetLossTimer.RFC9002.Registered.Total (SetLossTimer.RFC9002.RISCV64.registered .linux) := by
   exact SetLossTimer.RFC9002.RISCV64.linux_baseline_equal.terminationAndBounds
-
-structure TimerResult (h : TimerStart a s) (e : Loaded l a) (u : TimerPlacement a.calls)
-    (m : Bytes) (es : List TimerEvent) (t : RAMMachine) : Prop where
-  run : TimerRun (a.b.child .timer) (resume a.b .timer) s es t
-  bound : es.length ≤ 390
-  pc : t.regs.get? .PC = some (resume a.b .timer)
-  status : t.regs.get? .x10 = some 0
-  abi : SetLossTimer.RFC9002.RISCV64.Abi (timerCall h e u) t
-  output : SetLossTimer.RFC9002.RISCV64.Output (timerCall h e u) t
-    (SetLossTimer.RFC9002.reference (timers a.b m)).2
-  access : (SetLossTimer.RFC9002.RISCV64.registered .linux).permitted (timerCall h e u) es
-  plan : (SetLossTimer.RFC9002.RISCV64.registered .linux).scheduled (timerCall h e u) es
 
 theorem TimerStart.checked_timer (h : TimerStart a s) (e : Loaded l a) (u : TimerPlacement a.calls)
     {m : Bytes} (v : View (buffers a) (bytes a s) m)
@@ -66,6 +55,5 @@ theorem TimerStart.checked_timer (h : TimerStart a s) (e : Loaded l a) (u : Time
   have steps : SetLossTimer.RFC9002.Registered.steps .linuxRV = 390 := by rfl
   refine ⟨es,t,⟨raw,fetched⟩,Nat.le_trans limit (Nat.le_of_eq steps),?_,w.status,w.abi,output,w.access,w.plan⟩
   exact raw.2
-
 
 end Quic.OnAck.RISCV64

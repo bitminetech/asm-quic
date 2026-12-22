@@ -1,3 +1,4 @@
+import Expected.QuicOnAckX86TimerPublic
 import Proofs.QuicOnAckX86TimerEffect
 import Proofs.QuicOnAckTimerInputs
 import Expected.QuicOnAckX86TimerEnv
@@ -22,7 +23,6 @@ set_option maxHeartbeats 3500000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Cpu}
 
-
 open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
 variable {u : TimerPlacement a.calls}
 
@@ -32,7 +32,6 @@ theorem timer_plan (target : SetLossTimer.RFC9002.X86_64.OS) :
   · exact SetLossTimer.RFC9002.X86_64.linux_baseline_equal.publicControlAndAddresses
   · exact SetLossTimer.RFC9002.X86_64.windows_baseline_equal.publicControlAndAddresses
   · exact SetLossTimer.RFC9002.X86_64.macos_baseline_equal.publicControlAndAddresses
-
 
 theorem timer_read_pair {m : Bytes} (h : TimerStart a s) (e : Loaded l a)
     (v : View a.b (bytes s.mem) m) :
@@ -46,8 +45,6 @@ theorem timer_read_pair {m : Bytes} (h : TimerStart a s) (e : Loaded l a)
   · have hit := (e.geometry.timer_read (by rw [timer_slots];exact slot)).1
     rw [read_word _ _ (subvalid e.geometry.state hit)]
     exact sameWord e.geometry.state hit v
-
-abbrev TimerEvents := List TimerEvent
 
 def TimerEventsFor (a : Invocation os) (m : Bytes) (es : TimerEvents) : Prop :=
   ∃ (l : Load os.profile) (s t : Cpu) (h : TimerStart a s) (e : Loaded l a)

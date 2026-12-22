@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Loop
 import Proofs.QuicFrameAckRISCV64Seed
 import Proofs.QuicFrameAckAccumulator
 import Proofs.QuicFrameAckRISCV64PairSites
@@ -22,7 +23,6 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
 
-
 def loopSlots (a : Invocation) (_count _prior _index : Nat) : Slots :=
   held a
 
@@ -39,9 +39,6 @@ structure Loop (l : Load .linuxRV) (a : Invocation) (x : Packet) (delay count pr
   index : HasWord s 24 (BitVec.ofNat 64 rs.length)
   bounded : count < 2^62
   ordered : Prefix x.wire.length x.nextPN.toNat prior rs wire
-
-def loopStartLog (a : Invocation) (x : Packet) (delay : Nat) (suffix : Wire) (rest : Children RAMMachine) :=
-  limitedLog a x delay suffix rest ++ (seedLog a.b).map Observation.step
 
 theorem loopStart (e : Loaded l a) (d : DecoderLease a) (z : SpaceImage a) (v : SingleGrant a)
     {x : Packet} (valid : x.Valid a.b (bytes a a.initial)) (endOK : EndValid a.b)

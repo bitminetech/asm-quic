@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Arguments
 import Proofs.QuicFrameAckX86Guards
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86FirstSites
@@ -17,11 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def firstArgumentsLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+280,5,[]⟩,
-   ⟨b.entry+285,5,[]⟩,
-   ⟨b.entry+290,5,[]⟩]
 
 theorem firstArgumentsScope (e : Loaded l a) : Scoped os.profile a.b (firstArgumentsLog os a.b) := by
   have g := e.geometry
@@ -68,11 +64,6 @@ theorem firstArguments (e : Loaded l a) {q : Input} {u0 : Cpu}
     rw [act.sp,arg_eq,scratchAt,cell];cases os <;> rfl
   · change u0.regs.rsp+48 = _
     rw [act.sp,arg_eq,scratchAt,cell];cases os <;> rfl
-
-def extraArgumentsLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+461,5,[]⟩,
-   ⟨b.entry+466,5,[]⟩,
-   ⟨b.entry+471,5,[]⟩]
 
 theorem extraArgumentsScope (e : Loaded l a) : Scoped os.profile a.b (extraArgumentsLog os a.b) := by
   have g := e.geometry

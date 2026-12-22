@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Invoke
 import Proofs.QuicFrameAckDecoderRegions
 import Proofs.QuicFrameAckRISCV64CallSites
 
@@ -19,24 +20,10 @@ set_option maxHeartbeats 28000000
 variable {origin : RAMMachine}
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
-def callOffset : Call → Nat
-  | .header => 76
-  | .choose => 100
-  | .first => 214
-  | .extra => 326
-  | .ecn => 426
-  | .recover => 468
-
-def resume (b : Buffers) (j : Call) := b.entry + BitVec.ofNat 64 (callOffset j + 4)
-
 theorem resume_eq (e : Loaded l a) (j : Call) :
     resume a.b j = continuation (a.calls (j.index .linuxRV)) :=
   j.resumed e.incoming.1 e.located e.link (next := callOffset j + 4)
     (by cases j <;> decide +kernel)
-
-def callEvent (b : Buffers) (j : Call) : Event :=
-  let pc := address b.entry (callOffset j)
-  ⟨pc,fetchWidth pc (callOffset j),[]⟩
 
 theorem callScope (e : Loaded l a) (j : Call) :
     Scoped .linuxRV a.b [callEvent a.b j] := by

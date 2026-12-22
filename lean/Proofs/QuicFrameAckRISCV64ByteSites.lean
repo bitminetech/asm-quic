@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64ByteSites
 import Proofs.QuicFrameAckRISCV64FirstSites
 import Proofs.QuicFrameAckRISCV64PairSites
 import Proofs.QuicFrameAckRounds
@@ -191,10 +192,6 @@ theorem one_bltu {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
     exact ⟨ran, ⟨pc, fr⟩⟩
   · simp only [taken, if_false] at effect ⊢
     exact one_skip entry h site dec (by unfold executeLeaf; rw [encoding]; exact effect)
-
-def byteOffset : ReadKind → Nat
-  | .first => 182
-  | .extra => 294
 
 private abbrev rr : BitVec 5 → regidx := .Regidx
 

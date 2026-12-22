@@ -1,10 +1,9 @@
+import Expected.QuicFrameAckFields
 import Proofs.QuicV2Reference
 import Proofs.QuicFrameAck
 import Reference.QuicV3
 
 namespace Quic.FrameAck
-
-abbrev Wire := List UInt8
 
 structure Field (wire rest : Wire) (width value : Nat) : Prop where
   positive : 1 ≤ width
@@ -51,12 +50,6 @@ theorem pair {wire rest : Wire} {n gap len : Nat}
       obtain ⟨p,q,r,s,t⟩ := field ha
       obtain ⟨p',q',r',s',t'⟩ := field hb
       exact ⟨by omega,by omega,by omega,by rw [s',s,List.drop_drop],t,t',staged⟩
-
-def triple (wire : Wire) : Option (Nat × Nat × Nat × Wire) := do
-  let (x,xs) ← decode wire
-  let (y,ys) ← decode xs
-  let (z,zs) ← decode ys
-  pure (x,y,z,zs)
 
 theorem triple_v3 (i : Nat) (wire : Wire) :
     V3.reference i wire =

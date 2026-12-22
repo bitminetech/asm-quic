@@ -1,3 +1,4 @@
+import Expected.QuicStreamAdvanceARM64Memory
 import Proofs.QuicStreamAdvanceARM64Runs
 import Proofs.QuicStreamDropView
 import Proofs.QuicHeapFreeARM64Memory
@@ -8,11 +9,6 @@ open Arm64 Quic.Baseline Quic.StreamAdvance.Registered
 open Quic.HeapAlloc (readLE Write)
 open Quic.HeapAlloc.Registered (inside_offset offset_in offset_nat)
 open Quic.HeapFree.Registered (inside)
-
-structure MemoryFrame (allowed : Address → Prop) (m t : Memory) : Prop where
-  outside : ∀ a, ¬ allowed a → t.read8 a = m.read8 a
-  perm : ∀ a, t.perm a = m.perm a
-  readable : ∀ a width, m.canRead a width = true → t.canRead a width = true
 
 theorem MemoryFrame.refl (allowed : Address → Prop) (m : Memory) : MemoryFrame allowed m m :=
   ⟨fun _ _ => rfl, fun _ => rfl, fun _ _ h => h⟩

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64LoopGate
 import Proofs.QuicFrameAckRISCV64PairParsed
 import Proofs.QuicFrameAckRISCV64Loop
 import Proofs.QuicFrameAckRestore
@@ -22,9 +23,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def loopGateLog (b : Buffers) : List Event :=
-  [⟨address b.entry 262,fetchWidth (address b.entry 262) 262,[]⟩]
 
 theorem loopGateScope (e : Loaded l a) : Scoped .linuxRV a.b (loopGateLog a.b) := by
   have g := e.geometry

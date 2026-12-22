@@ -1,3 +1,4 @@
+import Expected.QuicOnAckX86SentTrace
 import Proofs.QuicOnAckX86VisitBound
 
 namespace Quic.OnAck.X86_64
@@ -17,7 +18,6 @@ open Quic.StreamFree.Registered (subvalid)
 
 variable {s : Cpu}
 
-
 open Quic.StreamFree.Registered (wordAt)
 variable {q : Request} {k : SpaceID} {m : Bytes}
 
@@ -28,8 +28,6 @@ open Quic.DetectLoss.Registered (Ring)
 variable {ring : Ring} {count i : Nat} {row : Receipt} {rs : List Range}
 
 variable {α : Type} {rows : List Receipt} {top : Address}
-
-abbrev SentLog (α : Type) := List (Observation (Sum SpaceLog (Sum RecordLog (Sum RecordGone.X86_64.History α))))
 
 inductive SentTrace (α : Type) (a : Invocation os) (q : Request) (rs : List Range)
     (ring : Ring) (rows : List Receipt) (initial : Bytes) (top : Address) :

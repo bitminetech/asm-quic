@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Walk
 import Proofs.QuicFrameAckRangesEnd
 import Proofs.QuicFrameAckRISCV64ThroughWidth
 import Proofs.QuicFrameAckRestore
@@ -22,13 +23,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def rangePlan (a : Invocation) (x : Packet) (rest : Children RAMMachine) :
-    RangePlan (Observation (decoderChildren a (spaceChildren a (singleChildren a (pairChildren a rest)))).Log) where
-  test := (loopGateLog a.b).map Observation.step
-  gap := gapLog a x rest
-  width i prior gap len := (widthLog a.b i prior gap len).map Observation.step
-  fits wire := wire.length ≠ 0 → (pairLog a.b wire).length ≤ 288
 
 def atExit (l : Load .linuxRV) (a : Invocation) (x : Packet) (delay : Nat) (t : RAMMachine) :
     RangeExit → Prop

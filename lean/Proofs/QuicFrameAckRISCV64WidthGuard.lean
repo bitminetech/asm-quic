@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64WidthGuard
 import Proofs.QuicFrameAckRISCV64GapGuard
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64PairSites
@@ -21,10 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def widthGuardLog (b : Buffers) : List Event :=
-  [⟨address b.entry 358,fetchWidth (address b.entry 358) 358,[]⟩,
-   ⟨address b.entry 362,fetchWidth (address b.entry 362) 362,[]⟩]
 
 theorem widthGuardScope (e : Loaded l a) : Scoped .linuxRV a.b (widthGuardLog a.b) := by
   have g := e.geometry

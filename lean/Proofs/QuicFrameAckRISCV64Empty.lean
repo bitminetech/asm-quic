@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Empty
 import Proofs.QuicFrameAckRISCV64Tests
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64FirstSites
@@ -21,10 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def firstEmptyLog (b : Buffers) : List Event :=
-  [⟨address b.entry 230,fetchWidth (address b.entry 230) 230,[]⟩,
-   ⟨address b.entry 232,fetchWidth (address b.entry 232) 232,[]⟩]
 
 theorem firstEmptyScope (e : Loaded l a) : Scoped .linuxRV a.b (firstEmptyLog a.b) := by
   have g := e.geometry
@@ -75,9 +72,6 @@ theorem firstEmpty (e : Loaded l a) {q : Input} {u0 : RAMMachine}
   rw [if_pos rfl] at done
   have path : Path engine .linuxRV a.b (firstEmptyLog a.b) u0 u2 := r0.append (r1)
   exact ⟨t,.block (path.append check) ((firstEmptyScope e).append (firstPointerScope e)),done,same⟩
-
-def extraEmptyLog (b : Buffers) : List Event :=
-  [⟨address b.entry 340,fetchWidth (address b.entry 340) 340,[]⟩]
 
 theorem extraEmptyScope (e : Loaded l a) : Scoped .linuxRV a.b (extraEmptyLog a.b) := by
   have g := e.geometry

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64ThroughSent
 import Proofs.QuicFrameAckProtocolResult
 import Proofs.QuicFrameAckARM64ReturnCases
 import Proofs.QuicFrameAckSpaceChoice
@@ -17,14 +18,9 @@ open Quic.StreamAdvance.ARM64 (MemoryFrame)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 8000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os}
-
-def testedLog (a : Invocation os) (x : Packet) (rest : Children Arm64.State) :
-    List (Observation (decoderChildren a (spaceChildren a rest)).Log) :=
-  selectedLog a x rest ++ (sentLog (selectSpace x.q) os a.b).map Observation.step
 
 theorem throughSent (e : Loaded l a) (d : DecoderLease a) (z : SpaceImage a) {x : Packet}
     (valid : x.Valid a.b (bytes a.initial.mem)) (rest : Children Arm64.State)
@@ -51,11 +47,6 @@ theorem throughSent (e : Loaded l a) (d : DecoderLease a) (z : SpaceImage a) {x 
   · rw [same]
     exact bank.restrict (fun _ h => List.mem_cons_of_mem _ h)
   · rw [same];exact remaining
-
-def unsentLog (a : Invocation os) (x : Packet) (rest : Children Arm64.State) :
-    List (Observation (decoderChildren a (spaceChildren a rest)).Log) :=
-  testedLog a x rest ++ (violationLog a.b ++ (positionLog os a.b ++
-    (resultLog os a.b ++ restoreLog os.profile a.b))).map Observation.step
 
 theorem unsent (e : Loaded l a) (d : DecoderLease a) (z : SpaceImage a) {x : Packet}
     (valid : x.Valid a.b (bytes a.initial.mem)) (rest : Children Arm64.State)

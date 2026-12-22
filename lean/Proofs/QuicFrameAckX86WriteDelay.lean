@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86WriteDelay
 import Proofs.QuicFrameAckX86ReadDelay
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86DelaySites
@@ -17,9 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def writeDelayLog (b : Buffers) : List Event :=
-  [⟨b.entry+212,4,[(.write,workAt b 88,8)]⟩]
 
 theorem writeDelayScope (e : Loaded l a) : Scoped os.profile a.b (writeDelayLog a.b) := by
   have g := e.geometry

@@ -1,3 +1,4 @@
+import Expected.QuicOnAckGoneEntry
 import Proofs.QuicOnAckGoneNode
 
 namespace Quic.OnAck.Registered
@@ -10,11 +11,6 @@ open Quic.RecordGone (readLE Inside)
 
 set_option maxHeartbeats 1000000
 set_option maxRecDepth 30000
-
-structure LiveRow (row : Receipt) : Prop where
-  live : row.occupied = true
-  space : RecordGone.packetSpace row.info.toNat < 3
-  frames : RecordGone.frameCount row.info.toNat ≤ 6
 
 theorem frameBits (w : Address) :
     RecordGone.frameCount w.toNat = ((w >>> 32) &&& 255).toNat := by

@@ -1,3 +1,4 @@
+import Expected.QuicOnAckX86SampleStop
 import Proofs.QuicOnAckStops
 import Proofs.QuicRTTSampleX86_64Baseline
 
@@ -9,8 +10,6 @@ open Quic.RTTSample.X86_64 (Fetched expectedTrace)
 
 set_option maxRecDepth 40000
 set_option maxHeartbeats 6000000
-
-def sampleRet (b : Baseline.Address) := relativeAddress b 238
 
 theorem sampleStops (b : Baseline.Address) (s : Cpu) :
     StopsAt (sampleRet b) (expectedTrace b s) := by
@@ -24,10 +23,6 @@ theorem sampleStops (b : Baseline.Address) (s : Cpu) :
     | apply BeforeRet.choose
     | refine BeforeRet.single (by decide) ?_
     | exact BeforeRet.nil
-
-def sampleRaw (b : Buffers) (s t : Cpu) : Prop :=
-  ∃ es, StopsAt (sampleRet (b.child .rtt)) es ∧
-    Fetched (b.child .rtt) s es t
 
 theorem sampleUnique {b : Baseline.Address} {s t u : Cpu} {es fs : List TraceEvent}
     (left : Fetched b s es t)

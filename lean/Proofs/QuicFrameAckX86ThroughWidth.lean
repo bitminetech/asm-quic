@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86ThroughWidth
 import Proofs.QuicFrameAckX86ThroughGap
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86PairSites
@@ -17,10 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def widthLog (os : OS) (b : Buffers) (i prior gap len : Nat) : List Event :=
-  if prior < gap+2 then [] else widthGuardLog os b ++
-    if gap+2+len ≤ prior then rowBackLog os b i else []
 
 theorem throughWidth (e : Loaded l a) {x : Packet} {delay count prior gap len n : Nat}
     {rs : List Range} {wire tail : Wire} {s u : Cpu}

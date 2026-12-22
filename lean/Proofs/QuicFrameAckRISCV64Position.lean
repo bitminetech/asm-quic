@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Position
 import Proofs.QuicFrameAckSpaceLink
 import Proofs.QuicFrameAckRISCV64Truncated
 import Proofs.QuicFrameAckRestore
@@ -22,11 +23,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def positionLog (b : Buffers) : List Event :=
-  [⟨address b.entry 482,fetchWidth (address b.entry 482) 482,[(.read,cell .linuxRV b 232,8)]⟩,
-   ⟨address b.entry 484,fetchWidth (address b.entry 484) 484,[]⟩,
-   ⟨address b.entry 488,fetchWidth (address b.entry 488) 488,[]⟩]
 
 theorem positionScope (e : Loaded l a) : Scoped .linuxRV a.b (positionLog a.b) := by
   have g := e.geometry
@@ -65,7 +61,6 @@ theorem one_sub {origin : RAMMachine} {a : Invocation} {load : Load .linuxRV} (e
   rw [encoding]
   exact subReg _ _ _ dst x y writes
     (stage_reads _ _ lhs _ leftKnown left) (stage_reads _ _ rhs _ rightKnown right)
-
 
 theorem returnPosition {origin : RAMMachine} (e : Loaded l a) (h : AtResult (origin := origin) l a s 482) {next err : Address}
     (cur : HasWord s 18 (a.b.packet+next))

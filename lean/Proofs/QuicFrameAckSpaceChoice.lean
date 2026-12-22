@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckSpaceChoice
 import Proofs.QuicFrameAckSpaceLink
 import Proofs.QuicFrameAckPacket
 
@@ -9,9 +10,6 @@ open Quic.HeapAlloc (Bytes)
 open Quic.Put24.Contract (Profile)
 
 variable {x : Packet} {b : Buffers} {m t : Bytes} {p : Profile} {xs ys : Slots}
-
-def selectSpace (q : Input) : SpaceID :=
-  if q.space = 0 then .initial else if q.space = 1 then .handshake else .application
 
 theorem Packet.Valid.select (h : x.Valid b m) : x.q.space = (selectSpace x.q).value := by
   have := h.space

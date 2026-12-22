@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64TidyFirst
 import Proofs.QuicOnAckRISCV64TidyEntry
 import Expected.QuicRingTidyRVTrace
 
@@ -38,11 +39,6 @@ theorem tidyHit {r : Region} (valid : r.Valid) {i : Nat} (hi : i < r.size) :
 open Quic.RingTidy.RISCV64 (Call Fetched executePrefix executeScan executeSuffix event prefixEvents scanEvents suffixEvents probeEvents retireEvents)
 open Quic.DetectLoss.Registered (Ring)
 
-abbrev TidyLog := List RingTidy.RISCV64.TraceEvent
-
-def tidyRaw (a : Invocation) (s t : RAMMachine) : Prop :=
-  ∃ steps, (tidyCall a s).run.run s = .ok (some steps) t
-
 def tidyTrace (b : Buffers) (r : DetectLoss.Registered.Ring) (n : Nat) (m : Bytes) (_p : Profile) : TidyLog :=
   let base := b.child .tidy
   let ptr := b.connection + 2200
@@ -51,15 +47,6 @@ def tidyTrace (b : Buffers) (r : DetectLoss.Registered.Ring) (n : Nat) (m : Byte
   scanEvents base (recordBase b r) (recordLive b r m) r.capacity r.head n ++
   [event base 34 none (some (ptr + 8, 8)), event base 36 none (some (ptr + 16, 8)),
    event base 38 none none, event base 40 none none]
-
-def tidyReturn (a : Invocation) (ret : Address) (es : TidyLog) (s t : RAMMachine) : Prop :=
-  let c := tidyCall a s
-  tidyRaw a s t ∧ t.regs.get? .PC = some ret ∧
-  (∀ e ∈ es, e.1 ≠ ret) ∧
-  es = prefixEvents c ++ c.scanEvents ++ suffixEvents c ∧
-  ∃ u, Fetched c.base executePrefix (prefixEvents c) s c.prefix ∧
-    Fetched c.base executeScan c.scanEvents c.prefix u ∧
-    Fetched c.base executeSuffix (suffixEvents c) u t
 
 theorem tidyUnique {u : RAMMachine} (left : tidyRaw a s t) (right : tidyRaw a s u) : t = u := by
   obtain ⟨_,l⟩ := left
@@ -124,7 +111,6 @@ theorem scanRange (base ring : Address) (live : Nat → Bool) (cap head count : 
       split <;> simp only [List.append_nil,List.cons_append,List.nil_append,List.forall_mem_cons,
         List.not_mem_nil,forall_const,and_true]
       all_goals repeat' first | exact inRange (by decide) (by decide) (by decide) | apply And.intro | simp
-
 
 theorem tidyFirst (e : Loaded l a) (z : TidyEnv a) (ev : REvent)
     (hit : ev ∈ tidyTrace a.b r n m .linuxRV) : ev.1 ≠ resume a.b .tidy := by

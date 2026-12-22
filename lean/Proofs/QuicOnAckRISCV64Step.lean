@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64Step
 import Proofs.QuicHeapAllocRISCV64Step
 import Proofs.QuicOnAckRoute
 import Proofs.QuicOnAckRISCV64Bytes
@@ -50,9 +51,6 @@ abbrev ReadableReg (n : Nat) : Prop :=
   n = 0 ∨ ValidReg n
 
 abbrev WritesReg (n : Nat) : Prop := ValidReg n
-
-def HasWord (s : RAMMachine) (n : Nat) (v : Address) : Prop :=
-  if n = 0 then v = 0 else s.regs.get? (xreg n) = some (word n v)
 
 theorem stage_frame (a : Invocation) (base : Address) (off : Nat) (s : RAMMachine) :
     ResidentFrame a.footprint s (stage base off s) :=

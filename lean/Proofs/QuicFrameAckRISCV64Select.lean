@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Select
 import Proofs.QuicFrameAckRISCV64Position
 import Proofs.QuicFrameAckRISCV64Arguments
 import Proofs.QuicFrameAckClip
@@ -23,12 +24,6 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
 
-def firstSelectFullLog (b : Buffers) : List Event :=
-  [⟨address b.entry 164,fetchWidth (address b.entry 164) 164,[]⟩,
-   ⟨address b.entry 168,fetchWidth (address b.entry 168) 168,[]⟩,
-   ⟨address b.entry 170,fetchWidth (address b.entry 170) 170,[]⟩,
-   ⟨address b.entry 174,fetchWidth (address b.entry 174) 174,[]⟩]
-
 theorem firstSelectFullScope (e : Loaded l a) : Scoped .linuxRV a.b (firstSelectFullLog a.b) := by
   have g := e.geometry
   have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
@@ -43,11 +38,6 @@ theorem firstSelectFullScope (e : Loaded l a) : Scoped .linuxRV a.b (firstSelect
     (by change 174 + _ ≤ 536;have := (fw 174).2;omega) (fw 174).1 noAccess) ?_
   exact .empty
 
-def firstSelectShortLog (b : Buffers) : List Event :=
-  [⟨address b.entry 164,fetchWidth (address b.entry 164) 164,[]⟩,
-   ⟨address b.entry 168,fetchWidth (address b.entry 168) 168,[]⟩,
-   ⟨address b.entry 170,fetchWidth (address b.entry 170) 170,[]⟩]
-
 theorem firstSelectShortScope (e : Loaded l a) : Scoped .linuxRV a.b (firstSelectShortLog a.b) := by
   have g := e.geometry
   have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
@@ -59,9 +49,6 @@ theorem firstSelectShortScope (e : Loaded l a) : Scoped .linuxRV a.b (firstSelec
   refine Scoped.cons (g.observed (d := 170)
     (by change 170 + _ ≤ 536;have := (fw 170).2;omega) (fw 170).1 noAccess) ?_
   exact .empty
-
-def firstSelectLog (b : Buffers) (wire : Wire) :=
-  if wire.length ≤ 8 then firstSelectShortLog b else firstSelectFullLog b
 
 theorem firstSelectScope (e : Loaded l a) (wire : Wire) : Scoped .linuxRV a.b (firstSelectLog a.b wire) := by
   unfold firstSelectLog
@@ -189,12 +176,6 @@ theorem firstSelect (e : Loaded l a) {q : Input} {u0 : RAMMachine} {cur last : A
     · exact vh
     · exact vh
 
-def extraSelectFullLog (b : Buffers) : List Event :=
-  [⟨address b.entry 276,fetchWidth (address b.entry 276) 276,[]⟩,
-   ⟨address b.entry 280,fetchWidth (address b.entry 280) 280,[]⟩,
-   ⟨address b.entry 282,fetchWidth (address b.entry 282) 282,[]⟩,
-   ⟨address b.entry 286,fetchWidth (address b.entry 286) 286,[]⟩]
-
 theorem extraSelectFullScope (e : Loaded l a) : Scoped .linuxRV a.b (extraSelectFullLog a.b) := by
   have g := e.geometry
   have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
@@ -209,11 +190,6 @@ theorem extraSelectFullScope (e : Loaded l a) : Scoped .linuxRV a.b (extraSelect
     (by change 286 + _ ≤ 536;have := (fw 286).2;omega) (fw 286).1 noAccess) ?_
   exact .empty
 
-def extraSelectShortLog (b : Buffers) : List Event :=
-  [⟨address b.entry 276,fetchWidth (address b.entry 276) 276,[]⟩,
-   ⟨address b.entry 280,fetchWidth (address b.entry 280) 280,[]⟩,
-   ⟨address b.entry 282,fetchWidth (address b.entry 282) 282,[]⟩]
-
 theorem extraSelectShortScope (e : Loaded l a) : Scoped .linuxRV a.b (extraSelectShortLog a.b) := by
   have g := e.geometry
   have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
@@ -225,9 +201,6 @@ theorem extraSelectShortScope (e : Loaded l a) : Scoped .linuxRV a.b (extraSelec
   refine Scoped.cons (g.observed (d := 282)
     (by change 282 + _ ≤ 536;have := (fw 282).2;omega) (fw 282).1 noAccess) ?_
   exact .empty
-
-def extraSelectLog (b : Buffers) (wire : Wire) :=
-  if wire.length ≤ 16 then extraSelectShortLog b else extraSelectFullLog b
 
 theorem extraSelectScope (e : Loaded l a) (wire : Wire) : Scoped .linuxRV a.b (extraSelectLog a.b wire) := by
   unfold extraSelectLog

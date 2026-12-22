@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64PairGrant
 import Proofs.QuicFrameAckPairSetup
 import Proofs.QuicFrameAckARM64SingleCall
 import Expected.QuicV2ARM64Baseline
@@ -18,11 +19,6 @@ set_option maxHeartbeats 5000000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Arm64.State} {wire : Wire}
 
-def pairOS : OS → Vget.ARM64.OS
-  | .linux => .linux
-  | .windows => .windows
-  | .macos => .macos
-
 theorem pairProfile (os : OS) : os.profile = (pairOS os).profile := by cases os <;> rfl
 
 structure PairReady (a : Invocation os) (s : Arm64.State) (wire : Wire) : Prop where
@@ -36,14 +32,6 @@ structure PairReady (a : Invocation os) (s : Arm64.State) (wire : Wire) : Prop w
   dest : V2.ARM64.entryOut s = arg os.profile a.b 24
   size : V2.ARM64.wireExtent s = clipped .extra wire
   data : Stores s.mem.read8 (a.b.slot os.profile) (window .extra wire)
-
-structure PairGrant (l : Load os.profile) (a : Invocation os) : Prop where
-  images : PairCall.Images l a.b (fun v => a.initial.mem.canExec v 1 = true) a.initial.mem.read8
-    V2.ARM64.imageBytes Vget.ARM64.imageBytes
-  instructions : ∀ i : Fin V2.ARM64.words.length,
-    let v := relativeAddress (a.b.child .pair) (4*i.val)
-    v.toNat%4 = 0 ∧ a.initial.mem.canExec v 4 = true ∧
-      a.initial.mem.read32 v = V2.ARM64.words[i.val]
 
 theorem pairReturn (a : Invocation os) :
     resume a.b .extra = a.b.entry + BitVec.ofNat 64 (Call.extra.next os.profile) := by

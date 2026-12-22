@@ -1,3 +1,4 @@
+import Expected.QuicOnAckGrowthLink
 import Proofs.QuicOnAckDetectLink
 import Proofs.QuicOnAckSampleLink
 import Expected.QuicCCAckedRFCContract
@@ -18,24 +19,8 @@ set_option maxHeartbeats 8000000
 
 variable {p : Profile} {b : Buffers} {l : Load p} {calls : Calls p}
 
-def growthPtr (b : Buffers) := b.connection + 2232
-def sentPtr (p : Profile) (b : Buffers) := detectArg p b
-def sizePtr (p : Profile) (b : Buffers) := cell p b (detectArgOffset p+8)
-
-def underusedSlot : Profile → Nat
-  | .linuxArm | .macosArm | .windowsArm => 32
-  | .linuxRV => 144
-  | _ => 64
-
-def underusedPtr (p : Profile) (b : Buffers) := cell p b (underusedSlot p)
-
 def growthSlots (p : Profile) (row : Receipt) (slots : List (Nat × Address)) :=
   (detectArgOffset p+8,row.info &&& 65535)::(detectArgOffset p,row.time)::slots
-
-def unmark (m : Bytes) (v : Address) (row : Receipt) := written m (v+16) (row.info &&& 0xfffffffff7ffffff)
-
-def packetRow (m : Bytes) (v : Address) : Receipt :=
-  ⟨wordAt m v,wordAt m (v+8),wordAt m (v+16)⟩
 
 theorem RowData.unmarkTime {m : Bytes} {v : Address} {row : Receipt}
     (data : RowData b m v row) (g : Geometry p b) :

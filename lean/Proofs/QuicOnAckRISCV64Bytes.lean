@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64Bytes
 import Proofs.QuicStreamFreeView
 import Proofs.QuicOnAckRISCV64Memory
 import Proofs.QuicOnAckStack
@@ -23,8 +24,6 @@ set_option maxHeartbeats 3000000
 set_option linter.unusedSimpArgs false
 
 open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
-
-def bytes (a : Invocation) := mappedBytesView a.physical
 
 variable {l : Load .linuxRV} {a : Invocation} {p : Buffers} {s t : RAMMachine} {m : Bytes}
 

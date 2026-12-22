@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64ReadDelay
 import Proofs.QuicFrameAckRISCV64ThroughSent
 import Proofs.QuicFrameAckRISCV64Arithmetic
 import Proofs.QuicFrameAckRestore
@@ -22,12 +23,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def readDelayLog (b : Buffers) : List Event :=
-  [⟨address b.entry 120,fetchWidth (address b.entry 120) 120,[(.read,workAt b 80,8)]⟩,
-   ⟨address b.entry 124,fetchWidth (address b.entry 124) 124,[(.read,workAt b 72,8)]⟩,
-   ⟨address b.entry 128,fetchWidth (address b.entry 128) 128,[]⟩,
-   ⟨address b.entry 132,fetchWidth (address b.entry 132) 132,[(.read,b.connection+2088,8)]⟩]
 
 theorem readDelayScope (e : Loaded l a) : Scoped .linuxRV a.b (readDelayLog a.b) := by
   have g := e.geometry

@@ -1,7 +1,7 @@
 import Expected.QuicOnAckARM64Platform
-import Expected.QuicRecordGoneARM64Checked
-import Proofs.QuicOnAckGoneLink
+import Expected.QuicOnAckLoan
 import Expected.QuicOnAckRecordCall
+import Expected.QuicRecordGoneARM64Checked
 
 namespace Quic.OnAck.ARM64
 

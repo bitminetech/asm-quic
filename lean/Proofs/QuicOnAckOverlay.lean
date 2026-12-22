@@ -1,3 +1,4 @@
+import Expected.QuicOnAckOverlay
 import Proofs.QuicOnAckFrameSupply
 import Proofs.QuicRecordGoneOwnership
 import Proofs.QuicRecordGoneRecords
@@ -9,9 +10,6 @@ open Quic.HeapFree.Registered (inside)
 open Quic.HeapAlloc.Registered (offset_nat)
 open Quic.StreamFree.Registered (wordAt subvalid submem)
 open Quic.Put24.Contract (Profile)
-
-def overlay (b : Buffers) (m t : Bytes) : Bytes := fun j =>
-  if b.arena.toNat ≤ j ∧ j < b.arena.toNat + b.extent then t j else m j
 
 def Changed (p : Profile) (b : Buffers) (n : Nat) (s t : Bytes) :=
   ∀ v : Address, ¬ b.state.Contains v → ¬ (borrowed p b n).Contains v → t v.toNat = s v.toNat
@@ -54,11 +52,6 @@ theorem Installed.dropGone (bank : Installed p b m t (goneSlots p b v slots)) :
     Installed p b m t slots :=
   ⟨bank.outside,fun _ _ h => bank.value _ _ (.tail _ (.tail _ (.tail _ h))),
     fun _ _ h => bank.aligned _ _ (.tail _ (.tail _ (.tail _ h)))⟩
-
-def Retired (b : Buffers) (off : Nat) (m t : Bytes) :=
-  ∃ initial arg, RecordGone.Same b.extent initial (arenaBytes b m) ∧
-    RecordGone.request arg = ⟨b.conn,off,true⟩ ∧
-    RecordGone.Result b.extent initial arg (arenaBytes b t)
 
 theorem Installed.retired (bank : Installed p b m t (goneSlots p b v slots)) (g : Geometry p b)
     (result : RecordGone.Result b.extent (arenaBytes b t)

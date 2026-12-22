@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64GapGuard
 import Proofs.QuicFrameAckRISCV64LoopGate
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64PairSites
@@ -21,13 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def gapGuardLog (b : Buffers) : List Event :=
-  [⟨address b.entry 344,fetchWidth (address b.entry 344) 344,[]⟩,
-   ⟨address b.entry 346,fetchWidth (address b.entry 346) 346,[(.read,cell .linuxRV b 136,8)]⟩,
-   ⟨address b.entry 348,fetchWidth (address b.entry 348) 348,[(.read,cell .linuxRV b 144,8)]⟩,
-   ⟨address b.entry 350,fetchWidth (address b.entry 350) 350,[]⟩,
-   ⟨address b.entry 354,fetchWidth (address b.entry 354) 354,[]⟩]
 
 theorem gapGuardScope (e : Loaded l a) : Scoped .linuxRV a.b (gapGuardLog a.b) := by
   have g := e.geometry

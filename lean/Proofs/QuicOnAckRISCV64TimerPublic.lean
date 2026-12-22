@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64TimerPublic
 import Proofs.QuicOnAckRISCV64TimerEffect
 import Proofs.QuicOnAckTimerInputs
 import Expected.QuicOnAckRISCV64TimerEnv
@@ -25,7 +26,6 @@ set_option linter.unusedSimpArgs false
 
 variable {a : Invocation} {l : Load .linuxRV} {s t : RAMMachine}
 
-
 open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
 variable {u : TimerPlacement a.calls}
 
@@ -33,9 +33,6 @@ theorem timer_plan (target : SetLossTimer.RFC9002.RISCV64.OS) :
     SetLossTimer.RFC9002.Registered.PublicSchedule (SetLossTimer.RFC9002.RISCV64.registered target) := by
   cases target
   · exact SetLossTimer.RFC9002.RISCV64.linux_baseline_equal.publicControlAndAddresses
-
-
-abbrev TimerEvents := List TimerEvent
 
 def TimerEventsFor (a : Invocation) (m : Bytes) (es : TimerEvents) : Prop :=
   ∃ (l : Load .linuxRV) (s t : RAMMachine) (h : TimerStart a s) (e : Loaded l a)

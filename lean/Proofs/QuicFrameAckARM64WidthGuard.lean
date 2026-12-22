@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64WidthGuard
 import Proofs.QuicFrameAckARM64GapGuard
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64PairSites
@@ -17,11 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def widthGuardLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+452,4,[]⟩,
-   ⟨b.entry+456,4,[]⟩,
-   ⟨b.entry+460,4,[]⟩]
 
 theorem widthGuardScope (e : Loaded l a) : Scoped os.profile a.b (widthGuardLog os a.b) := by
   have g := e.geometry

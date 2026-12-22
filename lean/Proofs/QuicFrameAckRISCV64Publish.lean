@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Publish
 import Proofs.QuicFrameAckRISCV64Setup
 import Proofs.QuicFrameAckRISCV64ResultSites
 import Proofs.QuicFrameAckRISCV64RestoreFrame
@@ -20,9 +21,7 @@ open Quic.Lookup (atByte)
 set_option maxRecDepth 30000
 set_option maxHeartbeats 7000000
 
-
 open Quic.HeapFree.Registered (Event)
-
 
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine} {next err : Address}
 
@@ -45,12 +44,6 @@ theorem AtResult.kept {origin : RAMMachine} {i : Nat} (h : AtResult (origin := o
   have fs : Registered.frame .linuxRV = 240 := by rfl
   simp only [saved,List.mem_cons,List.not_mem_nil,or_false,Prod.mk.injEq] at mem
   rw [fs];omega
-
-def resultLog (b : Buffers) : List Event :=
-  [⟨address b.entry 494,fetchWidth (address b.entry 494) 494,[(.read,cell .linuxRV b 224,8)]⟩,
-   ⟨address b.entry 496,fetchWidth (address b.entry 496) 496,[(.write,b.result,8)]⟩,
-   ⟨address b.entry 500,fetchWidth (address b.entry 500) 500,[(.write,b.result+8,8)]⟩,
-   ⟨address b.entry 504,fetchWidth (address b.entry 504) 504,[]⟩]
 
 theorem resultScope (e : Loaded l a) : Scoped .linuxRV a.b (resultLog a.b) := by
   have g := e.geometry

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64RowLocate
 import Proofs.QuicFrameAckARM64RowCheck
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64PairSites
@@ -16,9 +17,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def rowLocateLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+476,4,[]⟩]
 
 theorem rowLocateScope (e : Loaded l a) : Scoped os.profile a.b (rowLocateLog os a.b) := by
   have g := e.geometry

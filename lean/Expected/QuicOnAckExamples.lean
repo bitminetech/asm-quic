@@ -1,4 +1,4 @@
-import Proofs.QuicOnAckBatch
+import Expected.QuicOnAckBatch
 
 namespace Quic.OnAck.Registered
 open Quic.Baseline (Address)

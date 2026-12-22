@@ -1,3 +1,4 @@
+import Expected.QuicOnAckSampleLink
 import Proofs.QuicOnAckSampleArgs
 import Proofs.QuicOnAckSpaceLink
 
@@ -14,9 +15,6 @@ set_option maxHeartbeats 8000000
 
 variable {p : Profile} {b : Buffers} {l : Load p} {calls : Calls p}
 
-theorem Geometry.sampleState (g : Geometry p b) : AlignedExtent b.connection connectionSize :=
-  ⟨by simpa using g.connAligned (d := 0) (by decide) (by decide),subvalid g.state g.connRegion⟩
-
 theorem Geometry.sampleLatest (g : Geometry p b) : AlignedExtent (latestPtr p b) 8 :=
   ⟨g.cellAlign (d := latestSlot p) (by cases p <;> decide) (by cases p <;> decide),
    subvalid g.scratch (g.frameWord (off := latestSlot p) (by cases p <;> decide) (by decide))⟩
@@ -24,23 +22,6 @@ theorem Geometry.sampleLatest (g : Geometry p b) : AlignedExtent (latestPtr p b)
 theorem Geometry.sampleDelay (g : Geometry p b) : AlignedExtent (delayPtr p b) 8 :=
   ⟨g.cellAlign (d := latestSlot p+8) (by cases p <;> decide) (by cases p <;> decide),
    subvalid g.scratch (g.frameWord (off := latestSlot p+8) (by cases p <;> decide) (by decide))⟩
-
-theorem Geometry.sampleClock (g : Geometry p b) : AlignedExtent b.clock 8 :=
-  ⟨g.clockAligned,subvalid g.state g.clockAccess⟩
-
-theorem Geometry.clockApart (g : Geometry p b) :
-    Apart b.connection connectionSize b.clock 8 := by
-  intro i hi j hj eq
-  have left := offset_nat g.sampleState.2 (d := i) (w := 1) hi (by decide)
-  have right := offset_nat g.sampleClock.2 (d := j) (w := 1) hj (by decide)
-  have time : b.clock.toNat = b.arena.toNat + 208 :=
-    offset_nat g.state (d := 208) (w := 8) (by change 208+8 ≤ b.extent;have := g.conn;omega) (by decide)
-  have := g.connection_nat
-  have := g.fixed
-  change (b.connection + BitVec.ofNat 64 i).toNat = b.connection.toNat+i at left
-  change (b.clock + BitVec.ofNat 64 j).toNat = b.clock.toNat+j at right
-  rw [eq] at left
-  omega
 
 theorem Geometry.sampleApart (g : Geometry p b) {a : Address} {n : Nat}
     (valid : (Region.mk a n).Valid) (away : ∀ v, (Region.mk a n).Contains v → ¬ b.state.Contains v) :

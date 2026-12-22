@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckWork
 import Proofs.QuicFrameAckPacket
 import Proofs.QuicFrameAckRestore
 
@@ -9,12 +10,6 @@ open Quic.HeapAlloc (Bytes)
 open Quic.HeapAlloc.Registered (inside_offset offset_nat)
 open Quic.Put24.Contract (Profile)
 open Quic.StreamFree.Registered (wordAt wordWritten wordPreserved written subvalid submem subinside)
-
-abbrev Slots := List (Nat × Address)
-
-structure Words (r : Region) (m : Bytes) (xs : Slots) : Prop where
-  bounds : ∀ i v, (i,v) ∈ xs → i+8 ≤ r.size
-  value : ∀ i v, (i,v) ∈ xs → wordAt m (r.base + BitVec.ofNat 64 i) = v
 
 variable {p : Profile} {b : Buffers} {r s : Region} {m t u : Bytes} {xs ys zs : Slots}
     {i d : Nat} {v w : Address}
@@ -47,8 +42,6 @@ theorem writeElsewhere (hit : inside s v 8) (away : r.Disjoint s)
   have miss : ¬ (v.toNat ≤ x.toNat ∧ x.toNat < v.toNat + 8) :=
     fun h => away x live (submem hit h)
   simp only [store,written,Quic.HeapAlloc.Write.apply,miss,if_false]
-
-def workAt (b : Buffers) (d : Nat) := b.work + BitVec.ofNat 64 d
 
 theorem Geometry.workHit (g : Geometry p b) {n : Nat} (fit : d+n ≤ 12336) (pos : 0 < n) :
     inside b.workspace (workAt b d) n := inside_offset g.workspace fit pos

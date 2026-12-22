@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckSpaceLink
 import Expected.QuicSpaceImages
 import Proofs.QuicFrameAckWork
 import Proofs.QuicFrameAckBranch
@@ -12,14 +13,6 @@ open Quic.StreamFree.Registered (subvalid submem readsImage)
 
 set_option maxRecDepth 30000
 set_option maxHeartbeats 8000000
-
-def spaceInOffset : Profile → Nat
-  | .linuxArm | .macosArm | .windowsArm => 160
-  | .linuxRV => 176
-  | _ => 96
-
-def spaceIn (p : Profile) (b : Buffers) := cell p b (spaceInOffset p)
-def spaceOut (p : Profile) (b : Buffers) := cell p b (spaceInOffset p+8)
 
 theorem Geometry.cellAlign (g : Geometry p b) {d : Nat}
     (fit : d+8 ≤ frame p) (al : d%8 = 0) : (cell p b d).toNat%8 = 0 := by
@@ -47,24 +40,7 @@ theorem Geometry.spaceSeparate (g : Geometry p b) :
   simp only [Region.Contains,a,z] at hx hy
   omega
 
-inductive SpaceID where
-  | initial
-  | handshake
-  | application
-
 namespace SpaceID
-
-def call (_k : SpaceID) : Call := .choose
-
-def value : SpaceID → Address
-  | .initial => 0
-  | .application => 2
-  | .handshake => 1
-
-def offset : SpaceID → Address
-  | .initial => 344
-  | .application => 1336
-  | .handshake => 840
 
 def edge (_k : SpaceID) (p : Profile) :=
   (Space.Registered.incoming p)[16]'(by cases p <;> decide)

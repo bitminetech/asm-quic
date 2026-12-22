@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64EcnCheck
 import Proofs.QuicFrameAckRISCV64EcnCall
 import Proofs.QuicFrameAckRISCV64EcnSites
 
@@ -18,13 +19,9 @@ open Quic.Lookup (atByte)
 set_option maxRecDepth 30000
 set_option maxHeartbeats 8000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {l : Load .linuxRV} {a : Invocation}
-
-def ecnCheck (b : Buffers) : List Quic.HeapFree.Registered.Event :=
-  [⟨address b.entry 430,fetchWidth (address b.entry 430) 430,[]⟩]
 
 theorem ecnCheckScope (e : Loaded l a) : Scoped .linuxRV a.b (ecnCheck a.b) := by
   have fw : 0 < fetchWidth (address a.b.entry 430) 430 ∧ fetchWidth (address a.b.entry 430) 430 ≤ 4 := by

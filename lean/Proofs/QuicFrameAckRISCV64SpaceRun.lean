@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64SpaceRun
 import Proofs.QuicFrameAckRISCV64DecoderRun
 import Expected.QuicFrameAckRISCV64SpaceCall
 import Proofs.QuicFrameAckRISCV64SpaceEntry
@@ -34,13 +35,6 @@ theorem spaceRaw_unique {u : RAMMachine} (left : spaceRaw s t) (right : spaceRaw
   have same := left.symm.trans right
   cases same
   rfl
-
-
-def pnKey (b : Buffers) (k : SpaceID) : Space.Registered.Public :=
-  ⟨b.child .space,spaceIn .linuxRV b,spaceOut .linuxRV b,childSP .linuxRV b,resume b k.call⟩
-
-def pnTrace (b : Buffers) (k : SpaceID) :=
-  Space.Registered.trace .linuxRV (pnKey b k)
 
 private theorem keepAdvance {s u : RAMMachine} {pc : Address} {r : Register} {val : RegisterType r}
     (h : RetainsRegs s u) : RetainsRegs s (Space.RISCV64.advance u pc r val) :=

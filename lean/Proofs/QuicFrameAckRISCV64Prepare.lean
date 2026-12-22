@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Prepare
 import Proofs.QuicFrameAckRISCV64Select
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64FirstSites
@@ -22,9 +23,6 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
 
-def firstPrepareSaveLog (b : Buffers) : List Event :=
-  [⟨address b.entry 162,fetchWidth (address b.entry 162) 162,[(.write,cell .linuxRV b 144,8)]⟩]
-
 theorem firstPrepareSaveScope (e : Loaded l a) : Scoped .linuxRV a.b (firstPrepareSaveLog a.b) := by
   have g := e.geometry
   have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
@@ -33,11 +31,6 @@ theorem firstPrepareSaveScope (e : Loaded l a) : Scoped .linuxRV a.b (firstPrepa
     (by change 162 + _ ≤ 536;have := (fw 162).2;omega) (fw 162).1 (singleAccess
       (x := (.write,cell .linuxRV a.b 144,8)) (.inr (.inr (.inr (g.frameWord (off := 144) (by decide) (by decide))))))) ?_
   exact .empty
-
-def firstPrepareTailLog (b : Buffers) : List Event :=
-  [⟨address b.entry 176,fetchWidth (address b.entry 176) 176,[(.write,cell .linuxRV b 120,8)]⟩,
-   ⟨address b.entry 178,fetchWidth (address b.entry 178) 178,[]⟩,
-   ⟨address b.entry 180,fetchWidth (address b.entry 180) 180,[]⟩]
 
 theorem firstPrepareTailScope (e : Loaded l a) : Scoped .linuxRV a.b (firstPrepareTailLog a.b) := by
   have g := e.geometry
@@ -51,9 +44,6 @@ theorem firstPrepareTailScope (e : Loaded l a) : Scoped .linuxRV a.b (firstPrepa
   refine Scoped.cons (g.observed (d := 180)
     (by change 180 + _ ≤ 536;have := (fw 180).2;omega) (fw 180).1 noAccess) ?_
   exact .empty
-
-def firstPrepareLog (b : Buffers) (wire : Wire) :=
-  firstPrepareSaveLog b ++ (firstSelectLog b wire ++ firstPrepareTailLog b)
 
 theorem firstPrepareScope (e : Loaded l a) (wire : Wire) :
     Scoped .linuxRV a.b (firstPrepareLog a.b wire) :=
@@ -159,9 +149,6 @@ theorem firstPrepare (e : Loaded l a) {q : Input} {u0 : RAMMachine} {cur last : 
   · exact k23 _ vh.storeKeep
   · exact k24 _ vh.storeKeep
 
-def extraPrepareSaveLog (b : Buffers) : List Event :=
-  [⟨address b.entry 274,fetchWidth (address b.entry 274) 274,[(.write,cell .linuxRV b 160,8)]⟩]
-
 theorem extraPrepareSaveScope (e : Loaded l a) : Scoped .linuxRV a.b (extraPrepareSaveLog a.b) := by
   have g := e.geometry
   have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
@@ -170,11 +157,6 @@ theorem extraPrepareSaveScope (e : Loaded l a) : Scoped .linuxRV a.b (extraPrepa
     (by change 274 + _ ≤ 536;have := (fw 274).2;omega) (fw 274).1 (singleAccess
       (x := (.write,cell .linuxRV a.b 160,8)) (.inr (.inr (.inr (g.frameWord (off := 160) (by decide) (by decide))))))) ?_
   exact .empty
-
-def extraPrepareTailLog (b : Buffers) : List Event :=
-  [⟨address b.entry 288,fetchWidth (address b.entry 288) 288,[(.write,cell .linuxRV b 128,8)]⟩,
-   ⟨address b.entry 290,fetchWidth (address b.entry 290) 290,[]⟩,
-   ⟨address b.entry 292,fetchWidth (address b.entry 292) 292,[]⟩]
 
 theorem extraPrepareTailScope (e : Loaded l a) : Scoped .linuxRV a.b (extraPrepareTailLog a.b) := by
   have g := e.geometry
@@ -188,9 +170,6 @@ theorem extraPrepareTailScope (e : Loaded l a) : Scoped .linuxRV a.b (extraPrepa
   refine Scoped.cons (g.observed (d := 292)
     (by change 292 + _ ≤ 536;have := (fw 292).2;omega) (fw 292).1 noAccess) ?_
   exact .empty
-
-def extraPrepareLog (b : Buffers) (wire : Wire) :=
-  extraPrepareSaveLog b ++ (extraSelectLog b wire ++ extraPrepareTailLog b)
 
 theorem extraPrepareScope (e : Loaded l a) (wire : Wire) :
     Scoped .linuxRV a.b (extraPrepareLog a.b wire) :=

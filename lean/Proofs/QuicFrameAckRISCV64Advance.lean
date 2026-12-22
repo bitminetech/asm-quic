@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Advance
 import Proofs.QuicFrameAckRISCV64FirstRead
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64FirstSites
@@ -21,13 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def firstAdvanceLog (b : Buffers) : List Event :=
-  [⟨address b.entry 220,fetchWidth (address b.entry 220) 220,[(.read,cell .linuxRV b 128,8)]⟩,
-   ⟨address b.entry 222,fetchWidth (address b.entry 222) 222,[(.read,cell .linuxRV b 136,8)]⟩,
-   ⟨address b.entry 224,fetchWidth (address b.entry 224) 224,[(.read,cell .linuxRV b 144,8)]⟩,
-   ⟨address b.entry 226,fetchWidth (address b.entry 226) 226,[]⟩,
-   ⟨address b.entry 228,fetchWidth (address b.entry 228) 228,[]⟩]
 
 theorem firstAdvanceScope (e : Loaded l a) : Scoped .linuxRV a.b (firstAdvanceLog a.b) := by
   have g := e.geometry
@@ -152,12 +146,6 @@ theorem firstAdvance (e : Loaded l a) {q : Input} {u0 : RAMMachine} {cur width v
   · exact vh
   · exact vh
   · exact vh
-
-def extraAdvanceLog (b : Buffers) : List Event :=
-  [⟨address b.entry 332,fetchWidth (address b.entry 332) 332,[(.read,cell .linuxRV b 152,8)]⟩,
-   ⟨address b.entry 334,fetchWidth (address b.entry 334) 334,[(.read,cell .linuxRV b 160,8)]⟩,
-   ⟨address b.entry 336,fetchWidth (address b.entry 336) 336,[]⟩,
-   ⟨address b.entry 338,fetchWidth (address b.entry 338) 338,[]⟩]
 
 theorem extraAdvanceScope (e : Loaded l a) : Scoped .linuxRV a.b (extraAdvanceLog a.b) := by
   have g := e.geometry

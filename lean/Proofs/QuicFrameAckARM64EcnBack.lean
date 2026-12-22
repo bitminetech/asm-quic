@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64EcnBack
 import Proofs.QuicFrameAckARM64EcnCheck
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckARM64EcnSites
@@ -16,11 +17,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def ecnBackLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+540,4,[(.read,cell os.profile b 216,8)]⟩,
-   ⟨b.entry+544,4,[(.read,cell os.profile b 136,8)]⟩,
-   ⟨b.entry+548,4,[]⟩]
 
 theorem ecnBackScope (e : Loaded l a) : Scoped os.profile a.b (ecnBackLog os a.b) := by
   have g := e.geometry

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86PairRun
 import Proofs.QuicFrameAckX86PairReply
 
 namespace Quic.FrameAck.X86_64
@@ -19,20 +20,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Cpu} {wire :
 open Quic.StreamAdvance.X86_64 (bytes_address)
 open Quic.Vget (TraceEvent)
 open Quic.HeapAlloc (Bytes)
-
-def pairRun (a : Invocation os) (s t : Cpu) :=
-  SetLossTimer.RFC9002.First (V2.X86_64.advance (a.b.child .pair))
-    (fun t => t.rip = resume a.b .extra) s t
-
-def pairWitness (a : Invocation os) (s t : Cpu) (es : List TraceEvent) :=
-  ∃ b : V2.X86_64.Call (pairOS os), b.s = s ∧ b.l = pairLoad os (a.calls (site os.profile)) ∧
-    V2.Registered.Witness (V2.X86_64.model (pairOS os)) b t es
-
-def pairChildren (a : Invocation os) (rest : Children Cpu) :=
-  withPair rest (pairRun a) (pairWitness a)
-
-def pairLog (p : Profile) (b : Buffers) (wire : Wire) :=
-  V2.X86_64.plan (key p b wire)
 
 theorem PairReady.execute (h : PairReady a s wire) (e : Loaded l a)
     (d : PairGrant l a) (z : SingleGrant a) (rest : Children Cpu)

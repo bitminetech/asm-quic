@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64BeforeSpace
 import Proofs.QuicFrameAckRISCV64SpaceBack
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64DelaySites
@@ -21,15 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def beforeSpaceLog (b : Buffers) : List Event :=
-  [⟨address b.entry 84,fetchWidth (address b.entry 84) 84,[(.read,cell .linuxRV b 232,8)]⟩,
-   ⟨address b.entry 86,fetchWidth (address b.entry 86) 86,[(.read,workAt b 88,8)]⟩,
-   ⟨address b.entry 90,fetchWidth (address b.entry 90) 90,[]⟩,
-   ⟨address b.entry 92,fetchWidth (address b.entry 92) 92,[]⟩,
-   ⟨address b.entry 94,fetchWidth (address b.entry 94) 94,[(.write,cell .linuxRV b 176,8)]⟩,
-   ⟨address b.entry 96,fetchWidth (address b.entry 96) 96,[]⟩,
-   ⟨address b.entry 98,fetchWidth (address b.entry 98) 98,[]⟩]
 
 theorem beforeSpaceScope (e : Loaded l a) : Scoped .linuxRV a.b (beforeSpaceLog a.b) := by
   have g := e.geometry

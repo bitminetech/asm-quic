@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86EcnTest
 import Proofs.QuicFrameAckX86Reject
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86EcnSites
@@ -17,10 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def ecnTestLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+610,5,[(.read,workAt b 96,8)]⟩,
-   ⟨b.entry+615,2,[]⟩]
 
 theorem ecnTestScope (e : Loaded l a) : Scoped os.profile a.b (ecnTestLog os a.b) := by
   have g := e.geometry

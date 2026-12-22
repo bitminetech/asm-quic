@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckPairLink
 import Proofs.QuicFrameAckClip
 import Expected.QuicV2Baseline
 import Proofs.QuicV2Reference
@@ -16,7 +17,6 @@ set_option maxHeartbeats 6000000
 
 namespace PairCall
 
-def site (p : Profile) : Site p := Call.extra.index p
 def edge (p : Profile) := (V2.Linked.sites p).incoming[4]'(by cases p <;> decide)
 def off (p : Profile) := Call.extra.offset p - (edge p).setup.length
 def span (p : Profile) := (edge p).setup ++ (edge p).bytes ++ (edge p).resumeBytes
@@ -63,11 +63,6 @@ theorem base (linked : l.linkedEntry = (linkMap p).entry)
   rw [(calls _).callIdentity,(bind _).2.1,(coordinates p).2.1] at call
   rw [call,BitVec.sub_eq_add_neg,BitVec.add_assoc,start]
   cases p <;> rfl
-
-def NoWrap (l : Load p) :=
-  ∀ a ∈ [(V2.Linked.sites p).entry,(V2.Linked.sites p).leaf] ++
-    ((V2.Linked.sites p).incoming ++ (V2.Linked.sites p).nested).flatMap (fun e => [e.site,e.resume]),
-    ((a + l.slide).toNat : Int) = a.toNat + l.slide.toInt
 
 theorem placement (bind : Resolved l calls) (ok : NoWrap l) :
     V2.Linked.Placement (calls (site p)) := by

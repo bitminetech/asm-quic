@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64GrowthExecute
 import Proofs.QuicOnAckRISCV64GrowthCore
 
 noncomputable section
@@ -25,29 +26,7 @@ variable {m : Bytes}
 
 variable {slots : List (Nat × Address)} {row : Receipt}
 
-
 open CCAckedRFC.RISCV64 (expectedTrace Fetched NormalReturn referenceMemory LoadedEntry)
-abbrev GrowthLog := List CCAcked.TraceEvent
-
-
-def GrowthRun (a : Invocation) (s : RAMMachine) (es : GrowthLog) (t : RAMMachine) :=
-  ∃ c : CCAckedRFC.RISCV64.Context, c.body.p = growthCall a s ∧ c.body.map = mapping a s ∧
-    c.body.physicalWindow = a.physical (growthPtr a.b) ∧ c.entry = s ∧ c.base = a.b.child .growth ∧
-    c.flagPtr = underusedPtr .linuxRV a.b ∧
-    LoadedEntry (a.calls (Call.grow.index .linuxRV)) c ∧ es = expectedTrace c ∧
-    Fetched (a.b.child .growth) s es t
-
-def growthChildren (a : Invocation) (rest : Children RAMMachine) : Children RAMMachine where
-  Log := Sum GrowthLog rest.Log
-  run k s t := match k with
-    | .growth => growthRaw a.b s t
-    | _ => rest.run k s t
-  witness k s t log := match k,log with
-    | .growth,.inl es => GrowthRun a s es t
-    | .growth,.inr _ => False
-    | _,.inl _ => False
-    | _,.inr es => rest.witness k s t es
-
 theorem growthUniqueReturn {t u : RAMMachine} {b : Buffers}
     (h : growthRaw b s t) (k : growthRaw b s u) : t = u := by
   obtain ⟨_,stopped,path⟩ := h

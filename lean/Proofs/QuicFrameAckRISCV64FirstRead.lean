@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64FirstRead
 import Proofs.QuicFrameAckRISCV64Empty
 import Proofs.QuicFrameAckRISCV64SingleCall
 import Proofs.QuicFrameAckRISCV64FirstSites
@@ -21,16 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-
-def firstReadLog (a : Invocation) (rest : Children RAMMachine) (cur : Address) (wire : Wire) :
-    List (Observation (decoderChildren a (spaceChildren a (singleChildren a rest))).Log) :=
-  (firstGuardLog a.b).map Observation.step ++
-    if wire.length = 0 then [] else
-      (firstStageLog a.b cur wire).map Observation.step ++
-        ([.step (callEvent a.b .first),
-          .nested .single (.inr (.inr (.inl (varintLog a.b wire))))] ++
-         (firstStatusLog a.b).map Observation.step)
 
 theorem firstRead (e : Loaded l a) (z : SingleGrant a) (rest : Children RAMMachine)
     {q : Input} {u0 : RAMMachine} {cur last : Address} {m : Bytes} {wire : Wire} {xs ys : Slots}

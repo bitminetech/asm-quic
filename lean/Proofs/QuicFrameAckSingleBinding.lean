@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckSingleBinding
 import Proofs.QuicTPReadNested
 import Proofs.QuicFrameAckSingleSlots
 import Expected.QuicVgetContract
@@ -14,8 +15,6 @@ open Quic.StreamFree.Registered (subvalid)
 
 set_option maxRecDepth 50000
 set_option maxHeartbeats 4000000
-
-def arg (p : Profile) (b : Buffers) (off : Nat) := relativeAddress (b.slot p) off
 
 def leafSite (p : Profile) :=
   (Vget.Registered.incoming p)[12]'(by cases p <;> decide)

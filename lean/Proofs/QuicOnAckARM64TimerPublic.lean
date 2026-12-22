@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64TimerPublic
 import Proofs.QuicOnAckARM64TimerEffect
 import Proofs.QuicOnAckTimerInputs
 import Expected.QuicOnAckARM64TimerEnv
@@ -22,7 +23,6 @@ set_option maxHeartbeats 3500000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Arm64.State}
 
-
 open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
 variable {u : TimerPlacement a.calls}
 
@@ -32,9 +32,6 @@ theorem timer_plan (target : SetLossTimer.RFC9002.ARM64.OS) :
   · exact SetLossTimer.RFC9002.ARM64.linux_baseline_equal.publicControlAndAddresses
   · exact SetLossTimer.RFC9002.ARM64.windows_baseline_equal.publicControlAndAddresses
   · exact SetLossTimer.RFC9002.ARM64.macos_baseline_equal.publicControlAndAddresses
-
-
-abbrev TimerEvents := List TimerEvent
 
 def TimerEventsFor (a : Invocation os) (m : Bytes) (es : TimerEvents) : Prop :=
   ∃ (l : Load os.profile) (s t : Arm64.State) (h : TimerStart a s) (e : Loaded l a)

@@ -1,3 +1,4 @@
+import Expected.QuicOnAckX86TidyFirst
 import Proofs.QuicOnAckX86TidyEntry
 import Expected.QuicRingTidyX86Trace
 
@@ -25,14 +26,6 @@ variable {r : Ring} {n : Nat} {slots : List (Nat × Address)} {t : Cpu}
 
 open Quic.RingTidy.X86_64 (TraceEvent Fetched scanTrace publicTrace finishTrace traceRetire traceGuard traceProbe)
 open Quic.DetectLoss.Registered (Ring)
-
-abbrev TidyLog := List Quic.RingTidy.X86_64.TraceEvent
-
-def tidyReturn (base ret : Address) (es : TidyLog) (s t : Cpu) :=
-  Fetched base es s t ∧ t.rip = ret ∧ ∀ e ∈ es, e.1 ≠ ret
-
-def tidyRaw (base ret : Address) (s t : Cpu) :=
-  ∃ es, tidyReturn base ret es s t
 
 def tidyTrace (b : Buffers) (r : DetectLoss.Registered.Ring) (n : Nat) (m : Bytes) (p : Profile) : TidyLog :=
   let base := b.child .tidy

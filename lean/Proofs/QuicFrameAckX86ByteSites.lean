@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86ByteSites
 import Proofs.QuicFrameAckX86FirstSites
 import Proofs.QuicFrameAckX86PairSites
 import Proofs.QuicFrameAckRounds
@@ -15,11 +16,6 @@ set_option maxHeartbeats 3000000
 set_option linter.unusedSimpArgs false
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s : Cpu}
-
-
-def byteOffset : ReadKind → Nat
-  | .first => 263
-  | .extra => 444
 
 def byte0 (s : Cpu) : Cpu :=
   {s with regs := {s.regs with rax := Value.writeView .b s.regs.rax (s.mem.readSize .b (s.regs.rdi+s.regs.r9))},rip := s.rip+4}

@@ -1,3 +1,4 @@
+import Expected.QuicOnAckARM64TimerView
 import Proofs.QuicOnAckARM64Validation
 import Proofs.QuicOnAckTimerInputs
 import Expected.QuicOnAckARM64TimerEnv
@@ -22,18 +23,8 @@ set_option maxHeartbeats 3500000
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s t : Arm64.State}
 
-
 open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
 variable {u : TimerPlacement a.calls}
-
-structure TimerStart (a : Invocation os) (s : Arm64.State) : Prop where
-  writes : Framed a s
-  pc : s.pc = a.b.child .timer
-  link : reg s 30 = resume a.b .timer
-  sp : s.sp = childSP os.profile a.b
-  running : s.status = .Running
-  conn : reg s 0 = a.b.connection
-  now : reg s 1 = a.b.clock
 
 theorem timer_target (e : Loaded l a) (u : TimerPlacement a.calls) :
     u.load.base = a.b.child .timer ∧ u.load.ret = resume a.b .timer :=
@@ -55,6 +46,5 @@ theorem TimerStart.bound (h : TimerStart a s) (e : Loaded l a)
     (im : readsImage a.initial.mem.read8 (buffers a).entry (fetchImage os.profile)) :
     SetLossTimer.RFC9002.Registered.Binding u.load s.mem.read8 (fun v => s.mem.canExec v 1 = true) :=
   img.bind e.geometry e.incoming.1 e.located e.link im (MemoryFrame.outside h.writes) (fun v hv => (MemoryFrame.executable h.writes v 1).trans hv)
-
 
 end Quic.OnAck.ARM64

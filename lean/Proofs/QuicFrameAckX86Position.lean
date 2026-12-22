@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Position
 import Proofs.QuicFrameAckX86Truncated
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckX86ResultSites
@@ -17,11 +18,6 @@ variable {os : OS} {l : Load os.profile} {a : Invocation os}
 
 open Quic.TPWrite.X86_64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
-
-def positionLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+734,3,[]⟩,
-   ⟨b.entry+737,8,[(.read,cell os.profile b 152,8)]⟩,
-   ⟨b.entry+745,2,[]⟩]
 
 theorem positionScope (e : Loaded l a) : Scoped os.profile a.b (positionLog os a.b) := by
   have g := e.geometry

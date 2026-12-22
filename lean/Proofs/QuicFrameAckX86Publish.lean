@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckX86Publish
 import Proofs.QuicFrameAckX86Setup
 import Proofs.QuicFrameAckX86ResultSites
 import Proofs.QuicFrameAckX86RestoreFrame
@@ -16,9 +17,7 @@ open Quic.StreamAdvance.X86_64 (MemoryFrame)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 7000000
 
-
 open Quic.HeapFree.Registered (Event)
-
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s : Cpu} {next err : Address}
 
@@ -44,12 +43,6 @@ theorem AtResult.kept {i : Nat} (h : AtResult a s i)
   have fs : Registered.frame os.profile = 216 := by cases os <;> rfl
   simp only [saved,List.mem_cons,List.not_mem_nil,or_false,Prod.mk.injEq] at mem
   rw [fs];omega
-
-def resultLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+754,8,[(.read,cell os.profile b 144,8)]⟩,
-   ⟨b.entry+762,3,[(.write,b.result,8)]⟩,
-   ⟨b.entry+765,4,[(.write,b.result+8,8)]⟩,
-   ⟨b.entry+769,2,[]⟩]
 
 theorem resultScope (e : Loaded l a) : Scoped os.profile a.b (resultLog os a.b) := by
   have g := e.geometry

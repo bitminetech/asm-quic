@@ -1,3 +1,4 @@
+import Expected.QuicOnAckX86Frame
 import Proofs.QuicOnAckX86Fetch
 import Expected.QuicOnAckX86Platform
 import Proofs.QuicStreamAdvanceX86Memory
@@ -17,15 +18,10 @@ open Quic.Put24.Contract (Load Profile)
 set_option maxRecDepth 30000
 set_option maxHeartbeats 3500000
 
-abbrev buffers {os : OS} (a : Invocation os) := a.b
-
 theorem size (os : OS) (p : Buffers) : (p.code os.profile).size = 944 := by
   cases os <;> rfl
 
 variable {os : OS} {load : Load os.profile} {a : Invocation os} {s t : Cpu}
-
-def Framed (a : Invocation os) (s : Cpu) :=
-  MemoryFrame (Writable os.profile (buffers a)) a.initial.mem s.mem
 
 theorem Framed.start (a : Invocation os) : Framed a a.initial := MemoryFrame.refl _ _
 

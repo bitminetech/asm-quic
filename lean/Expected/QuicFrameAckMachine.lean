@@ -1,5 +1,5 @@
+import Expected.QuicFrameAckCosts
 import Expected.QuicFrameAckExamples
-import Proofs.QuicFrameAckCosts
 
 namespace Quic.FrameAck.Registered
 open Quic.Baseline

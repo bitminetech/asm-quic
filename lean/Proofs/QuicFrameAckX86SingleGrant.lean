@@ -1,4 +1,6 @@
+import Expected.QuicFrameAckX86SingleGrant
 import Proofs.QuicFrameAckX86SingleTrace
+
 namespace Quic.FrameAck.X86_64
 open X86
 open Quic.Baseline Quic.FrameAck.Registered
@@ -40,15 +42,6 @@ structure SingleReady (a : Invocation os) (t : Cpu)
   output : Quic.Vget.X86_64.output t = arg os.profile a.b 16
   size : Quic.Vget.X86_64.available t = count wire
   data : Stores t.mem.read (a.b.slot os.profile) (window wire)
-
-structure SingleGrant (a : Invocation os) : Prop where
-  code : (Quic.Baseline.Region.mk (a.b.child .single) Quic.Vget.X86_64.bytes.length).Valid
-  apart : (a.b.stack os.profile).Disjoint ⟨a.b.child .single,Quic.Vget.X86_64.bytes.length⟩
-  canonicalCode : ∀ i < Quic.Vget.X86_64.bytes.length,
-    canonical (relativeAddress (a.b.child .single) i) = true
-  fixed : ∀ v, (Region.mk (a.b.child .single) Quic.Vget.X86_64.bytes.length).Contains v → untouched os.profile a.b v
-  initial :
-    Quic.Vget.X86_64.memoryImage (a.b.child .single) a.initial.mem = Quic.Vget.X86_64.bytes
 
 theorem SingleGrant.image (z : SingleGrant a) (s : Cpu) (f : Framed a s) :
     Quic.Vget.X86_64.memoryImage (a.b.child .single) s.mem = Quic.Vget.X86_64.bytes := by

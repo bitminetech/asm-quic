@@ -1,3 +1,4 @@
+import Expected.QuicOnAckRISCV64SentTrace
 import Proofs.QuicOnAckRISCV64VisitBound
 
 noncomputable section
@@ -19,7 +20,6 @@ variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
 
-
 open Quic.StreamFree.Registered (wordAt)
 variable {q : Request} {k : SpaceID} {m : Bytes}
 
@@ -30,8 +30,6 @@ open Quic.DetectLoss.Registered (Ring)
 variable {ring : Ring} {count i : Nat} {row : Receipt} {rs : List Range}
 
 variable {α : Type} {rows : List Receipt} {top : Address}
-
-abbrev SentLog (α : Type) := List (Observation (Sum SpaceLog (Sum RecordLog (Sum RecordGone.RISCV64.History α))))
 
 inductive SentTrace (α : Type) (a : Invocation) (q : Request) (rs : List Range)
     (ring : Ring) (rows : List Receipt) (initial : Bytes) (top : Address) :

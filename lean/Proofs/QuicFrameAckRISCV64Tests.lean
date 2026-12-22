@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Tests
 import Proofs.QuicFrameAckRISCV64Stage
 import Proofs.QuicFrameAckRestore
 import Proofs.QuicFrameAckRISCV64FirstSites
@@ -21,9 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def firstStatusLog (b : Buffers) : List Event :=
-  [⟨address b.entry 218,fetchWidth (address b.entry 218) 218,[]⟩]
 
 theorem firstStatusScope (e : Loaded l a) : Scoped .linuxRV a.b (firstStatusLog a.b) := by
   have g := e.geometry
@@ -94,9 +92,6 @@ theorem firstStatus (e : Loaded l a) {q : Input} {u0 : RAMMachine} {value : Addr
     · exact vh
     · exact vh
     · exact vh
-
-def firstPointerLog (b : Buffers) : List Event :=
-  [⟨address b.entry 234,fetchWidth (address b.entry 234) 234,[]⟩]
 
 theorem firstPointerScope (e : Loaded l a) : Scoped .linuxRV a.b (firstPointerLog a.b) := by
   have g := e.geometry
@@ -173,9 +168,6 @@ theorem firstPointer (e : Loaded l a) {q : Input} {u0 : RAMMachine} {value : Add
     · exact vh
     · exact vh
 
-def extraStatusLog (b : Buffers) : List Event :=
-  [⟨address b.entry 330,fetchWidth (address b.entry 330) 330,[]⟩]
-
 theorem extraStatusScope (e : Loaded l a) : Scoped .linuxRV a.b (extraStatusLog a.b) := by
   have g := e.geometry
   have fw (j : Nat) : 0 < fetchWidth (address a.b.entry j) j ∧ fetchWidth (address a.b.entry j) j ≤ 4 := by
@@ -245,9 +237,6 @@ theorem extraStatus (e : Loaded l a) {q : Input} {u0 : RAMMachine} {value : Addr
     · exact vh
     · exact vh
     · exact vh
-
-def extraPointerLog (b : Buffers) : List Event :=
-  [⟨address b.entry 342,fetchWidth (address b.entry 342) 342,[]⟩]
 
 theorem extraPointerScope (e : Loaded l a) : Scoped .linuxRV a.b (extraPointerLog a.b) := by
   have g := e.geometry

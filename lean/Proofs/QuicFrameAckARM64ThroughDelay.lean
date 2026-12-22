@@ -1,4 +1,6 @@
+import Expected.QuicFrameAckARM64ThroughDelay
 import Proofs.QuicFrameAckARM64WriteDelay
+
 namespace Quic.FrameAck.ARM64
 
 open Arm64
@@ -12,16 +14,9 @@ open Quic.StreamAdvance.ARM64 (MemoryFrame)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 8000000
 
-
 open Quic.Slot.Registered (Obs)
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os}
-
-def scaledLog (a : Invocation os) (x : Packet) (delay : Nat) (rest : Children Arm64.State) :
-    List (Observation (decoderChildren a (spaceChildren a rest)).Log) :=
-  testedLog a x rest ++ ((readDelayLog os a.b).map Observation.step ++
-    ((arithmeticLog a.b).map Observation.step ++
-      (writeDelayLog a.b).map Observation.step))
 
 theorem throughDelay (e : Loaded l a) (d : DecoderLease a) (z : SpaceImage a) {x : Packet}
     (valid : x.Valid a.b (bytes a.initial.mem)) (rest : Children Arm64.State)

@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckRISCV64Guards
 import Proofs.QuicFrameAckRISCV64CopyBytes
 import Proofs.QuicFrameAckRISCV64DelaySites
 import Proofs.QuicFrameAckRISCV64FirstSites
@@ -21,11 +22,6 @@ set_option maxHeartbeats 18000000
 variable {l : Load .linuxRV} {a : Invocation} {s : RAMMachine}
 
 open Quic.RISCV64.WordRAM
-
-def firstGuardLog (b : Buffers) : List Event :=
-  [⟨address b.entry 154,fetchWidth (address b.entry 154) 154,[]⟩,
-   ⟨address b.entry 156,fetchWidth (address b.entry 156) 156,[]⟩,
-   ⟨address b.entry 158,fetchWidth (address b.entry 158) 158,[]⟩]
 
 theorem firstGuardScope (e : Loaded l a) : Scoped .linuxRV a.b (firstGuardLog a.b) := by
   have g := e.geometry
@@ -130,11 +126,6 @@ theorem firstGuard (e : Loaded l a) {q : Input} {u0 : RAMMachine} {cur last : Ad
     · exact vh
     · exact vh
     · exact vh
-
-def extraGuardLog (b : Buffers) : List Event :=
-  [⟨address b.entry 266,fetchWidth (address b.entry 266) 266,[]⟩,
-   ⟨address b.entry 268,fetchWidth (address b.entry 268) 268,[]⟩,
-   ⟨address b.entry 270,fetchWidth (address b.entry 270) 270,[]⟩]
 
 theorem extraGuardScope (e : Loaded l a) : Scoped .linuxRV a.b (extraGuardLog a.b) := by
   have g := e.geometry

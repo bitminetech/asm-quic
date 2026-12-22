@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Publish
 import Proofs.QuicFrameAckARM64Setup
 import Proofs.QuicFrameAckARM64ResultSites
 import Proofs.QuicFrameAckARM64RestoreFrame
@@ -16,9 +17,7 @@ open Quic.StreamAdvance.ARM64 (MemoryFrame)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 7000000
 
-
 open Quic.HeapFree.Registered (Event)
-
 
 variable {os : OS} {l : Load os.profile} {a : Invocation os} {s : Arm64.State} {next err : Address}
 
@@ -44,11 +43,6 @@ theorem AtResult.kept {i : Nat} (h : AtResult a s i)
   have fs : Registered.frame os.profile = 224 := by cases os <;> rfl
   simp only [saved,List.mem_cons,List.not_mem_nil,or_false,Prod.mk.injEq] at mem
   rw [fs];omega
-
-def resultLog (os : OS) (b : Buffers) : List Event :=
-  [⟨b.entry+624,4,[(.read,cell os.profile b 208,8)]⟩,
-   ⟨b.entry+628,4,[(.write,b.result,16)]⟩,
-   ⟨b.entry+632,4,[]⟩]
 
 theorem resultScope (e : Loaded l a) : Scoped os.profile a.b (resultLog os a.b) := by
   have g := e.geometry

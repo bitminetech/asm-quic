@@ -1,3 +1,4 @@
+import Expected.QuicFrameAckARM64Total
 import Proofs.QuicFrameAckMissing
 import Proofs.QuicFrameAckARM64FinishRanges
 import Proofs.QuicFrameAckRestore
@@ -19,31 +20,6 @@ open Quic.TPWrite.ARM64 (read_word)
 open Quic.StreamFree.Registered (subvalid wordAt)
 
 open Quic.OnAck.Registered (Batch)
-
-def rangeLog (z : Recovery a) (x : Packet) (delay count largest first : Nat) (suffix tail : Wire) :
-    List (Observation (children z).Log) :=
-  let lo := largest-first
-  let rs := [Range.mk lo largest]
-  loopStartLog a x delay suffix (pairChildren a (recoveryChildren z)) ++
-    ((rangePlan a x (recoveryChildren z)).log count lo 1 tail ++
-      exitLog z x (rangesEnd count lo rs tail))
-
-def parserLog (z : Recovery a) (x : Packet) : List (Observation (children z).Log) :=
-  match triple x.wire with
-  | none => shortLog a x (spaceChildren a (singleChildren a (pairChildren a (recoveryChildren z))))
-  | some (largest,delay,count,suffix) =>
-    if x.nextPN.toNat ≤ largest then unsentLog a x (singleChildren a (pairChildren a (recoveryChildren z)))
-    else
-      match Quic.FrameAck.decode suffix with
-      | none => throughFirstLog a x delay suffix (pairChildren a (recoveryChildren z)) ++
-          (failedShort os a.b).map Observation.step
-      | some (first,tail) =>
-        if first ≤ largest then rangeLog z x delay count largest first suffix tail
-        else limitedLog a x delay suffix (pairChildren a (recoveryChildren z)) ++
-          (failedRange os a.b).map Observation.step
-
-def plan (z : Recovery a) (x : Packet) (es : RecoveryTrace) :=
-  parserLog z x ++ completionLog z x.result es
 
 variable {x : Packet} {d : Batch} {loss : DetectLoss.Expected.Input}
     {delay prior count : Nat} {rs : List Range} {wire : Wire} {s : Arm64.State}

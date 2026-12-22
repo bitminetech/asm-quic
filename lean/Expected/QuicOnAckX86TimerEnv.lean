@@ -1,7 +1,6 @@
-import Proofs.QuicOnAckTimerInputs
-import Expected.QuicSetLossTimerRFCX86_64Baseline
+import Expected.QuicOnAckTimerInputs
 import Expected.QuicOnAckX86Platform
-import Expected.QuicSpaceX86
+import Expected.QuicSetLossTimerRFCX86_64Baseline
 
 namespace Quic.OnAck.X86_64
 
