@@ -566,26 +566,45 @@ Derives the handshake secret and the Handshake keys of both directions after Ser
 quic_handshake_keys()
 ```
 
+### Caller must
+
+- Supply an aligned TLS block with a 32-byte ECDHE shared secret and a valid transcript through ServerHello. Limit the transcript to 7,440 bytes.
+- Supply a separate connection with role 0 or 1. Reserve the outputs and private stack for this call and exclude concurrent changes to inputs.
+- Treat pointers, role and transcript length as public. Protect the shared secret, intermediate values, outputs and stack contents.
+- Meet the [platform entry conditions](../formal/quic-handshake-keys.md).
+
 ### Function does
 
-- Takes the handshake secret from the ECDHE shared secret.
-- Derives the client and server handshake traffic secrets.
-- Installs the Handshake keys for our role.
+- Extracts the handshake secret into TLS offset 88 using the no-PSK salt and the shared secret at offset 56.
+- Writes the client and server handshake traffic secrets at TLS offsets 120 and 152 and the transcript digest at offset 616.
+- Sets the low two bits of the flags word at connection offset 840 and installs the receive and transmit records at offsets 1112 and 1160 in role order.
+- Expands the handshake secret with the label `derived` and the empty transcript digest, then replaces that intermediate value at TLS offset 184 with the master secret.
 
 ### Function never
 
-- Makes an OS call.
+- Writes outside these outputs and the private stack.
+- Makes an OS call, invokes a callback or leaves pending work.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The wrapper uses 96 bytes on x86-64 including the return address, 96 bytes on ARM64 and 112 bytes on RISC-V.
+- Including callees, the stack bounds are 1,728 bytes on x86-64, 1,696 bytes on ARM64 and 1,856 bytes on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicHandshakeKeys.lean) computes both extractions, the transcript digest, traffic secrets, flags and installed keys.
+
+### Proofs
+
+- The [`equal` claim](../formal/quic-handshake-keys.md) covers all six nested calls. Its expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicHandshakeKeysX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicHandshakeKeysARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicHandshakeKeysRISCV64Registered.lean).
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_handshake_keys`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1; the TLS block in x20, rbp, s2.
+- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1 and the TLS block in x20, rbp, s2.
+- Returns zero in x0, rax or a0 and restores the saved registers and stack pointer.
 
 ## Function `quic_app_keys`
 

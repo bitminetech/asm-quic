@@ -53,6 +53,7 @@ import check_derive_keys_linked as derive_keys
 import check_install_keys_linked as install_keys
 import check_next_rx_keys_linked as next_rx_keys
 import check_app_keys_linked as app_keys
+import check_handshake_keys_linked as handshake_keys
 import check_send_vn_linked as send_vn
 import check_random_linked as random_draw
 import check_reseed_linked as reseed
@@ -789,6 +790,11 @@ IMAGES = {
         "arm64": "791b6d75dc03218464c903502d841d07d232ee8564dedef7dd67c2882dca8ef3",
         "riscv64": "1aae9ac9a737166c27e4c1e976993a471ae8c847266c43c6d3070b168805c6b5"
     },
+    "HandshakeKeys": {
+        "x86_64": "d4aadc2c223221bfef924579529e4416c8d41c6d71daea3e1bb21be61f49e6ae",
+        "arm64": "af22df7fc9679ab741b87d65e07756295e87c623dffbc4182bb60aa7a217ae5b",
+        "riscv64": "8286bb50807692399471e82feb1972aabacb518af8e02c83098f6c214dc99837"
+    },
     "SendVN": {
         "arm64": "595202097972b3758a0b549245be4921e93d02a2e5e65142a011bdf0aee5bc01",
         "x86_64": "a513c8ba4d8be2fa9046b560679f6ff7af542acffa1314ae40bf386b39ed8704",
@@ -1136,7 +1142,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys"):
         return f"Quic{name}{suffix}Registered"
     if name in ("FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
@@ -1223,7 +1229,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys"):
         return f"Quic{name}{suffix}Registered"
     if name == "OnStreamWrite":
         return "QuicOnStreamWrite" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1292,7 +1298,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"HkdfExtract": "quic_hkdf_extract", "ExpandLabel": "quic_expand_label", "DeriveSecret": "quic_derive_secret", "DeriveKeys": "quic_derive_keys", "InstallKeys": "quic_install_keys", "NextRxKeys": "quic_next_rx_keys", "AppKeys": "quic_app_keys", "SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"HkdfExtract": "quic_hkdf_extract", "ExpandLabel": "quic_expand_label", "DeriveSecret": "quic_derive_secret", "DeriveKeys": "quic_derive_keys", "InstallKeys": "quic_install_keys", "NextRxKeys": "quic_next_rx_keys", "AppKeys": "quic_app_keys", "HandshakeKeys": "quic_handshake_keys", "SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -1577,6 +1583,23 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_copy_linked.py",
                        "tests/verification/tls_linked_core.py",
                        "docs/models/hkdf-dependency.md", "docs/models/sha256-dependency.md", "platform/deps.sh"])
+    if name == "HandshakeKeys":
+        inputs.extend(["tests/verification/QuicHandshakeKeysReferenceVectors.lean",
+                       "tests/verification/quic_handshake_keys_vectors.c",
+                       "tests/verification/check_handshake_keys_linux.sh",
+                       "tests/verification/check_handshake_keys_linked.py",
+                       "tests/verification/check_handshake_keys_linked_vectors.py",
+                       "tests/verification/check_hkdf_extract_linked.py",
+                       "tests/verification/check_zero_linked.py",
+                       "tests/verification/check_install_keys_linked.py",
+                       "tests/verification/check_derive_secret_linked.py",
+                       "tests/verification/check_tls_hash_linked.py",
+                       "tests/verification/check_derive_keys_linked.py",
+                       "tests/verification/check_expand_label_linked.py",
+                       "tests/verification/check_hkdf_dependency.py",
+                       "tests/verification/check_copy_linked.py",
+                       "tests/verification/tls_linked_core.py",
+                       "docs/models/hkdf-dependency.md", "docs/models/sha256-dependency.md", "platform/deps.sh"])
     if name == "SendVN":
         inputs.extend(["tests/verification/QuicSendVNReferenceVectors.lean",
                        "tests/verification/quic_send_vn_vectors.c",
@@ -1799,6 +1822,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "AppKeys":
         model, registrations = app_keys.extract(job, isa)
         placements = app_keys.check(args, manifest, model, registrations, prior)
+    elif name == "HandshakeKeys":
+        model, registrations = handshake_keys.extract(job, isa)
+        placements = handshake_keys.check(args, manifest, model, registrations, prior)
     elif name == "SendVN":
         model, registrations = send_vn.extract(job, isa)
         placements = send_vn.check(args, manifest, model, registrations, prior)
