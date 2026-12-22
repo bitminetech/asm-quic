@@ -28,7 +28,7 @@ structure Supply (os : OS) (base delta : Address) (s : State) : Prop where
   outputWrite : ∀ a, within (reg s 1) 32 a → s.mem.canWrite a 1 = true
   outputAligned : (reg s 1).toNat % 8 = 0
   loaded : ∀ m : Memory, (∀ a, m.perm a = s.mem.perm a) →
-    (∀ a, stackFree s a → ¬within (tls s+616) 32 a → m.cells a = s.mem.cells a) →
+    (∀ a, free s a → m.cells a = s.mem.cells a) →
     Images os (expandPC base) s m
   hash : ∀ t : State, t.pc = hashPC base → t.status = .Running → t.sp = work s →
     reg t 0 = tls s → (∀ a, t.mem.perm a = s.mem.perm a) →

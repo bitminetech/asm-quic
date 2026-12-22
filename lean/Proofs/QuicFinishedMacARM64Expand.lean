@@ -41,7 +41,7 @@ theorem Entry.workNat (e : Entry os base s) : (work s).toNat = s.sp.toNat-384 :=
 theorem Launch.entry (h : Launch base s t) (e : Entry os base s) (r : Supply os base delta s) :
     Quic.ExpandLabel.ARM64.Entry os (expandPC base) t := by
   have keep := h.fixed.stable.keep
-  have g := r.loaded t.mem keep.perm (fun a w _ => h.fixed.unchanged a w)
+  have g := r.loaded t.mem keep.perm (fun a w => h.fixed.unchanged a w.1)
   have read {a : Address} {n : Nat} (grant : Readable s.mem a n) : Readable t.mem a n :=
     fun i k fit => keep.readable _ _ (grant i k fit)
   have secret : Quic.ExpandLabel.ARM64.reg t 0 = reg s 0 := congrArg Quic.ExpandLabel.Args.secret h.args
