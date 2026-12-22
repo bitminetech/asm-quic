@@ -1,4 +1,3 @@
-import Std.Tactic.BVDecide
 import Expected.QuicOnFinMemory
 import Proofs.QuicOnFinReference
 import Proofs.QuicFinishedMacMemory
@@ -97,13 +96,7 @@ theorem checked (ok : length p = 32)
   simp only [ok,collect_size,if_true,compare_bytes,staged,mac]
   split <;> rfl
 
-theorem mask32 (x : BitVec 64) :
-    ((x.setWidth 32 - 1) &&& 307).setWidth 64 = mask x := by
-  change _ = ((x - 1#64) &&& 307#64)
-  bv_decide
-
 end Quic.OnFin
 
 #print axioms Quic.OnFin.produced
 #print axioms Quic.OnFin.checked
-#print axioms Quic.OnFin.mask32

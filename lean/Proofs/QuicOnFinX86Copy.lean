@@ -36,7 +36,8 @@ theorem wireIndex (e : Entry os base s) (hi : i < 32) :
 theorem byteTrunc (m : Mem) (a : Val) :
     (Value.trunc .b (Value.trunc .b (m.readSize .b a))).setWidth 8 = m.read a := by
   simp [Value.trunc,Size.mask,Mem.readSize,Mem.readN,Size.bytes]
-  <;> bv_decide
+  have h : ∀ x : BitVec 8, x &&& 255#8 = x := fun _ => BitVec.and_allOnes
+  rw [h,h]
 
 def stepLog (base sp wire : Val) (i : Nat) : List Event :=
   [⟨base+112,5,[(.read,atByte wire i,1)]⟩,
