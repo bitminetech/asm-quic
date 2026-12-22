@@ -61,7 +61,7 @@ private theorem saved_word {base : Addr} (s : CPU) :
   simpa [extractCallee, writeWords] using writeWords_word s.mem (extractStack s)
     (fun _ => s.reg 1#5) 1 0 (by decide) (by decide)
 
-private theorem extractSaved_frame {base : Addr} {s : CPU} (valid : (extractFrame s).Valid) {p : Addr}
+theorem extractSaved_frame {base : Addr} {s : CPU} (valid : (extractFrame s).Valid) {p : Addr}
     (off : ¬ (extractFrame s).Contains p) : (extractCallee base s).mem.cells p = s.mem.cells p :=
   write64_cells_outside _ _ _ _ (Nat.le_trans (by decide : 8 ≤ 16) (caller_outside_delta _ valid p off))
 
