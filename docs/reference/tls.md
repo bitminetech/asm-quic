@@ -781,7 +781,7 @@ quic_key_update()
 
 - Copies the current receive keys to the previous slot and promotes the next receive keys.
 - Advances both traffic secrets with `quic ku`, derives new send keys for the local role and prepares the next receive keys for the peer. Preserves the header protection key for each direction.
-- Toggles the phase bit, sets the first packet number to the all-ones sentinel and clears the sent count.
+- Toggles the phase bit, sets the receive phase packet number to the all-ones sentinel and clears the sent count.
 
 ### Function never
 

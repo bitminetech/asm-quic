@@ -16,8 +16,11 @@ writable ranges and the private stack.
 | 1896 | 48 | Future receive keys with the promoted receive header protection key |
 | 1944 | 48 | Incoming current receive keys |
 | 1992 | 8 | Phase bit XOR 1 |
-| 2000 | 8 | All ones |
+| 2000 | 8 | All ones in the receive phase packet number |
 | 2016 | 8 | Zero |
+
+The local first packet number at offset 2,024 is separate. The caller uses
+`quic_phase_start` to write that number and the previous-key deadline.
 
 ## Registered execution
 
