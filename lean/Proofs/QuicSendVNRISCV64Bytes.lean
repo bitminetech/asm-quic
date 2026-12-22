@@ -35,27 +35,28 @@ theorem byteLoop (e : Entry p base s perm) (o : Origin root)
     ∃ u, Path base t (byteLog base root (data p s) src off k n) u ∧
       Moving p base src s z u root (root+46) off m len len := by
   have op : Certified (root+28) 2 (.BTYPE (18,r 0,r 12,.BEQ)) := by
-    rcases o with rfl|rfl|rfl
+    rcases o with rfl|rfl|rfl|rfl
     · exact child28
     · exact site284
     · exact site368
+    · exact site154
   have obs : ∀ u, observe (offset base (root+28)) (root+28) u = quiet base (root+28) := by
     intro u
-    rcases o with rfl|rfl|rfl <;> rfl
+    rcases o with rfl|rfl|rfl|rfl <;> rfl
   induction n generalizing k t with
   | zero =>
     have eq : k = len := by omega
     subst k
     obtain ⟨q,a⟩ := h.live.pos.branch (dest:=root+46) e h.num (.inr (valid 12 (by decide)))
-      (zero _) (.inl rfl) .eq 18 op (by rcases o with rfl|rfl|rfl <;> rw [offset,BitVec.add_assoc] <;> rfl)
-      (by rcases o with rfl|rfl|rfl <;> decide)
+      (zero _) (.inl rfl) .eq 18 op (by rcases o with rfl|rfl|rfl|rfl <;> rw [offset,BitVec.add_assoc] <;> rfl)
+      (by rcases o with rfl|rfl|rfl|rfl <;> decide)
     simp only [obs,Quic.HeapFree.RISCV64.Condition.holds,decide_eq_true_eq,Nat.sub_self,
       show BitVec.ofNat 64 0 = 0 from rfl,if_true] at q a
     exact ⟨_,q,h.jump a⟩
   | succ n ih =>
     obtain ⟨q,a⟩ := h.live.pos.branch (dest:=root+46) e h.num (.inr (valid 12 (by decide)))
-      (zero _) (.inl rfl) .eq 18 op (by rcases o with rfl|rfl|rfl <;> rw [offset,BitVec.add_assoc] <;> rfl)
-      (by rcases o with rfl|rfl|rfl <;> decide)
+      (zero _) (.inl rfl) .eq 18 op (by rcases o with rfl|rfl|rfl|rfl <;> rw [offset,BitVec.add_assoc] <;> rfl)
+      (by rcases o with rfl|rfl|rfl|rfl <;> decide)
     have nz : BitVec.ofNat 64 (len-k) ≠ 0 := by
       intro eq
       have bad := congrArg BitVec.toNat eq

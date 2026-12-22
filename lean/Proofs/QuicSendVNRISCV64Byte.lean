@@ -29,59 +29,65 @@ theorem byteMove (e : Entry p base s perm) (o : Origin root)
     ∃ u, Path base t (byteMoveLog base root (data p s) src off k) u ∧
       Moving p base src s z u root (root+28) off m len (k+1) := by
   have op30 : Certified (root+30) 4 (.LOAD (0, r 11, r 15, true, 1)) := by
-    rcases o with rfl|rfl|rfl
+    rcases o with rfl|rfl|rfl|rfl
     · exact child30
     · exact site286
     · exact site370
+    · exact site156
   have op34 : Certified (root+34) 4 (.STORE (0, r 15, r 10, 1)) := by
-    rcases o with rfl|rfl|rfl
+    rcases o with rfl|rfl|rfl|rfl
     · exact child34
     · exact site290
     · exact site374
+    · exact site160
   have op38 : Certified (root+38) 2 (.ITYPE (1, r 10, r 10, .ADDI)) := by
-    rcases o with rfl|rfl|rfl
+    rcases o with rfl|rfl|rfl|rfl
     · exact child38
     · exact site294
     · exact site378
+    · exact site164
   have op40 : Certified (root+40) 2 (.ITYPE (1, r 11, r 11, .ADDI)) := by
-    rcases o with rfl|rfl|rfl
+    rcases o with rfl|rfl|rfl|rfl
     · exact child40
     · exact site296
     · exact site380
+    · exact site166
   have op42 : Certified (root+42) 2 (.ITYPE (-1, r 12, r 12, .ADDI)) := by
-    rcases o with rfl|rfl|rfl
+    rcases o with rfl|rfl|rfl|rfl
     · exact child42
     · exact site298
     · exact site382
+    · exact site168
   have op44 : Certified (root+44) 2 (.JAL (-16, r 0)) := by
-    rcases o with rfl|rfl|rfl
+    rcases o with rfl|rfl|rfl|rfl
     · exact child44
     · exact site300
     · exact site384
+    · exact site170
   have obs0 : ∀ m, HasWord m 11 (offset src k) →
       observe (offset base (root+30)) (root+30) m = touch base (root+30) false (offset src k) 1 := by
     intro m v
-    rw [← reg11 v];rcases o with rfl|rfl|rfl <;> rfl
+    rw [← reg11 v];rcases o with rfl|rfl|rfl|rfl <;> rfl
   have obs1 : ∀ m, HasWord m 10 (cursor (data p s) (off+k)) →
       observe (offset base (root+34)) (root+34) m = touch base (root+34) true (cursor (data p s) (off+k)) 1 := by
     intro m v
-    rw [← reg10 v];rcases o with rfl|rfl|rfl <;> rfl
+    rw [← reg10 v];rcases o with rfl|rfl|rfl|rfl <;> rfl
   have obs2 : ∀ m,
       observe (offset base (root+38)) (root+38) m = quiet base (root+38) := by
     intro m
-    rcases o with rfl|rfl|rfl <;> rfl
+    rcases o with rfl|rfl|rfl|rfl <;> rfl
   have obs3 : ∀ m,
       observe (offset base (root+40)) (root+40) m = quiet base (root+40) := by
     intro m
-    rcases o with rfl|rfl|rfl <;> rfl
+    rcases o with rfl|rfl|rfl|rfl <;> rfl
   have obs4 : ∀ m,
       observe (offset base (root+42)) (root+42) m = quiet base (root+42) := by
     intro m
-    rcases o with rfl|rfl|rfl <;> rfl
+    rcases o with rfl|rfl|rfl|rfl <;> rfl
   have obs5 : ∀ m,
       observe (offset base (root+44)) (root+44) m = quiet base (root+44) := by
     intro m
-    rcases o with rfl|rfl|rfl <;> rfl
+    rcases o with rfl|rfl|rfl|rfl <;> rfl
   have align : (offset src k).toNat % 1 = 0 := by omega
   have destAlign : (cursor (data p s) (off+k)).toNat % 1 = 0 := by omega
   have grant := extent.permit (offset src k) 1 ⟨by decide,k,fit,rfl,align⟩
@@ -117,8 +123,8 @@ theorem byteMove (e : Entry p base s perm) (o : Origin root)
   rw [less] at p4 l
   have h4 := h3.other l (by decide) (by decide)
   obtain ⟨p5,j⟩ := l.go (dest:=(root+28)) e (-16) op44
-    (by rcases o with rfl|rfl|rfl <;> rw [offset,BitVec.add_assoc] <;> rfl)
-    (by rcases o with rfl|rfl|rfl <;> decide)
+    (by rcases o with rfl|rfl|rfl|rfl <;> rw [offset,BitVec.add_assoc] <;> rfl)
+    (by rcases o with rfl|rfl|rfl|rfl <;> decide)
   change Path base _ [observe (offset base (root+38)) (root+38) _] _ at p2
   rw [obs2] at p2
   change Path base _ [observe (offset base (root+40)) (root+40) _] _ at p3

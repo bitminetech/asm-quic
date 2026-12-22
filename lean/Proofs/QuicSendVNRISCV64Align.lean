@@ -19,7 +19,7 @@ variable {p : Placement} {base a b : Address} {s t u : RAMMachine} {perm : Nativ
 
 variable {z w : RAMMachine} {off n i j k m pc pc2 len root : Nat} {next v x y src : Address}
 
-def Origin (root : Nat) := root = copyOff ∨ root = 256 ∨ root = 340
+def Origin (root : Nat) := root = copyOff ∨ root = 256 ∨ root = 340 ∨ root = 126
 
 theorem Moving.temp (h : Moving p base src s z t root pc off m len k)
     (pos : At p base s (set t next j v) pc2) (r : j = 13 ∨ j = 14 ∨ j = 15) :
@@ -48,35 +48,38 @@ theorem testAlign (e : Entry p base s perm) (o : Origin root)
   have source := h.src
   rw [show offset src 0 = src by simp [offset]] at source
   have op : Certified (root+2) 4 (.RTYPE (r 11,r 10,r 13,.OR)) := by
-    rcases o with rfl|rfl|rfl
+    rcases o with rfl|rfl|rfl|rfl
     · exact child2
     · exact site258
     · exact site342
+    · exact site128
   obtain ⟨p1,a⟩ := h.live.pos.orReg e h.dest source (.inr (valid 10 (by decide))) (.inr (valid 11 (by decide)))
     13 (valid 13 (by decide)) op
   have f := h.temp a (by decide)
   have op2 : Certified (root+6) 2 (.ITYPE (7,r 13,r 13,.ANDI)) := by
-    rcases o with rfl|rfl|rfl
+    rcases o with rfl|rfl|rfl|rfl
     · exact child6
     · exact site262
     · exact site346
+    · exact site132
   obtain ⟨p2,b⟩ := a.andi e (written a (by decide)) (valid 13 (by decide)) 7 op2
   have g := f.temp b (by decide)
   have val : HasWord _ 13 (mask (data p s) src off) := written b (by decide)
   have op3 : Certified (root+8) 2 (.BTYPE (20,r 0,r 13,.BNE)) := by
-    rcases o with rfl|rfl|rfl
+    rcases o with rfl|rfl|rfl|rfl
     · exact child8
     · exact site264
     · exact site348
+    · exact site134
   obtain ⟨p3,c⟩ := b.branch (dest:=root+28) e val (.inr (valid 13 (by decide))) (zero _) (.inl rfl)
-    .ne 20 op3 (by rcases o with rfl|rfl|rfl <;> rw [offset,BitVec.add_assoc] <;> rfl)
-    (by rcases o with rfl|rfl|rfl <;> decide)
+    .ne 20 op3 (by rcases o with rfl|rfl|rfl|rfl <;> rw [offset,BitVec.add_assoc] <;> rfl)
+    (by rcases o with rfl|rfl|rfl|rfl <;> decide)
   simp only [Quic.HeapFree.RISCV64.Condition.holds,decide_eq_true_eq] at p3 c
   have obs : ∀ u v, observe (offset base (root+2)) (root+2) t = quiet base (root+2) ∧
       observe (offset base (root+6)) (root+6) u = quiet base (root+6) ∧
       observe (offset base (root+8)) (root+8) v = quiet base (root+8) := by
     intro u v
-    rcases o with rfl|rfl|rfl <;> exact ⟨rfl,rfl,rfl⟩
+    rcases o with rfl|rfl|rfl|rfl <;> exact ⟨rfl,rfl,rfl⟩
   have q1 := (obs t t).1
   have q2 := fun u => (obs u t).2.1
   have q3 := fun u => (obs t u).2.2
