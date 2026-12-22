@@ -1,5 +1,6 @@
 import Proofs.QuicInitialDeriveX86Init
 import Proofs.QuicCopyX86_64
+import Expected.QuicInitialDeriveX86Front
 
 namespace Quic.InitialDerive.X86_64
 open X86 Quic.TlsHash.X86_64
@@ -16,11 +17,6 @@ variable {n ret : Nat} {v src : Val} {l : Mem}
 
 
 open Quic.ExpandLabel (Span)
-
-structure CopyCode (base : Val) (s : Cpu) : Prop where
-  loaded : Quic.Copy.X86_64.HasImage (copyPC base) s.mem
-  separate : ∀ i < 11, stackFree s (atByte (copyPC base) i)
-  target : canonical (copyPC base) = true
 
 structure ForCopy (base : Val) (s t : Cpu) (src : Val) (k n ret : Nat) : Prop where
   pc : t.rip = copyPC base
