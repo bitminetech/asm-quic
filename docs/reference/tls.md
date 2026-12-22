@@ -535,18 +535,37 @@ quic_finished_mac(secret, out)
 | `secret` | input | 32 bytes: a handshake traffic secret |
 | `out` | output | 32 bytes |
 
+### Caller must
+
+- Provide a readable secret and writable output, each 32 bytes. Keep the output separate from the digest at TLS offset 616. On RISC-V align the output to eight bytes.
+- Supply an eight-byte aligned TLS block of at least 8,168 bytes with the transcript header at offset 704. Its three words give capacity 7,464, data offset 24 and length at most 7,440.
+- Provide a private stack separate from the buffers, the linked routines and the eight-byte `finished` literal. Keep the buffers and code stable except for the specified writes.
+- Treat the pointers, stack and return addresses and transcript length as public. The secret and transcript contents may differ across runs.
+
 ### Function does
 
 - Takes finished_key = HKDF-Expand-Label(secret, "finished", "", 32).
-- Returns HMAC-SHA256(finished_key, the transcript hash).
+- Writes the 32-byte transcript hash at TLS offset 616 and HMAC-SHA256(finished_key, the transcript hash) to `out`.
+- Returns zero.
 
 ### Function never
 
+- Writes outside the digest, output and private stack.
 - Makes an OS call.
 
 ### Limits
 
 - Stack of its own: 384 bytes on x86-64 (return address included), 384 bytes on ARM64, 400 bytes on RISC-V.
+- Including callees, the stack bounds are 1,824 bytes on x86-64, 1,792 bytes on ARM64 and 1,920 bytes on RISC-V.
+- The transcript holds up to 7,440 bytes. The output may alias the secret and must be disjoint from the digest.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicFinishedMac.lean) defines the key expansion, transcript digest and Finished MAC.
+
+### Proofs
+
+- The [`equal` claim](../formal/quic-finished-mac.md) covers all four calls, both outputs and the common observation trace. The expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicFinishedMacX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicFinishedMacARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicFinishedMacRISCV64Registered.lean).
 
 ### ABI
 

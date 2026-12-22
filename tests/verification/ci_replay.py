@@ -54,6 +54,7 @@ import check_install_keys_linked as install_keys
 import check_next_rx_keys_linked as next_rx_keys
 import check_app_keys_linked as app_keys
 import check_key_update_linked as key_update
+import check_finished_mac_linked as finished_mac
 import check_maybe_key_update_linked as maybe_key_update
 import check_handshake_keys_linked as handshake_keys
 import check_send_vn_linked as send_vn
@@ -792,6 +793,19 @@ IMAGES = {
         "arm64": "791b6d75dc03218464c903502d841d07d232ee8564dedef7dd67c2882dca8ef3",
         "riscv64": "1aae9ac9a737166c27e4c1e976993a471ae8c847266c43c6d3070b168805c6b5"
     },
+    "FinishedMac": {
+        "x86_64": {
+            "linux": "b8dca0884856557b935be07cefa507c7daeacb3480f375b3b391b8c5f975011e",
+            "macos": "b8dca0884856557b935be07cefa507c7daeacb3480f375b3b391b8c5f975011e",
+            "windows": "20af866ec787f37de3956c15eb6d8ad5845f4b413a9d176f966d8972159a78b0"
+        },
+        "arm64": {
+            "linux": "a1799ab0922797affc797121adfac2fad7620acfd19aa053c36797beccb526c2",
+            "macos": "a1799ab0922797affc797121adfac2fad7620acfd19aa053c36797beccb526c2",
+            "windows": "ce09f7aa89e8b3885e460f4e4ce17c22b9a8cd09c5b712838196f28765c73e5f"
+        },
+        "riscv64": "2e6660d4e8cfa24d3d0e2db83a8616b108c9050db7324f93e8118bd11373b186"
+    },
     "MaybeKeyUpdate": {
         "x86_64": "3b22af3f589384e870965aadc975079db28c8b1ccc67b493cc07c063f191d7ed",
         "arm64": "f4327e4b4e13e05b85fe232942c4caed8e0146d24ae90d4958bd9c573ff6fe04",
@@ -1154,7 +1168,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate", "FinishedMac"):
         return f"Quic{name}{suffix}Registered"
     if name in ("FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
@@ -1241,7 +1255,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate", "FinishedMac"):
         return f"Quic{name}{suffix}Registered"
     if name == "OnStreamWrite":
         return "QuicOnStreamWrite" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1310,7 +1324,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"HkdfExtract": "quic_hkdf_extract", "ExpandLabel": "quic_expand_label", "DeriveSecret": "quic_derive_secret", "DeriveKeys": "quic_derive_keys", "InstallKeys": "quic_install_keys", "NextRxKeys": "quic_next_rx_keys", "AppKeys": "quic_app_keys", "HandshakeKeys": "quic_handshake_keys", "KeyUpdate": "quic_key_update", "MaybeKeyUpdate": "quic_maybe_key_update", "SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"HkdfExtract": "quic_hkdf_extract", "ExpandLabel": "quic_expand_label", "DeriveSecret": "quic_derive_secret", "DeriveKeys": "quic_derive_keys", "InstallKeys": "quic_install_keys", "NextRxKeys": "quic_next_rx_keys", "AppKeys": "quic_app_keys", "HandshakeKeys": "quic_handshake_keys", "KeyUpdate": "quic_key_update", "MaybeKeyUpdate": "quic_maybe_key_update", "FinishedMac": "quic_finished_mac", "SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -1608,6 +1622,18 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_copy_linked.py",
                        "tests/verification/tls_linked_core.py",
                        "docs/models/hkdf-dependency.md", "docs/models/sha256-dependency.md", "platform/deps.sh"])
+    if name == "FinishedMac":
+        inputs.extend(["tests/verification/QuicFinishedMacReferenceVectors.lean",
+                       "tests/verification/quic_finished_mac_vectors.c",
+                       "tests/verification/check_finished_mac_linux.sh",
+                       "tests/verification/check_finished_mac_linked.py",
+                       "tests/verification/check_finished_mac_linked_vectors.py",
+                       "tests/verification/check_tls_hash_linked.py",
+                       "tests/verification/check_expand_label_linked.py",
+                       "tests/verification/check_hkdf_dependency.py",
+                       "tests/verification/check_copy_linked.py",
+                       "tests/verification/tls_linked_core.py",
+                       "docs/models/hkdf-dependency.md", "docs/models/sha256-dependency.md", "platform/deps.sh"])
     if name == "MaybeKeyUpdate":
         inputs.extend(["tests/verification/QuicMaybeKeyUpdateReferenceVectors.lean",
                        "tests/verification/quic_maybe_key_update_vectors.c",
@@ -1865,6 +1891,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "KeyUpdate":
         model, registrations = key_update.extract(job, isa)
         placements = key_update.check(args, manifest, model, registrations, prior)
+    elif name == "FinishedMac":
+        model, registrations = finished_mac.extract(job, isa)
+        placements = finished_mac.check(args, manifest, model, registrations, prior)
     elif name == "MaybeKeyUpdate":
         model, registrations = maybe_key_update.extract(job, isa)
         placements = maybe_key_update.check(args, manifest, model, registrations, prior)
