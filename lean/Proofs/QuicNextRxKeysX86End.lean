@@ -17,10 +17,10 @@ def hpLog (base conn : Val) : List Event :=
   [⟨base+82,7,[(.read,conn+1640,8)]⟩,⟨base+89,7,[(.read,conn+1648,8)]⟩,
    ⟨base+96,7,[(.write,conn+1928,8)]⟩,⟨base+103,7,[(.write,conn+1936,8)]⟩]
 
-theorem hpPath (e : Entry base s) (h : Returned base s t) :
+theorem hpPathDF (e : Entry base s) (h : Returned base s t) :
     ∃ u, Path base t (hpLog base s.regs.rbx) u ∧ Written base s u ∧
       u.regs.rax = s.mem.readSize .q (s.regs.rbx+1640) ∧
-      Post (bottom s) 1712 (pointers base s) s.mem.read u.mem.read := by
+      Post (bottom s) 1712 (pointers base s) s.mem.read u.mem.read ∧ u.flags.df = t.flags.df := by
   have code := imageKept e (t:=t) (fun x f w => h.progress.frame x ((off e).mp f) w)
   have p82 := single82 (s:=t) code h.pc h.live
   let v89 := op82 t
@@ -83,7 +83,7 @@ theorem hpPath (e : Entry base s) (h : Returned base s t) :
     apply finish e.inputs h.progress
     · rw [effect];exact pairCopy t.mem a b
     · exact away
-  refine ⟨u,path,⟨?_,h.live,?_,h.sp,⟨fun i hi => (slots _ hi).trans (h.stack.1 i hi),?_⟩⟩,?_,post⟩
+  refine ⟨u,path,⟨?_,h.live,?_,h.sp,⟨fun i hi => (slots _ hi).trans (h.stack.1 i hi),?_⟩⟩,?_,post,rfl⟩
   · exact imageKept e (fun x f w => post.frame x ((off e).mp f) w)
   · change v103.rip+7 = _
     rw [pc103,BitVec.add_assoc];rfl
@@ -103,5 +103,12 @@ theorem hpPath (e : Entry base s) (h : Returned base s t) :
       Quic.DeriveKeys.pos e.inputs.old.bound (i:=i) (by omega)
     change ¬within (dst (pointers base s)) 48 (a+BitVec.ofNat 64 i)
     unfold within;omega
+
+theorem hpPath (e : Entry base s) (h : Returned base s t) :
+    ∃ u, Path base t (hpLog base s.regs.rbx) u ∧ Written base s u ∧
+      u.regs.rax = s.mem.readSize .q (s.regs.rbx+1640) ∧
+      Post (bottom s) 1712 (pointers base s) s.mem.read u.mem.read := by
+  obtain ⟨out,path,ready,ret,post,_⟩ := hpPathDF e h
+  exact ⟨out,path,ready,ret,post⟩
 
 end Quic.NextRxKeys.X86_64

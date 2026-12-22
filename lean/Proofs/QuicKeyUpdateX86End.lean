@@ -72,10 +72,10 @@ def endLog (base : Val) (s : Cpu) : List Event :=
    ⟨base+407,11,[(.write,s.regs.rbx+2016,8)]⟩,
    ⟨base+418,11,[(.write,s.regs.rbx+2000,8)]⟩] ++ popLog base s.regs.rsp
 
-theorem endPath (e : Entry base s) (h : AfterNext base s t u) :
+theorem endPathDF (e : Entry base s) (h : AfterNext base s t u) :
     ∃ v, Path base u (endLog base s) v ∧ v.ms = none ∧ v.rip = returnPC s ∧
       v.regs.rsp = s.regs.rsp+8 ∧ v.regs.rax = v.mem.readSize .q (s.regs.rbx+1640) ∧
-      nonvolatile v = nonvolatile s ∧ Counters (bottom s) 1856 (pointers base s) u.mem.read v.mem.read := by
+      nonvolatile v = nonvolatile s ∧ Counters (bottom s) 1856 (pointers base s) u.mem.read v.mem.read ∧ v.flags.df = u.flags.df := by
   obtain ⟨⟨live,pc,sp,owner,stack,frame⟩,ret,_⟩ := h
   have r : Last base s u := ⟨live,sp,owner,stack,frame,ret⟩
   have p399 := single399 (s:=u) (r.image e) pc r.live
@@ -111,9 +111,9 @@ theorem endPath (e : Entry base s) (h : AfterNext base s t u) :
     rw [r407.owner];rfl
   obtain ⟨r418,c418,w418⟩ := r407.store e 2000 (by decide) (by decide) (by decide) _
     m418 r407.live r407.sp r407.owner rfl
-  obtain ⟨v,path,mem,sp',ret',live',rax,regs⟩ :=
-    restorePath e (t:=v418) ⟨r418.image e,r418.live,pc429,r418.sp,r418.stack⟩
-  refine ⟨v,(p399.trans (p407.trans p418)).trans path,live',ret',sp',?_,regs,?_⟩
+  obtain ⟨v,path,mem,sp',ret',live',rax,regs,df⟩ :=
+    restorePathDF e (t:=v418) ⟨r418.image e,r418.live,pc429,r418.sp,r418.stack⟩
+  refine ⟨v,(p399.trans (p407.trans p418)).trans path,live',ret',sp',?_,regs,?_,df⟩
   · rw [rax,mem,r418.ret]
   rw [mem]
   refine ⟨?_,w418,?_,?_⟩
@@ -127,6 +127,13 @@ theorem endPath (e : Entry base s) (h : AfterNext base s t u) :
     unfold within at x
     exact (c418 a f (by unfold within;omega)).trans
       ((c407 a f y).trans (c399 a f (by unfold within;omega)))
+
+theorem endPath (e : Entry base s) (h : AfterNext base s t u) :
+    ∃ v, Path base u (endLog base s) v ∧ v.ms = none ∧ v.rip = returnPC s ∧
+      v.regs.rsp = s.regs.rsp+8 ∧ v.regs.rax = v.mem.readSize .q (s.regs.rbx+1640) ∧
+      nonvolatile v = nonvolatile s ∧ Counters (bottom s) 1856 (pointers base s) u.mem.read v.mem.read := by
+  obtain ⟨out,path,live,pc,sp,ret,regs,counters,_⟩ := endPathDF e h
+  exact ⟨out,path,live,pc,sp,ret,regs,counters⟩
 
 #print axioms endPath
 end Quic.KeyUpdate.X86_64

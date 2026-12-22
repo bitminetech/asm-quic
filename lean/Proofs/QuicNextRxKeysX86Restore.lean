@@ -62,10 +62,10 @@ structure Written (base : Val) (s t : Cpu) : Prop where
   sp : t.regs.rsp = s.regs.rsp-168
   stack : saved s t
 
-theorem restorePath (e : Entry base s) (h : Written base s t) :
+theorem restorePathDF (e : Entry base s) (h : Written base s t) :
     ∃ v, Path base t (popLog base s.regs.rsp) v ∧ v.mem = t.mem ∧
       v.regs.rsp = s.regs.rsp + 8 ∧ v.rip = returnPC s ∧ v.ms = none ∧
-      v.regs.rax = t.regs.rax ∧ nonvolatile v = nonvolatile s := by
+      v.regs.rax = t.regs.rax ∧ nonvolatile v = nonvolatile s ∧ v.flags.df = t.flags.df := by
   have first := single110 (s:=t) h.code h.pc h.live
   let t0 := op110 t
   have sp0 : t0.regs.rsp = s.regs.rsp - 48 := by
@@ -154,7 +154,14 @@ theorem restorePath (e : Entry base s) (h : Written base s t) :
   unfold observe at last
   rw [pc6,sp6] at last
   exact ⟨v,first.trans (h0.trans (h1.trans (h2.trans (h3.trans (h4.trans (h5.trans last)))))),
-    rfl,rfl,rfl,h.live,rfl,rfl⟩
+    rfl,rfl,rfl,h.live,rfl,rfl,rfl⟩
+
+theorem restorePath (e : Entry base s) (h : Written base s t) :
+    ∃ v, Path base t (popLog base s.regs.rsp) v ∧ v.mem = t.mem ∧
+      v.regs.rsp = s.regs.rsp + 8 ∧ v.rip = returnPC s ∧ v.ms = none ∧
+      v.regs.rax = t.regs.rax ∧ nonvolatile v = nonvolatile s := by
+  obtain ⟨out,path,mem,sp,pc,live,ret,regs,_⟩ := restorePathDF e h
+  exact ⟨out,path,mem,sp,pc,live,ret,regs⟩
 
 #print axioms restorePath
 end Quic.NextRxKeys.X86_64
