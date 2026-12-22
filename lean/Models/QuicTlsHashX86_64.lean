@@ -7,21 +7,27 @@ open X86
 def shaCommit : String := "6df4597fa0c3584d5eef4f89cbc647797316853d"
 
 /-- The two direct-call relocations in the 31357f2 runner family and the
-earlier Unix encoding used in the scoped checkpoint. -/
+earlier Unix encoding used in the scoped checkpoint, plus the current runner family. -/
 inductive LinkProfile where
   | priorUnix
   | unix
   | windows
+  | currentUnix
+  | currentWindows
 
 def callDisplacement : LinkProfile → Val
   | .priorUnix => 0x8aff
   | .unix => 0x8b0f
   | .windows => -0xcd81
+  | .currentUnix => 0xdedf
+  | .currentWindows => -0xed41
 
 def callBytes : LinkProfile → List UInt8
   | .priorUnix => [0xe8, 0xff, 0x8a, 0x00, 0x00]
   | .unix => [0xe8, 0x0f, 0x8b, 0x00, 0x00]
   | .windows => [0xe8, 0x7f, 0x32, 0xff, 0xff]
+  | .currentUnix => [0xe8, 0xdf, 0xde, 0x00, 0x00]
+  | .currentWindows => [0xe8, 0xbf, 0x12, 0xff, 0xff]
 
 def instructions (link : LinkProfile) : List (Nat × Instr) :=
   [(0, ⟨.push .q (.reg .rbx), 1⟩), (1, ⟨.push .q (.reg .rbp), 1⟩),
@@ -57,6 +63,8 @@ def decode : List UInt8 → Option Instr
       some ⟨.lea .q .rsi { base := some .rdi, disp := 616 }, 7⟩
   | 0x48 :: 0x8d :: 0xbf :: 0xc0 :: 0x02 :: 0x00 :: 0x00 :: _ =>
       some ⟨.lea .q .rdi { base := some .rdi, disp := 704 }, 7⟩
+  | 0xe8 :: 0xdf :: 0xde :: 0x00 :: 0x00 :: _ => some ⟨.call (.rel (callDisplacement .currentUnix)), 5⟩
+  | 0xe8 :: 0xbf :: 0x12 :: 0xff :: 0xff :: _ => some ⟨.call (.rel (callDisplacement .currentWindows)), 5⟩
   | 0xe8 :: 0xff :: 0x8a :: 0x00 :: 0x00 :: _ => some ⟨.call (.rel (callDisplacement .priorUnix)), 5⟩
   | 0xe8 :: 0x0f :: 0x8b :: 0x00 :: 0x00 :: _ => some ⟨.call (.rel (callDisplacement .unix)), 5⟩
   | 0xe8 :: 0x7f :: 0x32 :: 0xff :: 0xff :: _ => some ⟨.call (.rel (callDisplacement .windows)), 5⟩

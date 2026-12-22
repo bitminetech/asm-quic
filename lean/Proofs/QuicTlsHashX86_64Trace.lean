@@ -1,4 +1,3 @@
-import Expected.QuicTlsHashAccess
 import Expected.QuicTlsHashX86_64Trace
 import Proofs.QuicTlsHashX86_64Equal
 

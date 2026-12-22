@@ -43,4 +43,12 @@ def CallerTraceExpected : Prop :=
           ObservedReplay link base a pre c ∧ ObservedReplay link base b pre d ∧ pre.length = 10 ∧
           ObservedReplay link base c' post outA ∧ ObservedReplay link base d' post outB ∧ post.length = 8
 
+/-- The six spill slots, internal CALL return word, and incoming RET word. -/
+def StackWordInCaller (sp : Val) : Option WordAccess → Prop
+  | none => True
+  | some (.read address) =>
+      address = sp ∨ ∃ n < 6, address = sp - BitVec.ofNat 64 (8 * (n+1))
+  | some (.write address) =>
+      address = sp - 96 ∨ ∃ n < 6, address = sp - BitVec.ofNat 64 (8 * (n+1))
+
 end Quic.TlsHash.X86_64

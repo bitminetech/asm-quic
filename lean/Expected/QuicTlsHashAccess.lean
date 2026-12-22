@@ -1,18 +1,5 @@
 import Expected.QuicTlsHashEndToEnd
 
-namespace Quic.TlsHash.X86_64
-open X86
-
-/-- The six spill slots, internal CALL return word, and incoming RET word. -/
-def StackWordInCaller (sp : Val) : Option WordAccess → Prop
-  | none => True
-  | some (.read address) =>
-      address = sp ∨ ∃ n < 6, address = sp - BitVec.ofNat 64 (8 * (n+1))
-  | some (.write address) =>
-      address = sp - 96 ∨ ∃ n < 6, address = sp - BitVec.ofNat 64 (8 * (n+1))
-
-end Quic.TlsHash.X86_64
-
 namespace Quic.TlsHash.LinkedProfiles
 
 def Arm64Access (frame : Address) : Option ARM64.PairAccess → Prop
