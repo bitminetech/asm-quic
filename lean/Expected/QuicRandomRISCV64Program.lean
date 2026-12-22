@@ -1,3 +1,4 @@
+import Models.QuicCopyRISCV64
 import Expected.QuicRandomLinked
 import Expected.QuicHeapFreeRISCV64
 
@@ -14,9 +15,17 @@ open Quic.HeapFree.RISCV64 (reg mappedRead mappedBytesView StoreGrant)
 open Quic.Put24.Contract (Load)
 open Quic.Random.Registered
 
-def halfword (off : Nat) : BitVec 16 :=
-  let text := fetchImage .linuxRV
-  text[off + 1]!.toBitVec ++ text[off]!.toBitVec
+def copyOff : Nat := 2^64 - 608
+
+def sites := rvSites ++ Quic.Copy.RISCV64.sites.map (copyOff + ·)
+
+def validBytes (off n : Nat) := off+n ≤ 220 ∨ (copyOff ≤ off ∧ off+n ≤ copyOff+52)
+
+def codeByte (i : Nat) : BitVec 8 :=
+  if i < 220 then (fetchImage .linuxRV)[i]!.toBitVec
+  else Quic.Copy.RISCV64.imageBytes[i-copyOff]!
+
+def halfword (off : Nat) : BitVec 16 := codeByte (off+1) ++ codeByte off
 
 def fetchWidth (pc : Address) (off : Nat) : Nat :=
   if is_aligned_vaddr (.Virtaddr pc) 4 || !isRVC (halfword off) then 4 else 2
@@ -71,7 +80,13 @@ def observe (pc : Address) (off : Nat) (s : RAMMachine) : Event :=
     | 208 => [(.read, reg s .x2 + 80, 8)]
     | 210 => [(.read, reg s .x2 + 88, 8)]
     | 212 => [(.read, reg s .x2 + 96, 8)]
-    | _ => []⟩
+    | _ =>
+      if off = copyOff then [(.read, reg s .x12, 8)]
+      else if off = copyOff+16 then [(.read, reg s .x11, 8)]
+      else if off = copyOff+18 then [(.write, reg s .x10, 8)]
+      else if off = copyOff+30 then [(.read, reg s .x11, 1)]
+      else if off = copyOff+34 then [(.write, reg s .x10, 1)]
+      else []⟩
 
 def expand (inst : instruction) : instruction :=
   let result := match inst with

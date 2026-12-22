@@ -30,7 +30,7 @@ def decodeAt (off : Nat) :=
 def width (off : Nat) := if isRVC (halfword off) then 2 else 4
 
 def Certified (off : Nat) (n : Nat) (i : instruction) : Prop :=
-  off ∈ rvSites ∧ width off = n ∧ ∀ s : RAMMachine,
+  off ∈ sites ∧ width off = n ∧ ∀ s : RAMMachine,
     (currentlyEnabled .Ext_Zca).run s = .ok true s →
     (currentlyEnabled .Ext_Zicfilp).run s = .ok false s →
     ∃ op, (decodeAt off).run s = .ok op s ∧ Quic.HeapFree.RISCV64.expand (expand op) = i
