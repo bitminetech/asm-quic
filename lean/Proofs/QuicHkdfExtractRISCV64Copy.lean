@@ -31,8 +31,8 @@ structure Copied (p : Placement) (base src : Address) (s t u : RAMMachine) (pc o
   pos : At p base s u pc
   held : Held p s u
   last : HasWord u 10 (cursor (stack s) (off+len))
-  changed : ∃ v : Reader, Delta (stack s) 384 16 (view p t).byteAt v ∧
-    Delta (stack s) off 32 v (view p u).byteAt
+  changed : ∃ v : RAMMachine, Delta (stack s) 384 16 (view p t).byteAt (view p v).byteAt ∧
+    Delta (stack s) off 32 (view p v).byteAt (view p u).byteAt
   bytes : ∀ j < len, (view p u).byteAt (cursor (stack s) (off+j)) = (view p s).byteAt (offset src j)
 
 theorem copy (e : Entry p base s perm) (q : Site i) (span : ReadSpan p s src off len)
@@ -51,7 +51,7 @@ theorem copy (e : Entry p base s perm) (q : Site i) (span : ReadSpan p s src off
   obtain ⟨u,c,pos,keep,last⟩ := reach
   have viewEq : view p w = view p v := by unfold view;rw [mem]
   exact ⟨u,a.trans (b.trans c),pos,keep.held,last,
-    ⟨(view p w).byteAt,by rw [viewEq];exact same,keep.changed⟩,keep.filled⟩
+    ⟨w,by rw [viewEq];exact same,keep.changed⟩,keep.filled⟩
 
 #print axioms copy
 end Quic.HkdfExtract.RISCV64
