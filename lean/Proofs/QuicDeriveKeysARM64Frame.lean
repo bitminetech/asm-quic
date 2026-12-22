@@ -44,8 +44,18 @@ theorem stackNat (e : Entry base s) : (stack s).toNat = s.sp.toNat - 96 := by
 
 theorem Entry.innerAligned (e : Entry base s) : stack s &&& 15#64 = 0#64 := by
   have h : s.sp &&& 15#64 = 0#64 := by simpa [State.spAligned] using e.aligned
-  unfold stack
-  bv_decide
+  have aligned := congrArg BitVec.toNat h
+  rw [BitVec.toNat_and] at aligned
+  change s.sp.toNat &&& (2^4-1) = 0 at aligned
+  rw [Nat.and_two_pow_sub_one_eq_mod] at aligned
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_and,stackNat e]
+  change (s.sp.toNat-96) &&& (2^4-1) = 0
+  rw [Nat.and_two_pow_sub_one_eq_mod]
+  have := e.room
+  omega
+
+#print axioms Entry.innerAligned
 
 theorem slotNat (e : Entry base s) {i : Nat} (fit : i < 96) :
     (offset (stack s) i).toNat = s.sp.toNat - 96 + i := by
