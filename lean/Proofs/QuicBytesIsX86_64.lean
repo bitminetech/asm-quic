@@ -105,7 +105,21 @@ private def zeroed (s : Cpu) (pc : Val) : Cpu :=
     regs := {s.regs with rax := 0}
     flags := Flags.logic .d 0 s.undefBit.1 s.flags}
 
-theorem checkedPrefix : PrefixExpected := by
+def PrefixWithDF : Prop :=
+  ∀ base s, Entry base s →
+    if count s = extent s then
+      ∃ t, Executes base (prefixTrace base s ++ takeTailTrace base) s t ∧
+        t.rip = tailPC base ∧ t.ms = none ∧ t.mem = s.mem ∧
+        t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = s.regs.rdx ∧
+        t.regs.rdx = s.regs.rsi ∧ t.regs.rcx = s.regs.r8 ∧ t.regs.rsp = s.regs.rsp ∧
+        ambient t = ambient s ∧ t.flags.df = s.flags.df
+    else
+      ∃ t, Executes base (prefixTrace base s ++ returnTrace base s) s t ∧
+        t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧ t.regs.rax = 0 ∧
+        t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem.writeSize .q s.regs.r8 0 ∧
+        ambient t = ambient s ∧ t.flags.df = s.flags.df
+
+theorem prefixWithDF : PrefixWithDF := by
   intro base s entry
   let a := stage s .rax (count s) (address base 3)
   let b := (a.setFlags (Flags.sub .q (count s) (extent s) s.flags)).setRip (address base 6)
@@ -134,7 +148,7 @@ theorem checkedPrefix : PrefixExpected := by
     let h := stage g .rcx s.regs.r8 (address base 20)
     let k := zeroed h (address base 22)
     let t := k.setRip (tailPC base)
-    refine ⟨t, ?_, rfl, entry.live, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    refine ⟨t, ?_, rfl, entry.live, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     apply start
     refine stepAt (s := b) 6 [0x75,0x13] _ entry.image entry.live rfl
       (by decide) rfl rfl (t := c) ?_ rfl ?_
@@ -181,7 +195,7 @@ theorem checkedPrefix : PrefixExpected := by
     let d := zeroed c (address base 29)
     let f := {d with rip := address base 32, mem := s.mem.writeSize .q s.regs.r8 0}
     let t := {f with rip := s.mem.readSize .q s.regs.rsp, regs := {f.regs with rsp := s.regs.rsp + 8}}
-    refine ⟨t, ?_, rfl, entry.live, rfl, rfl, rfl, rfl⟩
+    refine ⟨t, ?_, rfl, entry.live, rfl, rfl, rfl, rfl, rfl⟩
     apply start
     refine stepAt (s := b) 6 [0x75,0x13] _ entry.image entry.live rfl
       (by decide) rfl rfl (t := c) ?_ rfl ?_
@@ -222,5 +236,16 @@ theorem checkedPrefix : PrefixExpected := by
     have valid : canonical (f.mem.readSize .q s.regs.rsp) = true := by rw [target]; exact entry.ret
     simp [t, step, Cpu.stopped, show f.ms = none from entry.live, Op.lockIllegal, Cpu.setReg,
       Cpu.readMem, Regs.get, Regs.set, Value.writeView, target, valid, entry.ret, show f.regs.rsp = s.regs.rsp from rfl]
+
+theorem checkedPrefix : PrefixExpected := by
+  intro base s entry
+  have h := prefixWithDF base s entry
+  by_cases eq : count s = extent s
+  · rw [if_pos eq] at h ⊢
+    obtain ⟨t,a,b,c,d,f,g,i,j,k,m,_⟩ := h
+    exact ⟨t,a,b,c,d,f,g,i,j,k,m⟩
+  · rw [if_neg eq] at h ⊢
+    obtain ⟨t,a,b,c,d,f,g,i,_⟩ := h
+    exact ⟨t,a,b,c,d,f,g,i⟩
 
 end Quic.BytesIs.X86_64

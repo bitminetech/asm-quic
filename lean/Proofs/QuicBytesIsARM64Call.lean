@@ -30,18 +30,38 @@ private theorem frameTrans {s t u : State} (first : Equal.ARM64.Frame s t)
 private theorem preserveLink {s t : State} (frame : Equal.ARM64.Frame s t) :
     t.readReg64 .lr = s.readReg64 .lr := frame.1 30 (by decide)
 
-theorem checkedTransfer (os : OS) (load : Load os.profile) (s : State) (admitted : Admitted os load s) :
-    ∃ t, Invocation load.actualEntry (destination load) (publicTrace load.actualEntry (destination load) s) s t ∧
-      t.pc = load.actualCall + 4 ∧ t.status = .Running ∧ t.readReg64 .x0 = 0 ∧
+structure DirectEntry (start dest ret : Word) (s : State) : Prop extends
+    Entry start jumpWord jumpDelta s where
+  targetAddress : tailPC start jumpDelta = dest
+  continuation : s.readReg64 .lr = ret
+  tailImage : Equal.ARM64.HasImage dest s.mem
+  firstSpan : ∀ i, i < (count s).toNat →
+    s.mem.canRead (Equal.address (s.readReg64 .x0) i) 1 = true
+  secondSpan : ∀ i, i < (extent s).toNat →
+    s.mem.canRead (Equal.address (s.readReg64 .x2) i) 1 = true
+  tailApart : ∀ i, i < 8 → ∀ j, j < 68 →
+    Equal.address (s.readReg64 .x4) i ≠ Equal.address dest j
+
+def transferAt (start dest : Word) (s : State) (events : List Equal.Registered.Event) (t : State) : Prop :=
+  (count s ≠ extent s → ∃ trace, Executes start jumpWord trace s t ∧ events = trace.map liftEvent) ∧
+  (count s = extent s → ∃ headTrace suffix mid,
+    Executes start jumpWord headTrace s mid ∧
+    Equal.ARM64.Entry dest mid ∧
+    Equal.ARM64.Executes dest suffix mid t ∧
+    events = (headTrace ++ suffix).map liftEvent)
+
+theorem directTransfer (start dest continuation : Word) (s : State) (admitted : DirectEntry start dest continuation s) :
+    ∃ t, Invocation start dest (publicTrace start dest s) s t ∧
+      t.pc = continuation ∧ t.status = .Running ∧ t.readReg64 .x0 = 0 ∧
       visibleMemory s t ∧ Equal.ARM64.Frame s t ∧
-      (publicTrace load.actualEntry (destination load) s).length ≤ 7 * (count s).toNat + 20 ∧
-      transfer (os := os) load s ((publicTrace load.actualEntry (destination load) s).map liftEvent) t := by
-  have prefixes := checkedPrefix load.actualEntry jumpWord jumpDelta s admitted.toEntry
+      (publicTrace start dest s).length ≤ 7 * (count s).toNat + 20 ∧
+      transferAt start dest s ((publicTrace start dest s).map liftEvent) t := by
+  have prefixes := checkedPrefix start jumpWord jumpDelta s admitted.toEntry
   by_cases lengths : count s = extent s
   · rw [if_pos lengths] at prefixes
     obtain ⟨mid, firstRun, pc, live, sameMem, a, b, n, out, frame⟩ := prefixes
-    have target : mid.pc = destination load := pc.trans (tailAddress os load admitted.linked)
-    have ready : Equal.ARM64.Entry (destination load) mid := by
+    have target : mid.pc = dest := pc.trans admitted.targetAddress
+    have ready : Equal.ARM64.Entry dest mid := by
       refine ⟨target, live, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [sameMem]
         exact admitted.tailImage
@@ -55,11 +75,11 @@ theorem checkedTransfer (os : OS) (load : Load os.profile) (s : State) (admitted
       · simpa [Equal.ARM64.getOutput, sameMem, out] using admitted.outputWrite
       · simpa [Equal.ARM64.getOutput, out] using admitted.tailApart
     obtain ⟨t, secondRun, secondBound, ret, running, status, _, _, _, written, returned, _⟩ :=
-      Equal.ARM64.fetchedCall (destination load) mid ready
-    have sameTrace : Equal.ARM64.traceAt (destination load) mid =
-        [(destination load, some (s.readReg64 .x1, 8), none),
-            (Equal.ARM64.site (destination load) 1, none, none)] ++
-          Equal.ARM64.loopTrace (destination load) (s.readReg64 .x0) (s.readReg64 .x2)
+      Equal.ARM64.fetchedCall dest mid ready
+    have sameTrace : Equal.ARM64.traceAt dest mid =
+        [(dest, some (s.readReg64 .x1, 8), none),
+            (Equal.ARM64.site dest 1, none, none)] ++
+          Equal.ARM64.loopTrace dest (s.readReg64 .x0) (s.readReg64 .x2)
             (s.readReg64 .x4) (count s).toNat := by
       simp [Equal.ARM64.traceAt, Equal.ARM64.entryTrace, Equal.ARM64.getCount,
         Equal.ARM64.getA, Equal.ARM64.getB, Equal.ARM64.getOutput, sameMem, a, b, n, out, count]
@@ -77,7 +97,7 @@ theorem checkedTransfer (os : OS) (load : Load os.profile) (s : State) (admitted
     · unfold publicTrace
       rw [if_pos lengths, ← sameTrace, List.length_append, List.length_append]
       rw [sameMem, Equal.ARM64.getCount, n] at secondBound
-      change (Equal.ARM64.traceAt (destination load) mid).length = 7 * (count s).toNat + 11 at secondBound
+      change (Equal.ARM64.traceAt dest mid).length = 7 * (count s).toNat + 11 at secondBound
       simp [prefixTrace, takeTailTrace, secondBound]
       omega
     · refine ⟨fun no => (no lengths).elim, fun _ => ⟨_, _, mid, firstRun, ready, secondRun, ?_⟩⟩
@@ -86,11 +106,20 @@ theorem checkedTransfer (os : OS) (load : Load os.profile) (s : State) (admitted
     obtain ⟨t, run, ret, live, zero, written, frame⟩ := prefixes
     have nats : (count s).toNat ≠ (extent s).toNat := fun h => lengths (BitVec.eq_of_toNat_eq h)
     refine ⟨t, ?_, ret.trans admitted.continuation, live, zero, ?_, frame, ?_, ?_⟩
-    · simpa [publicTrace, lengths] using Invocation.direct (callee := destination load) run
+    · simpa [publicTrace, lengths] using Invocation.direct (callee := dest) run
     · simpa [visibleMemory, reference, nats] using written
     · simp [publicTrace, lengths, prefixTrace, returnTrace]
     · refine ⟨fun _ => ⟨_, run, ?_⟩, fun yes => (lengths yes).elim⟩
       simp only [publicTrace, if_neg lengths]
+
+theorem checkedTransfer (os : OS) (load : Load os.profile) (s : State) (admitted : Admitted os load s) :
+    ∃ t, Invocation load.actualEntry (destination load) (publicTrace load.actualEntry (destination load) s) s t ∧
+      t.pc = load.actualCall + 4 ∧ t.status = .Running ∧ t.readReg64 .x0 = 0 ∧
+      visibleMemory s t ∧ Equal.ARM64.Frame s t ∧
+      (publicTrace load.actualEntry (destination load) s).length ≤ 7 * (count s).toNat + 20 ∧
+      transfer (os := os) load s ((publicTrace load.actualEntry (destination load) s).map liftEvent) t := by
+  exact directTransfer _ _ _ _ ⟨admitted.toEntry,tailAddress os load admitted.linked,admitted.continuation,
+    admitted.tailImage,admitted.firstSpan,admitted.secondSpan,admitted.tailApart⟩
 
 private theorem checkedCall (os : OS) : CallExpected os := by
   intro load s admitted
