@@ -54,6 +54,7 @@ import check_install_keys_linked as install_keys
 import check_next_rx_keys_linked as next_rx_keys
 import check_app_keys_linked as app_keys
 import check_key_update_linked as key_update
+import check_maybe_key_update_linked as maybe_key_update
 import check_handshake_keys_linked as handshake_keys
 import check_send_vn_linked as send_vn
 import check_random_linked as random_draw
@@ -791,6 +792,11 @@ IMAGES = {
         "arm64": "791b6d75dc03218464c903502d841d07d232ee8564dedef7dd67c2882dca8ef3",
         "riscv64": "1aae9ac9a737166c27e4c1e976993a471ae8c847266c43c6d3070b168805c6b5"
     },
+    "MaybeKeyUpdate": {
+        "x86_64": "3b22af3f589384e870965aadc975079db28c8b1ccc67b493cc07c063f191d7ed",
+        "arm64": "f4327e4b4e13e05b85fe232942c4caed8e0146d24ae90d4958bd9c573ff6fe04",
+        "riscv64": "c7ca7c0655bbce7b1e0a903c2b6255734349091e2d4351c4e8e37491d7e49908"
+    },
     "KeyUpdate": {
         "x86_64": "8369cce742c48c77e7de69698b5d9a239d4c621c600b65d984f022ec806a961a",
         "arm64": "6c1aa052d98a88c18275836857f8ece2539ae779ee687eeae98bcf16a30ce582",
@@ -1148,7 +1154,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate"):
         return f"Quic{name}{suffix}Registered"
     if name in ("FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
@@ -1235,7 +1241,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate"):
         return f"Quic{name}{suffix}Registered"
     if name == "OnStreamWrite":
         return "QuicOnStreamWrite" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1304,7 +1310,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"HkdfExtract": "quic_hkdf_extract", "ExpandLabel": "quic_expand_label", "DeriveSecret": "quic_derive_secret", "DeriveKeys": "quic_derive_keys", "InstallKeys": "quic_install_keys", "NextRxKeys": "quic_next_rx_keys", "AppKeys": "quic_app_keys", "HandshakeKeys": "quic_handshake_keys", "KeyUpdate": "quic_key_update", "SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"HkdfExtract": "quic_hkdf_extract", "ExpandLabel": "quic_expand_label", "DeriveSecret": "quic_derive_secret", "DeriveKeys": "quic_derive_keys", "InstallKeys": "quic_install_keys", "NextRxKeys": "quic_next_rx_keys", "AppKeys": "quic_app_keys", "HandshakeKeys": "quic_handshake_keys", "KeyUpdate": "quic_key_update", "MaybeKeyUpdate": "quic_maybe_key_update", "SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -1602,6 +1608,21 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_copy_linked.py",
                        "tests/verification/tls_linked_core.py",
                        "docs/models/hkdf-dependency.md", "docs/models/sha256-dependency.md", "platform/deps.sh"])
+    if name == "MaybeKeyUpdate":
+        inputs.extend(["tests/verification/QuicMaybeKeyUpdateReferenceVectors.lean",
+                       "tests/verification/quic_maybe_key_update_vectors.c",
+                       "tests/verification/check_maybe_key_update_linux.sh",
+                       "tests/verification/check_maybe_key_update_linked.py",
+                       "tests/verification/check_maybe_key_update_linked_vectors.py",
+                       "tests/verification/check_timer_calls.py",
+                       "tests/verification/check_key_update_linked.py",
+                       "tests/verification/check_next_rx_keys_linked.py",
+                       "tests/verification/check_derive_keys_linked.py",
+                       "tests/verification/check_expand_label_linked.py",
+                       "tests/verification/check_hkdf_dependency.py",
+                       "tests/verification/check_copy_linked.py",
+                       "tests/verification/tls_linked_core.py",
+                       "docs/models/hkdf-dependency.md", "docs/models/sha256-dependency.md", "platform/deps.sh"])
     if name == "HandshakeKeys":
         inputs.extend(["tests/verification/QuicHandshakeKeysReferenceVectors.lean",
                        "tests/verification/quic_handshake_keys_vectors.c",
@@ -1844,6 +1865,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "KeyUpdate":
         model, registrations = key_update.extract(job, isa)
         placements = key_update.check(args, manifest, model, registrations, prior)
+    elif name == "MaybeKeyUpdate":
+        model, registrations = maybe_key_update.extract(job, isa)
+        placements = maybe_key_update.check(args, manifest, model, registrations, prior)
     elif name == "HandshakeKeys":
         model, registrations = handshake_keys.extract(job, isa)
         placements = handshake_keys.check(args, manifest, model, registrations, prior)

@@ -196,6 +196,7 @@ REGISTERED = {
     "AppKeys": (nested, "tls", False),
     "HandshakeKeys": (nested, "tls", False),
     "KeyUpdate": (nested, "tls", False),
+    "MaybeKeyUpdate": (nested, "tls", False),
     "SendVN": (nested, "packets", False),
     "MessageHash": (nested, "tls", False),
     "FrameAck": (nested, "packets", False),

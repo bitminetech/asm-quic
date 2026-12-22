@@ -2457,18 +2457,36 @@ Starts a key update (RFC 9001 section 6) when one is due.
 quic_maybe_key_update()
 ```
 
+### Caller must
+
+- Provide separate, eight-byte aligned connection and state regions of at least 2,520 and 216 bytes respectively. Keep both regions exclusively available for the duration of the call.
+- Supply valid role and phase bits, traffic secrets, key slots and recovery state for the connection. Provide the private stack and linked code and constants required by both callees.
+- Treat the addresses, role, decision fields, clock and recovery inputs as public. Keep the traffic secrets, key material and scratch results private.
+
 ### Function does
 
-- Requires the handshake confirmed, the previous keys gone, and a packet of the current phase acknowledged.
-- Requires QUIC_CFG_KEY_UPDATE packets sent in the phase (1000000 when 0, far below the 2^23 packets AES-128-GCM may protect).
+- Checks for the active connection state, handshake confirmation and the all-ones previous-key deadline. Requires the largest acknowledged packet number to be present and at least the first packet number of this phase.
+- Compares the unsigned packet count with QUIC_CFG_KEY_UPDATE. A configured zero selects 1,000,000 packets.
+- Returns without changing the connection if any check fails. Otherwise calls [key update](#function-quic_key_update) and [phase start](#function-quic_phase_start), in that order.
+- Records the next application packet number as the new phase's first local number. Sets the previous-key deadline to the clock snapshot plus three PTO periods, capped at the last finite timestamp.
 
 ### Function never
 
-- Makes an OS call.
+- Writes outside the key, phase and timer fields and the private stack.
+- Calls the OS, invokes callbacks or leaves pending work.
 
 ### Limits
 
 - Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Including callees, the stack bounds are 1,872 bytes on x86-64, 1,920 bytes on ARM64 and 2,096 bytes on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicMaybeKeyUpdate.lean) defines the decision and both sets of updates.
+
+### Proofs
+
+- The [`equal` claim](../formal/quic-maybe-key-update.md) covers the early exits and both nested calls. The expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicMaybeKeyUpdateX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicMaybeKeyUpdateARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicMaybeKeyUpdateRISCV64Registered.lean).
 
 ### ABI
 
