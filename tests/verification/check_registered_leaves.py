@@ -44,6 +44,7 @@ NAMES = {
     "V2": ("quic_v2", ["quic_frames"] * 4 + ["quic_frame_ack"]),
     "TlsHash": ("quic_tls_hash", ["quic_derive_secret", "quic_finished_mac", "quic_cv_message",
                                    "quic_message_hash", "quic_on_cv"]),
+    "Reseed": ("quic_reseed", ["quic_step"]),
     "MessageHash": ("quic_message_hash", ["quic_tls_message"] * 2),
     "FrameAck": ("quic_frame_ack", ["quic_frames"]),
     "OnAck": ("quic_on_ack", ["quic_frame_ack"]),
@@ -234,7 +235,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         callers = ["_" + c for c in callers]
         if name in ("ShellInit", "StateSize", "ShellClose", "ShellClock", "ShellWait", "ShellSend", "ShellReceive", "ShellBind"):
             symbol = "_" + symbol
-    if name in ("Room", "WakeAt", "Action", "CheckEvent") and target.startswith("macos-"):
+    if name in ("Room", "WakeAt", "Action", "CheckEvent", "Reseed") and target.startswith("macos-"):
         callers = ["_quic_step" if c == "quic_step" else c for c in callers]
     if name in ("OnCR", "FrameNewCid"):
         setups = {site: bytes(setup) for _, site, _, _, setup in reg}
@@ -322,7 +323,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             windows.append([code[a].hex() for a in span])
         encoded = json.dumps(windows, separators=(",", ":")).encode()
         require(hashlib.sha256(encoded).hexdigest() == window_hash, "caller window differs")
-    elif name in ("TlsHash", "MessageHash", "FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    elif name in ("TlsHash", "MessageHash", "Reseed", "FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         # Bind the entire registered continuation of each incoming call.
         require([(entry, pc, list(raw)) for _, pc, raw in calls] ==
                 [(base, pc, op) for base, pc, op, _ in reg], f"wrong {symbol} calls")

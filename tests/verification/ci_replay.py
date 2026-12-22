@@ -45,6 +45,7 @@ import check_stream_tell_linked as stream_tell
 import check_conn_tell_linked as conn_tell
 import check_on_ack_linked as on_ack
 import check_tls_hash_linked as tls_hash
+import check_reseed_linked as reseed
 import check_message_hash_linked as message_hash
 import check_frame_ack_linked as frame_ack
 import check_packet_build_linked as packet_build
@@ -727,6 +728,19 @@ IMAGES = {
         },
         "riscv64": "491d101a0bfc54d7e7576a295bc3011b3ebdca966faf0f32a546827a74d25478"
     },
+    "Reseed": {
+        "x86_64": {
+            "linux": "ba7b6756894fe6f1bb25ba33a1bcd6823bf3398fb7c86667cf5ba2785fd5fd27",
+            "macos": "ba7b6756894fe6f1bb25ba33a1bcd6823bf3398fb7c86667cf5ba2785fd5fd27",
+            "windows": "cdb78d6aa7a1bc3687ea775d2ae777444488815dff7742f735ca16d571799ed6"
+        },
+        "arm64": {
+            "linux": "e8f9ef3c83bf2c6a6a8ca186deb6fd7e5e4ab3c175f7947794a87d7ea9059eb1",
+            "macos": "e8f9ef3c83bf2c6a6a8ca186deb6fd7e5e4ab3c175f7947794a87d7ea9059eb1",
+            "windows": "c1e6972c681f962b92936157f073842f9877349fc2dc25ae2d802eddff098ccc"
+        },
+        "riscv64": "8ca50ca313b2254ff6813ce1c58dd89ed4e1843a3fe892828c6695c39198f7d0"
+    },
     "MessageHash": {
         "x86_64": "b2bee4e79582c734a4d88c409cf2245cdf1eee0a191a7630d1959312e2fca186",
         "arm64": "9439d3ec4fce3fe806afa810ecce436a45f4a4ab58480c0ea13f312b29c015f8",
@@ -1030,7 +1044,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash"):
+    if name in ("TlsHash", "MessageHash", "Reseed"):
         return f"Quic{name}{suffix}Registered"
     if name in ("FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
@@ -1117,7 +1131,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash"):
+    if name in ("TlsHash", "MessageHash", "Reseed"):
         return f"Quic{name}{suffix}Registered"
     if name == "OnStreamWrite":
         return "QuicOnStreamWrite" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1370,6 +1384,14 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_tls_hash_linked_vectors.py",
                        "tests/verification/tls_linked_core.py",
                        "docs/models/sha256-dependency.md", "platform/deps.sh"])
+    if name == "Reseed":
+        inputs.extend(["tests/verification/QuicReseedReferenceVectors.lean",
+                       "tests/verification/quic_reseed_vectors.c",
+                       "tests/verification/check_reseed_linux.sh",
+                       "tests/verification/check_reseed_linked.py",
+                       "tests/verification/check_reseed_linked_vectors.py",
+                       "tests/verification/tls_linked_core.py",
+                       "docs/models/sha256-dependency.md", "platform/deps.sh"])
     if name == "MessageHash":
         inputs.extend(["tests/verification/QuicMessageHashReferenceVectors.lean",
                        "tests/verification/quic_message_hash_vectors.c",
@@ -1551,6 +1573,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "TlsHash":
         model, registrations = tls_hash.extract(job, isa)
         placements = tls_hash.check(args, manifest, model, registrations)
+    elif name == "Reseed":
+        model, registrations = reseed.extract(job, isa)
+        placements = reseed.check(args, manifest, model, registrations)
     elif name == "MessageHash":
         model, registrations = message_hash.extract(job, isa)
         placements = message_hash.check(args, manifest, model, registrations, prior)

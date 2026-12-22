@@ -1193,17 +1193,40 @@ quic_reseed(entropy)
 |---|---|---|
 | `entropy` | input | 32 bytes |
 
+### Caller must
+
+- Supply the node in the core state register. Give exclusive read and write
+  access to the 32-byte key at node offset 224 and read access to 32 bytes
+  of entropy. Both addresses must be eight-byte aligned.
+- Keep the node, entropy, executable images and private stack disjoint.
+  Supply a valid return address and the stack space below.
+- Treat both inputs and the resulting key as secret. Keep scratch registers
+  and stack contents private. Choose invocation timing and addresses
+  independently of secret bytes.
+
 ### Function does
 
-- Makes the key SHA-256(key || entropy).
+- Replace the key with SHA-256 of the old key followed by the entropy.
+  Return to the caller without a status result.
 
 ### Function never
 
-- Makes an OS call.
+- Change the generator counter, write to the entropy buffer or make an OS call.
+- Choose a branch or a memory address based on the key or entropy bytes.
 
 ### Limits
 
-- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
+- The wrapper uses 192 bytes on x86-64 including its incoming return word,
+  192 on ARM64 and 208 on RISC-V. Including SHA-256, provide 696 bytes below
+  the entry stack pointer on x86-64 plus the incoming return word, 608 bytes
+  on ARM64 and 688 bytes on RISC-V.
+- The complete call takes at most 10,500 modeled instructions.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicReseed.lean) defines the key update.
+  The [`equal` proof](../formal/quic-reseed.md) covers the linked wrapper,
+  the SHA-256 call, the return and two-run traces.
 
 ### ABI
 
