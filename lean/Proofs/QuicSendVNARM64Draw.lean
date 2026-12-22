@@ -16,6 +16,9 @@ structure Drawing (base : Address) (s t : State) : Prop where
   header : reg t 20 = reg s 0
   slot : reg t 22 = (data s).slot
   packet : reg t 24 = (data s).slot+64
+  size : reg t 21 = BitVec.ofNat 64 (packetSize (data s).d (data s).s)
+  event : reg t 23 = reg s 23
+  scratch : reg t 28 = reg s 28
   node : reg t 27 = reg s 27
   ready : Ready s t.mem
   dst : reg t 0 = (data s).slot+64
@@ -83,7 +86,7 @@ theorem draw (e : Entry os base s) (h : At base s t 212)
   have trace : Path base t (drawLog base (data s).slot) (op57 z57) := by
     rw [← ptr];exact path.trans jump
   have dest : reg z57 24 = (data s).slot+64 := congrArg (· + 64) ptr
-  refine ⟨_,trace,⟨?_,h.live,h.sp,h.header,ptr,dest,h.node,ready,dest,rfl,?_,?_⟩⟩
+  refine ⟨_,trace,⟨?_,h.live,h.sp,h.header,ptr,dest,h.size,h.event,h.scratch,h.node,ready,dest,rfl,?_,?_⟩⟩
   · change z57.pc+(-54212) = _
     rw [pc57,BitVec.add_assoc,randomPC,BitVec.sub_eq_add_neg];rfl
   · change z57.pc+4 = _

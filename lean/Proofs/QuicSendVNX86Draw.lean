@@ -16,6 +16,9 @@ structure Drawing (base : Val) (s t : Cpu) : Prop where
   df : t.flags.df = false
   sp : t.regs.rsp = spillAddress s 18
   header : t.regs.rbp = s.regs.rdi
+  event : t.regs.r12 = s.regs.rsi
+  size : t.regs.r13 = BitVec.ofNat 64 (packetSize (data s).d (data s).s)
+  scratch : t.regs.r14 = s.regs.r14
   node : t.regs.r15 = s.regs.r15
   ready : Ready s t.mem
   dst : t.regs.rdi = (data s).slot+64
@@ -110,7 +113,7 @@ theorem draw (e : Entry os base s) (h : At base s t 174)
   have trace : Path base t (drawLog base (s.regs.rsp-136) (data s).slot) out := by
     rw [← h.sp,← slot];exact path.trans jump
   have m3 : out.mem = z191.mem.writeSize .q (spillAddress s 18) (base+201) := rfl
-  refine ⟨out,trace,⟨rfl,h.live,h.df,rfl,h.bp,h.node,r.spill e (by decide) (by decide) _,
+  refine ⟨out,trace,⟨rfl,h.live,h.df,rfl,h.bp,h.event,h.size,h.scratch,h.node,r.spill e (by decide) (by decide) _,
     dst,rfl,read_write_word _ _ _,?_,?_⟩⟩
   · rw [m3,read_other_word e _ _ (by decide) (by decide) (by decide),saved,read_write_word]
   · have init : Prefix (data s) (pointers s) s.mem.read z182.mem.read := by
