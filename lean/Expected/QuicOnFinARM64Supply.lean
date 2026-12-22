@@ -17,8 +17,8 @@ structure Images (os : OS) (b : Address) (s : State) (m : Memory) : Prop where
 
 structure Supply (os : OS) (base delta : Address) (s : State) : Prop where
   eqLoaded : ∀ m : Memory, (∀ a, m.perm a = s.mem.perm a) →
-    (∀ a, stackFree s a → m.cells a = s.mem.cells a) → Quic.Equal.ARM64.HasImage (equalPC base) m
-  eqFree : ∀ i < 68, stackFree s (offset (equalPC base) i)
+    (∀ a, free s a → m.cells a = s.mem.cells a) → Quic.Equal.ARM64.HasImage (equalPC base) m
+  eqFree : ∀ i < 68, free s (offset (equalPC base) i)
   loaded : ∀ m : Memory, (∀ a, m.perm a = s.mem.perm a) →
     (∀ a, free s a → m.cells a = s.mem.cells a) → Images os (macPC base) s m
   resources : ∀ t : State, t.sp = s.sp-176 → reg t 20 = tls s →

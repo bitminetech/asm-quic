@@ -88,7 +88,7 @@ def finishLog (base : Address) (s : State) :=
 theorem finish (e : Entry os base s) (pc : t.pc = base+180) (live : t.status = .Running)
     (sp : t.sp = work s) (st : Stable s t.mem)
     (answer : reg t 0 = status (pointers base s) (count s) s.mem.read8)
-    (frame : ∀ a, stackFree s a → t.mem.cells a = s.mem.cells a) :
+    (frame : Quic.FinishedMac.Outside (bottom s) 1968 s.mem.read8 t.mem.read8) :
     ∃ v, Path base t (finishLog base s) v ∧ Exit base s v := by
   have p := one (k:=45) (s:=t) (st.code e) (by decide) pc live dec45 (op45_eq _ _)
   have w : Written base s (op45 t) := by
@@ -100,10 +100,9 @@ theorem finish (e : Entry os base s) (pc : t.pc = base+180) (live : t.status = .
   obtain ⟨v,path,mem,sp',pc',live',out,nv⟩ := restorePath e w
   have h : v.mem = t.mem := mem
   refine ⟨v,p.trans path,sp',pc',live',out.trans answer,nv,?_,?_,?_⟩
-  · intro a ha
-    simp only [h,Memory.read8,frame a (e.off.mpr ha)]
-  · rw [h];exact st.keep.perm
   · rw [h];exact frame
+  · rw [h];exact st.keep
+  · rw [h];exact fun _ => st.clearRead e
 
 def rejectLog (base : Address) (s : State) :=
   testLog base s.sp ++ [⟨base+176,4,[]⟩] ++ finishLog base s
@@ -120,7 +119,7 @@ theorem reject (e : Entry os base s) (bad : Quic.OnFin.length (pointers base s) 
   have st : Stable s (op44 t).mem := ⟨(prefixPath e).keeps,fun _ _ => rfl⟩
   have answer : reg (op44 t) 0 = status (pointers base s) (count s) s.mem.read8 := by
     rw [badLength _ _ _ bad];rfl
-  obtain ⟨v,last,out⟩ := finish e pc e.live (testedSP base s 176) st answer (fun _ => offSaves e)
+  obtain ⟨v,last,out⟩ := finish e pc e.live (testedSP base s 176) st answer (before e)
   exact ⟨v,(path.trans p).trans last,out⟩
 
 end Quic.OnFin.ARM64
