@@ -44,7 +44,7 @@ theorem Launch.visible {x y : Cpu} (h : Launch base s t) (g : Launch base x y)
   rw [Quic.FinishedMac.X86_64.Public,h.length e,g.length f,Quic.FinishedMac.X86_64.returnPC,
     Quic.FinishedMac.X86_64.returnPC,h.link,g.link]
   simp only [h.sp,g.sp,h.secret,g.secret,h.output,g.output,h.tls,g.tls,
-    p.1,p.2.1,p.2.2.1,p.2.2.2.1,p.2.2.2.2.1,p.2.2.2.2.2.1,and_self]
+    p.1,p.2.2.2.1,p.2.2.2.2.1,p.2.2.2.2.2.1,and_self]
 
 theorem Launch.entry (h : Launch base s t) (e : Entry os base s) (r : Supply os link base s) :
     Quic.FinishedMac.X86_64.Entry os (macPC base) t ∧
