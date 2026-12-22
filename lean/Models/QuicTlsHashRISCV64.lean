@@ -32,22 +32,26 @@ structure Site where
   instr : instruction
   scalar : instruction
 
-/-- The linked JAL encodings of the two Linux development checkpoints. -/
+/-- The linked JAL encodings of the Linux checkpoints and the current runner. -/
 inductive LinkProfile where
   | priorLinux
   | linux
+  | current
 
 def jalOffset : LinkProfile → BitVec 21
   | .priorLinux => 0x7b5c
   | .linux => 0x7b7c
+  | .current => 0xb96c
 
 def jalWord : LinkProfile → BitVec 32
   | .priorLinux => 0x35d070ef
   | .linux => 0x37d070ef
+  | .current => 0x16d0b0ef
 
 def jalBytes : LinkProfile → List UInt8
   | .priorLinux => [0xef, 0x70, 0xd0, 0x35]
   | .linux => [0xef, 0x70, 0xd0, 0x37]
+  | .current => [0xef, 0xb0, 0xd0, 0x16]
 
 def image (profile : LinkProfile) : List UInt8 :=
   [0x59, 0x71, 0x06, 0xe0, 0x22, 0xe4, 0x26, 0xe8, 0x4a, 0xec, 0x4e, 0xf0,

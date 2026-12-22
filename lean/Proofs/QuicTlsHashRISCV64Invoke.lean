@@ -115,6 +115,10 @@ private theorem stage_jal {p : Placement} {base : Address} {s : RAMMachine} (e :
           unfold target; rw [BitVec.add_assoc]; rfl, offset_nat _ _ (by
           change base.toNat + 36 + 0x7b7c < 2^64 at extent; omega)]
       omega
+    · rw [show target .current base = base + BitVec.ofNat 64 0xb990 from by
+          unfold target; rw [BitVec.add_assoc]; rfl, offset_nat _ _ (by
+          change base.toNat + 36 + 0xb96c < 2^64 at extent; omega)]
+      omega
   have compressed := (e.platform.cpuProfile a
     (prefix_allowed (frame_put (prepared_frame e) .nextPC _ (by decide)))).1
   have effect : (scalar (.JAL (jalOffset profile, .Regidx 1))).run a =
