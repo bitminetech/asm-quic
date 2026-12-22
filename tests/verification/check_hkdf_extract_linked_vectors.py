@@ -72,7 +72,7 @@ def main():
         stage(path, chunks)
         subprocess.run(["sh", HERE / "check_hkdf_extract_linux.sh", isa, path, llvm,
                         args.reference.resolve(), args.qemu], check=True, cwd=path)
-    print(f"PASS {args.target} quic_hkdf_extract with zero, copy, HKDF, HMAC and SHA-256, 1280 vectors at 64 alignment pairs")
+    print(f"PASS {args.target} quic_hkdf_extract with zero, copy, HKDF, HMAC and SHA-256, 1280 vectors at 64 alignment pairs and 16 overlapping layouts")
 
 
 if __name__ == "__main__":
