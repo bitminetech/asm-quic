@@ -51,7 +51,8 @@ theorem ReadyNext.visible (r : ReadyNext base s t) (q : ReadyNext base x y)
     (r.roleEq e).trans (role.trans (q.roleEq f).symm)⟩
 
 def AfterNext (base : Val) (s t u : Cpu) :=
-  (u.ms = none ∧ u.rip = base+399 ∧ u.regs.rsp = work s ∧ saved s u ∧ Framed (bottom s) 1856 (pointers base s) s.mem.read u.mem.read) ∧ u.regs.rax = u.mem.readSize .q (s.regs.rbx+1640) ∧
+  (u.ms = none ∧ u.rip = base+399 ∧ u.regs.rsp = work s ∧ u.regs.rbx = s.regs.rbx ∧
+    saved s u ∧ Framed (bottom s) 1856 (pointers base s) s.mem.read u.mem.read) ∧ u.regs.rax = u.mem.readSize .q (s.regs.rbx+1640) ∧
     Quic.NextRxKeys.Post (low s 1704) 1712 (nextArgs (pointers base s)) t.mem.read u.mem.read
 
 theorem ReadyNext.finish (r : ReadyNext base s t) (e : Entry base s) {log}
@@ -61,7 +62,7 @@ theorem ReadyNext.finish (r : ReadyNext base s t) (e : Entry base s) {log}
   have stable : ∀ a, high s a → ¬writable (pointers base s) a → u.mem.read a = t.mem.read a :=
     fun a f w => post.frame a (highAway e (n:=1704) (by decide) f) (fun h => w (e.inputs.allow (i:=1896) (k:=48) (by decide) (by decide) h))
   obtain ⟨saved,frame⟩ := r.advance e stable
-  refine ⟨⟨live,pc.trans r.ret,?_,saved,frame⟩,?_,post⟩
+  refine ⟨⟨live,pc.trans r.ret,?_,(congrArg Prod.fst regs).trans r.owner,saved,frame⟩,?_,post⟩
   · rw [sp,r.sp]
     change s.regs.rsp-144+8 = s.regs.rsp-136
     bv_omega
