@@ -11,8 +11,8 @@ transcript digest.
 
 The [postcondition](../../lean/Expected/QuicFinishedMacMemory.lean) specifies
 the digest at TLS offset 616 and the MAC at the output pointer, each 32 bytes.
-Both use the initial inputs. The output may alias the secret, but must be
-disjoint from the digest. Every byte outside those two regions and the private
+Both use the initial inputs. The ABI requires separate output storage. The proof also
+covers overlap with the secret if the output avoids the digest. Every byte outside those two regions and the private
 stack is preserved. The proof includes the zero return status, return address,
 stack pointer and callee-saved registers.
 
@@ -34,7 +34,7 @@ The caller supplies valid stack space, a well-formed TLS buffer, the
 linked images and literal, and the memory permissions and alignment each
 target requires. RISC-V uses the Linux RAM mapping and Sail execution
 conditions, including unique physical addresses for writable bytes and
-eight-byte output alignment. The proofs use the linked
+eight-byte output alignment. ARM64 also requires this alignment. The proofs use the linked
 [Expand-Label](quic-expand-label.md), [TLS hash](quic-tls-hash.md),
 [copy](quic-copy.md) and [HMAC dependency](../models/hkdf-dependency.md).
 The two calls to SHA inside the final HMAC operate on fixed lengths.

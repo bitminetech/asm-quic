@@ -44,7 +44,7 @@ def Relocated := LoadPreserved m.profile ∧ ∀ slide, Targets m (linkMap m.pro
 
 def offsets (p : Profile) (b : Nat) : List Nat :=
   if p.stack = 8 then [b+40,b+71,b+95,b+100,b+11450,b+16123] else
-  if p = .linuxRV then [b+46,b+68,b+82,b+86,b+9398,b+12572] else
+  if p = .linuxRV then [b+46,b+68,b+82,b+86,b+9398,b+12574] else
     [b+44,b+64,b+80,b+84,b+11348,b+15608]
 
 def update (p : Profile) := (Quic.NextRxKeys.Registered.linkMap p).literal

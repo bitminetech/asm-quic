@@ -2078,7 +2078,8 @@ LOCAL_FUNCTION quic_client_finish
     mov     x1, x21
     CRYPTO_OUT SPACE_HANDSHAKE, 96
     cbnz    x0, 9f
-1:  SCR     x21, SC_TLS
+    /* Start four bytes into scratch so the MAC after the header is aligned. */
+1:  SCR     x21, (SC_TLS + 4)
     mov     x0, x21
     add     x1, x20, #T_C_HS
     bl      quic_fin_message
@@ -2452,11 +2453,12 @@ LOCAL_FUNCTION quic_server_flight
     mov     x1, x21
     CRYPTO_OUT SPACE_HANDSHAKE, 0
     cbnz    x0, 9f
-    mov     x0, x21
+    /* Align the 32-byte MAC at scratch + 8. */
+    add     x0, x21, #4
     add     x1, x20, #T_S_HS
     bl      quic_fin_message
-    sub     x2, x0, x21
-    mov     x1, x21
+    mov     x2, #36
+    add     x1, x21, #4
     CRYPTO_OUT SPACE_HANDSHAKE, 0
     cbnz    x0, 9f
     bl      quic_app_keys

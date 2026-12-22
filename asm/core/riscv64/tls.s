@@ -2051,7 +2051,8 @@ LOCAL_FUNCTION quic_client_finish
     mv      a1, s3
     CRYPTO_OUT SPACE_HANDSHAKE
     bnez    a0, 9f
-1:  SCR     s3, SC_TLS
+    /* Start four bytes into scratch so the MAC after the header is aligned. */
+1:  SCR     s3, (SC_TLS + 4)
     mv      a0, s3
     addi    a1, s2, T_C_HS
     call    quic_fin_message
@@ -2427,6 +2428,7 @@ LOCAL_FUNCTION quic_server_flight
     mv      a1, s3
     CRYPTO_OUT SPACE_HANDSHAKE
     bnez    a0, 9f
+    addi    s3, s3, 4                 /* align the MAC at scratch + 8 */
     mv      a0, s3
     addi    a1, s2, T_S_HS
     call    quic_fin_message
@@ -2440,7 +2442,7 @@ LOCAL_FUNCTION quic_server_flight
     li      a0, 0
 9:  LEAVE   (96 + CM_LOCALS), 32
 END_FUNCTION quic_server_flight
-.space 16  /* retain downstream linked placements */
+.space 14  /* retain downstream linked placements */
 
 /* ---------------------------------------------------------------- Messages in */
 

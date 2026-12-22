@@ -537,7 +537,7 @@ quic_finished_mac(secret, out)
 
 ### Caller must
 
-- Provide a readable secret and writable output, each 32 bytes. Keep the output separate from the digest at TLS offset 616. On RISC-V align the output to eight bytes.
+- Provide a readable secret and writable output, each 32 bytes. Keep the output separate from the digest at TLS offset 616. On ARM64 and RISC-V align the output to eight bytes.
 - Supply an eight-byte aligned TLS block of at least 8,168 bytes with the transcript header at offset 704. Its three words give capacity 7,464, data offset 24 and length at most 7,440.
 - Provide a private stack separate from the buffers, the linked routines and the eight-byte `finished` literal. Keep the buffers and code stable except for the specified writes.
 - Treat the pointers, stack and return addresses and transcript length as public. The secret and transcript contents may differ across runs.
@@ -557,7 +557,7 @@ quic_finished_mac(secret, out)
 
 - Stack of its own: 384 bytes on x86-64 (return address included), 384 bytes on ARM64, 400 bytes on RISC-V.
 - Including callees, the stack bounds are 1,824 bytes on x86-64, 1,792 bytes on ARM64 and 1,920 bytes on RISC-V.
-- The transcript holds up to 7,440 bytes. The output may alias the secret and must be disjoint from the digest.
+- The transcript holds up to 7,440 bytes. Keep the output separate from the secret, TLS block, stack and code.
 
 ### Reference
 
