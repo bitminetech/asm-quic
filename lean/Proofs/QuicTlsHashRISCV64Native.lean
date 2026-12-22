@@ -34,7 +34,7 @@ theorem run (e : Entry p base m perm) :
   obtain ⟨last,steps,pc,sp,status,saves,mem,kept⟩ := observed_from_callee e.toEntryConditions post
   rw [call_instruction_count] at ran
   have stepsEq : budget (countAt p m) = budget (message p m).bytes.size := by rw [count]
-  refine ⟨_,_,last,observed_to_callee e.toEntryConditions,rfl,?_,steps,rfl,pc,sp,status,saves,
+  refine ⟨_,_,last,observed_to_callee e.toEntryConditions,rfl,grants before entry exec,?_,steps,rfl,pc,sp,status,saves,
     resumed_digest e.toEntryConditions post mem,kept⟩
   rw [stepsEq]
   exact ran

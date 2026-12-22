@@ -219,10 +219,41 @@ theorem samePublic {a b : State} (ea : Entry base delta a) (eb : Entry base delt
   · exact la.trans lb.symm
   · simp only [(setup ea).offsetValue,(setup eb).offsetValue,message]
 
+theorem confined {b : Addr} {u v : State} {body : List InstructionObservation}
+    (e : CallerEntry b u (message u) 7464)
+    (trace : runWordsObserved (wholeCallCode (BitVec.ofNat 64 (message u).bytes.size)) u = some (v,body)) :
+    Confined b u body := by
+  let auth : Crypto.Baseline.Authority :=
+    ⟨fun p => (callerInput u 7464).Contains p ∨ permissionReadFootprint b u (message u) p,
+      permissionWriteFootprint u,(callerImage b).Contains⟩
+  have loaded := codeLoaded_iff.mp e.loaded
+  have grants : PermissionViewInputs b u (message u) 7464 auth :=
+    ⟨e.layout,e.size64,e.accessible,e.headerFits,e.length,e.messageAligned,e.digestAligned,
+      e.stackAligned,e.stackAvailable,e.inputValid,e.outputValid,e.stackValid,e.imageValid,
+      e.outputInput,e.outputStack,e.outputImage,e.stackInput,e.stackImage,
+      fun _ h => .inl h,fun _ h => .inr (.inl h),fun _ h => .inr (.inr (.inl h)),
+      fun _ h => .inr (.inr (.inr (.inr h))),fun _ h => .inr h,fun _ h => .inl h,
+      fun _ h => .inr (.inr (.inr (.inl h))),fun _ h => h,
+      e.sizeValue,e.offsetValue,e.countValue,e.bytes,e.pc,e.running,loaded.1,fun i hi => (loaded.2.2 i hi).1⟩
+  obtain ⟨w,obs,result⟩ := sha256_logical_safe _ _ _ _ _ grants
+  have pub : SamePublicCall u (logicalState b u (message u)) :=
+    ⟨rfl,rfl,rfl,rfl,(logicalMemory_read64 b u (message u) _).symm⟩
+  have same := sha256_observations_equal _ _ _ _ _ (caller_entry_inputs _ _ _ _ e)
+    (permission_view_inputs _ _ _ _ _ grants) pub rfl _ _ _ _ trace result.observed
+  rw [same.1]
+  intro o ho
+  have h := observed_call_access _ _ _ _ _ grants _ _ result o ho
+  refine ⟨result.fetches o ho,?_,result.stackBound o ho⟩
+  intro a ha i hi
+  cases dir : a.write with
+  | false => exact h.1 _ (.inr ⟨a,ha,dir,i,hi,rfl⟩)
+  | true => exact h.2.1 _ ⟨a,ha,dir,i,hi,rfl⟩
+
 theorem complete (e : Entry base delta s) {t : State}
     {pre last : List Observation} {body : List InstructionObservation}
     (h : ShaReturn (entry base delta s) t)
     (before : ObservedReplay (Quic.TlsHash.ARM64.program base) s pre (entry base delta s)) (n : pre.length = 10)
+    (safe : Confined (target base delta) (entry base delta s) body)
     (exec : Fetched (target base delta) (entry base delta s) body t)
     (ret : runToReturn (Crypto.ARM64.Imported.program (target base delta))
       (budget (message (entry base delta s)).bytes.size) (entry base delta s) = some t)
@@ -230,7 +261,7 @@ theorem complete (e : Entry base delta s) {t : State}
     (after : ObservedReplay (Quic.TlsHash.ARM64.program base) t last (restoreFull base t)) (m : last.length = 7) :
     Run base delta s pre body last := by
   rw [enteredCount e] at ret k
-  exact ⟨t,before,n,exec,ret,k,after,m,outcome_from_post _ _ _ _ e.toEntryConditions
+  exact ⟨t,before,n,safe,exec,ret,k,after,m,outcome_from_post _ _ _ _ e.toEntryConditions
     ⟨t,⟨rfl,rfl⟩,h⟩⟩
 
 theorem equal (base delta : Addr) : EqualAt base delta := by
@@ -243,9 +274,9 @@ theorem equal (base delta : Addr) : EqualAt base delta := by
     (caller_entry_inputs _ _ _ _ (setup eb)) (samePublic ea eb publicData) countEq _ _ _ _ trace trace'
   obtain ⟨pre,last,n,m,before,before',after,after'⟩ := caller_trace base delta a b
     ea.toEntryConditions eb.toEntryConditions publicData.1 t u h h'
-  refine ⟨pre,left,last,complete ea h before n exec ret k after m,?_⟩
+  refine ⟨pre,left,last,complete ea h before n (confined (setup ea) trace) exec ret k after m,?_⟩
   rw [same.1]
-  exact complete eb h' before' n exec' ret' k' after' m
+  exact complete eb h' before' n (confined (setup eb) trace') exec' ret' k' after' m
 
 #print axioms equal
 

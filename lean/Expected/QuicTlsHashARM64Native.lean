@@ -12,7 +12,23 @@ def countAt (s : State) := (s.mem.read64 (s.readReg64 .x0 + 704 + 16)).toNat
 
 def inside (p a : Addr) (n : Nat) := a.toNat ≤ p.toNat ∧ p.toNat < a.toNat + n
 
+def wrapper (base delta : Addr) : Program :=
+  Program.ofWords base (words.set 9 (0x94000000 ||| ((delta >>> 2).setWidth 32 &&& 0x03ffffff))) [] noSyscalls
+
+def Confined (b : Addr) (u : State) (body : List InstructionObservation) :=
+  ∀ obs ∈ body,
+    (∀ i < 4, inside (obs.pc + BitVec.ofNat 64 i) b 896) ∧
+    (∀ a ∈ obs.accesses, ∀ i < a.bytes,
+      let p := a.address + BitVec.ofNat 64 i
+      if a.write then inside p (u.readReg64 .x1) 32 ∨ inside p (u.sp - 416) 416
+      else (inside p (u.readReg64 .x0) 7464 ∨ inside p b 896) ∨
+        inside p (u.readReg64 .x1) 32 ∨ inside p (u.sp - 416) 416) ∧
+    (u.sp.toNat - 416 ≤ obs.sp.toNat ∧ obs.sp.toNat ≤ u.sp.toNat ∧
+      u.sp.toNat - 416 ≤ obs.nextSP.toNat ∧ obs.nextSP.toNat ≤ u.sp.toNat ∧
+      obs.sp.toNat % 16 = 0 ∧ obs.nextSP.toNat % 16 = 0)
+
 structure Entry (base delta : Addr) (s : State) : Prop extends EntryConditions base delta s where
+  wrapperLoaded : (wrapper base delta).CodeLoaded s.mem
   stack : 512 ≤ s.sp.toNat
   codeExtent : base.toNat + 68 ≤ 2^64
   shaExtent : (target base delta).toNat + 896 ≤ 2^64
@@ -39,6 +55,7 @@ def budget (n : Nat) := 512 + 4000 * ((n+8)/64+1)
 def Run (base delta : Addr) (s : State) (pre : List Observation)
     (body : List InstructionObservation) (post : List Observation) : Prop :=
   ∃ t, ObservedReplay (program base) s pre (entry base delta s) ∧ pre.length = 10 ∧
+    Confined (target base delta) (entry base delta s) body ∧
     Fetched (target base delta) (entry base delta s) body t ∧
     Crypto.ARM64.Imported.runToReturn (Crypto.ARM64.Imported.program (target base delta))
       (budget (countAt s)) (entry base delta s) = some t ∧ body.length ≤ budget (countAt s) ∧

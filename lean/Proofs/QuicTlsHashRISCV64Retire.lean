@@ -13,11 +13,6 @@ set_option maxRecDepth 12000
 variable {q : Scope} {p : Placement} {m : Machine} {s : CPU}
 
 
-def GrantAt (q : Scope) : Access → Prop
-  | .fetch .. => True
-  | .read a w => Span q.read a w.bytes
-  | .write a w => Span q.write a w.bytes
-
 def Retired (q : Scope) (m : Machine) (s : CPU) (i : instruction) (op : Instruction) : Prop :=
   ∃ u, (retireScalar op.bytes i).run m = .ok true u ∧ Match q u (op.step s) ∧ Frame q m u
 

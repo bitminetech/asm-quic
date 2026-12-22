@@ -64,4 +64,9 @@ structure Platform (q : Scope) : Prop where
     (Quic.RVPlatform.transform_effective_address (.Virtaddr a) (.Store .Data)).run m =
       .ok (.Virtaddr a) m
 
+def GrantAt (q : Scope) : Access → Prop
+  | .fetch .. => True
+  | .read a w => Span q.read a w.bytes
+  | .write a w => Span q.write a w.bytes
+
 end Quic.TlsHash.RISCV64.Native

@@ -46,6 +46,7 @@ def budget (size : Nat) := 155 + 7*(size % 64) + 5126*(size / 64 + (if size % 64
 def Run (p : Placement) (base : Addr) (m : Machine) (pre : List Observation)
     (body : List Access) (post : List Observation) : Prop :=
   ∃ c t out, ObservedReplay .current base m pre c ∧ pre.length = 17 ∧
+    (∀ a ∈ body, GrantAt (scope p base m) a) ∧
     FirstReturn c (budget (countAt p m)) body t ∧
     ObservedReplay .current base t post out ∧ post.length = 15 ∧
     out.regs.get? .PC = some (link m) ∧ out.regs.get? .x2 = m.regs.get? .x2 ∧
