@@ -35,5 +35,7 @@ flow proof checks consecutive sublists and recombines them with
 The dependency entry points are `Crypto.X86_64.sha256.equal`,
 `Crypto.ARM64.sha256.equal`, `Crypto.RISCV64.modeled_baseline` and
 `Crypto.RISCV64.SailPort.native_first_return`. These theorems require
-initial ABI, memory and placement facts from each caller. The QUIC wrapper
-must establish those facts and bind both symbol images in each linked runner.
+initial ABI, memory and placement facts from each caller. The [QUIC wrapper](../formal/quic-tls-hash.md)
+establishes the caller facts and binds both symbol images. Its Linux RISC-V
+proof uses the scalar execution and register lemmas with user-mode memory
+handlers. The original machine-mode board profile remains separate.

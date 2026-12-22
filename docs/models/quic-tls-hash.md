@@ -1,4 +1,7 @@
-# `quic_tls_hash` development boundary
+# Earlier `quic_tls_hash` development boundary
+
+This page records the historical conditional proof. See the
+[current linked proof](../formal/quic-tls-hash.md) for the registered targets.
 
 The ARM64 development imports the unchanged `Sha256.hash32` definition from
 [EthLib at c8ebfeda63e6603abb6e4db4531f2888bc6b49ec](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Cryptography/Hash/Sha256.lean).

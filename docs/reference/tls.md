@@ -359,7 +359,10 @@ quic_tls_hash(tls) -> status
 
 ### Function does
 
-- Puts the SHA-256 of the transcript in the TLS block and returns the status from `crypto_sha256`.
+- Hashes the count bytes at TLS offset 728. The ByteList header at offset 704
+  records size 7,464, data offset 24 and the current count.
+- Writes the 32 digest bytes at TLS offset 616 and returns zero. All other
+  TLS bytes, including unused transcript room, stay unchanged.
 
 ### Function never
 
@@ -372,13 +375,15 @@ quic_tls_hash(tls) -> status
   requires 600, 512, and 592 bytes, respectively. The x86-64 caller also
   reads its incoming return word.
 - The caller retires 18 instructions on x86-64, 17 on ARM64 and 32 on
-  RISC-V. The conditional callee contract uses a bound of
-  `10000 × (transcript length + 1)` retired SHA instructions.
+  RISC-V. At the maximum transcript length of 7,440 bytes, the entire
+  invocation, including SHA-256, stays within 610,000 instructions.
+  The same bound covers every shorter admitted transcript.
 
 ### Reference
 
 - The transcript digest uses [EthLib `Sha256.hash32`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Cryptography/Hash/Sha256.lean).
-- Conditional proof development and remaining obligations: [quic-tls-hash model](../models/quic-tls-hash.md).
+- The [`equal` proof](../formal/quic-tls-hash.md) covers linked execution,
+  access bounds and paired observations.
 
 ### ABI
 

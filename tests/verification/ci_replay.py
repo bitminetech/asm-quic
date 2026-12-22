@@ -44,6 +44,7 @@ import check_frames_out_linked as frames_out
 import check_stream_tell_linked as stream_tell
 import check_conn_tell_linked as conn_tell
 import check_on_ack_linked as on_ack
+import check_tls_hash_linked as tls_hash
 import check_frame_ack_linked as frame_ack
 import check_packet_build_linked as packet_build
 import check_app_frames_linked as app_frames
@@ -712,6 +713,19 @@ IMAGES = {
         "riscv64": "4060fd4103a4a19fa049e3741c8095d5879fc7624ea1764f3f2c6ca4bef05771",
         "x86_64": "d5a24cd77b2c1044141f3143264218ea1c4aaab76d5bb2c073a975f1196e265f"
     },
+    "TlsHash": {
+        "arm64": {
+            "linux": "3cca027f474c2d050587b2d5349bd50c802b30809026190e8d82830b5ebdb09f",
+            "macos": "3cca027f474c2d050587b2d5349bd50c802b30809026190e8d82830b5ebdb09f",
+            "windows": "92145db44605bb5d590e2cb3319eb0aafbacfa3eae85bea55a4968540b5b6601"
+        },
+        "x86_64": {
+            "linux": "4931859f7bf4f50b24bf63dbd54965600e17ea111d1537f6ebd5fc3e0e9ae383",
+            "macos": "4931859f7bf4f50b24bf63dbd54965600e17ea111d1537f6ebd5fc3e0e9ae383",
+            "windows": "32d1bcd78b5885af75d2d39f85f3497e67796084a0e8781dddb99503ab977a73"
+        },
+        "riscv64": "491d101a0bfc54d7e7576a295bc3011b3ebdca966faf0f32a546827a74d25478"
+    },
     "FrameAck": {
         "x86_64": "73d132e53171376307d1e135a0c554a900d5af9a3b2958bd5605a764022d2ea9",
         "arm64": "315e860b9758d286ad2f2bc229f973e1929bc65ba68062adadf8689218619762",
@@ -1010,6 +1024,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "TlsHash":
+        return f"QuicTlsHash{suffix}Registered"
     if name in ("FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
     if name in ("CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
@@ -1095,6 +1111,8 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
+    if name == "TlsHash":
+        return f"QuicTlsHash{suffix}Registered"
     if name == "OnStreamWrite":
         return "QuicOnStreamWrite" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "RecordSent":
@@ -1338,6 +1356,13 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_stream_tell_linked.py",
                        "tests/verification/check_stream_tell_linked_vectors.py",
                        "tests/verification/tp_linked_core.py"])
+    if name == "TlsHash":
+        inputs.extend(["tests/verification/QuicTlsHashReferenceVectors.lean",
+                       "tests/verification/quic_tls_hash_vectors.c",
+                       "tests/verification/check_tls_hash_linux.sh",
+                       "tests/verification/check_tls_hash_linked.py",
+                       "tests/verification/check_tls_hash_linked_vectors.py",
+                       "docs/models/sha256-dependency.md", "platform/deps.sh"])
     if name == "FrameAck":
         inputs.extend(["tests/verification/QuicFrameAckReferenceVectors.lean",
                        "tests/verification/quic_frame_ack_vectors.c",
@@ -1508,6 +1533,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "StreamTell":
         model, registrations = stream_tell.extract(job, isa)
         placements = stream_tell.check(args, manifest, model, registrations, prior)
+    elif name == "TlsHash":
+        model, registrations = tls_hash.extract(job, isa)
+        placements = tls_hash.check(args, manifest, model, registrations)
     elif name == "FrameAck":
         model, registrations = frame_ack.extract(job, isa)
         placements = frame_ack.check(args, manifest, model, registrations, prior)

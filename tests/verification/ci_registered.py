@@ -183,6 +183,7 @@ REGISTERED = {
     "Zero": (zero, "node", False),
     "CCAckedRFC": (acked, "recovery", False),
     "OnAck": (nested, "recovery", False),
+    "TlsHash": (nested, "tls", False),
     "FrameAck": (nested, "packets", False),
 }
 
