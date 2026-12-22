@@ -295,12 +295,17 @@ private theorem preservedTrans {s t u : RAMMachine}
     (a : RegistersPreserved s t) (b : RegistersPreserved t u) : RegistersPreserved s u :=
   fun reg separated => (b reg separated).trans (a reg separated)
 
+/-- The final branch, success value and return of the linked copy routine. -/
+def exitState (q : LoopInput) (target : Address) :=
+  setPCs (advanceRegister (setPCs q.state (q.entry+46#64)) (q.entry+48#64) .x10 0) target
+
 private theorem finishBytePhase {map : LinuxMapping} {phy : Address → Address} {start : LoopInput}
     {phase : Bool} {target : Address} {p : LoopInput}
     (grants : LoopGrants map phy start phase target)
     (reach : Reachable map phy start phase p false) (stop : ¬ needsTransfer p false)
     (targetEven : Sail.BitVec.access target 0 = 0#1) :
-    ∃ out, ObservedReplay p.state [⟨p.entry + 28, none, none⟩, ⟨p.entry + 46, none, none⟩, ⟨p.entry + 48, none, none⟩] out ∧ out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧ out.mem = p.state.mem ∧ RegistersPreserved p.state out := by
+    ∃ out, ObservedReplay p.state [⟨p.entry + 28, none, none⟩, ⟨p.entry + 46, none, none⟩, ⟨p.entry + 48, none, none⟩] out ∧ out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧ out.mem = p.state.mem ∧ RegistersPreserved p.state out ∧
+      out = exitState p target := by
   obtain ⟨live, count, even, statusLive, leaveLive, atLink⟩ := grants.finishBytes p reach stop
   have zero : p.remaining = 0 := Classical.byContradiction stop
   let status := setPCs p.state (p.entry + 46#64)
@@ -319,7 +324,7 @@ private theorem finishBytePhase {map : LinuxMapping} {phy : Address → Address}
     simpa only [pc46, leave, advanceRegister] using result
   have returned := resumeLink map leave _ target leaveLive.atPC atLink leaveLive.aligned targetEven
     leaveLive.misa leaveLive.supervisor leaveLive.machine leaveLive.user leaveLive.image
-  refine ⟨setPCs leave target, ?_, ?_, ?_, rfl, ?_⟩
+  refine ⟨setPCs leave target, ?_, ?_, ?_, rfl, ?_, rfl⟩
   · apply observedAt live (by decide) _ _ rfl rfl branchExit
     apply observedAt statusLive (by decide) _ _ rfl rfl success
     exact observedAt leaveLive (by decide) _ _ rfl rfl returned (.done _)
@@ -338,14 +343,14 @@ private theorem loopReachesTerminal (map : LinuxMapping) (physicalAt : Address �
     ∃ out terminal, ObservedReplay start.state events out ∧ events.length ≤ 7 * start.remaining.toNat + (if eight then 4 else 3) ∧
       out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧
       Reachable map physicalAt start eight terminal false ∧ terminal.remaining = 0 ∧
-      out.mem = terminal.state.mem ∧ RegistersPreserved terminal.state out := by
+      out.mem = terminal.state.mem ∧ RegistersPreserved terminal.state out ∧ out = exitState terminal target := by
   let measure (p : LoopInput) (phase : Bool) := 2 * p.remaining.toNat + if phase then 1 else 0
   have terminate : ∀ p phase, Reachable map physicalAt start eight p phase →
       let events := loopEvents p.entry p.src p.dst p.remaining.toNat phase
       ∃ out terminal, ObservedReplay p.state events out ∧ events.length ≤ 7 * p.remaining.toNat + (if phase then 4 else 3) ∧
         out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧
         Reachable map physicalAt start eight terminal false ∧ terminal.remaining = 0 ∧
-        out.mem = terminal.state.mem ∧ RegistersPreserved terminal.state out := by
+        out.mem = terminal.state.mem ∧ RegistersPreserved terminal.state out ∧ out = exitState terminal target := by
     intro p phase reach
     generalize eq : measure p phase = k
     induction k using Nat.strongRecOn generalizing p phase with
@@ -688,15 +693,24 @@ private theorem reachableRegisters {p : EntryInput} {map : LinuxMapping}
   | transfer _ _ ih => exact preservedTrans ih (iterationRegisters _ _ _ _)
   | enterBytes _ _ ih => exact preservedTrans ih (preservedSetPCs _ _)
 
-theorem callObserved : ObservedCallExpected := by
-  intro p map physicalAt target ready even grants placement
+/-- Keep the reachable loop state for callers that must preserve the complete platform frame. -/
+theorem callObservedState (p : EntryInput) (map : LinuxMapping) (physicalAt : Address → Address)
+    (target : Address) (ready : EntryReady p map) (even : Sail.BitVec.access target 0 = 0#1)
+    (grants : LoopGrants map physicalAt (p.start map physicalAt) p.eight target)
+    (placement : DestinationPlacement p map physicalAt) :
+    let events := callEvents p map
+    ∃ out, ObservedReplay p.state events out ∧ events.length ≤ 7 * (p.remaining map).toNat + 9 ∧
+      out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧
+      Snapshot p map physicalAt out ∧ RegistersPreserved p.state out ∧
+      ∃ q, Reachable map physicalAt (p.start map physicalAt) p.eight q false ∧ out = exitState q target := by
   have first := entryObserved p map physicalAt ready
-  obtain ⟨out, terminal, observed, bounds, ret, success, reach, zero, memory, registers⟩ :=
+  obtain ⟨out, terminal, observed, bounds, ret, success, reach, zero, memory, registers, state⟩ :=
     loopReachesTerminal map physicalAt (p.start map physicalAt) p.eight target even grants
   obtain ⟨done, total, _, _, _, contents, frame⟩ := reachedPrefix placement reach
   have completed : done = (p.remaining map).toNat := by simpa [zero] using total
   subst done
-  refine ⟨out, first.thenDo observed, ?_, ret, success, ?_, preservedTrans (reachableRegisters reach) registers⟩
+  refine ⟨out, first.thenDo observed, ?_, ret, success, ?_, preservedTrans (reachableRegisters reach) registers,
+    terminal, reach, state⟩
   · unfold callEvents
     rw [List.length_append]
     change (loopEvents p.entry p.src p.dst (p.remaining map).toNat p.eight).length ≤ 7 * (p.remaining map).toNat + (if p.eight then 4 else 3) at bounds
@@ -704,6 +718,12 @@ theorem callObserved : ObservedCallExpected := by
   · unfold Snapshot
     rw [memory]
     exact ⟨contents, frame⟩
+
+theorem callObserved : ObservedCallExpected := by
+  intro p map physicalAt target ready even grants placement
+  obtain ⟨out, exec, bound, ret, status, snapshot, frame, _⟩ :=
+    callObservedState p map physicalAt target ready even grants placement
+  exact ⟨out, exec, bound, ret, status, snapshot, frame⟩
 
 theorem callFramed : FramedExpected := by
   intro p map physicalAt target ready even grants placement
