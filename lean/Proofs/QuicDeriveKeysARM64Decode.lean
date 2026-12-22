@@ -1,0 +1,17 @@
+import Expected.QuicDeriveKeysARM64Program
+
+namespace Quic.DeriveKeys.ARM64
+open Quic.DeriveKeys.Registered
+
+set_option maxRecDepth 40000
+set_option maxHeartbeats 6000000
+
+theorem boundaries :
+    armSites = (List.range 41).map (· * 4) ∧ armImage.length = 41 * 4 := by
+  decide +kernel
+
+theorem decoded : ∀ w ∈ words, (Arm64.decode w).isSome = true := by
+  rw [← List.all_eq_true]
+  decide +kernel
+
+end Quic.DeriveKeys.ARM64

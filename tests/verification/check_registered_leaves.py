@@ -44,6 +44,8 @@ NAMES = {
     "V2": ("quic_v2", ["quic_frames"] * 4 + ["quic_frame_ack"]),
     "TlsHash": ("quic_tls_hash", ["quic_derive_secret", "quic_finished_mac", "quic_cv_message",
                                    "quic_message_hash", "quic_on_cv"]),
+    "DeriveKeys": ("quic_derive_keys", ["quic_initial_derive"] * 2 + ["quic_install_keys"] * 2 +
+                   ["quic_next_rx_keys", "quic_key_update"]),
     "DeriveSecret": ("quic_derive_secret", ["quic_handshake_keys"] * 2 + ["quic_app_keys"] * 2),
     "ExpandLabel": ("quic_expand_label", ["quic_derive_keys"] * 3 + ["quic_initial_derive"] * 2 +
                     ["quic_derive_secret", "quic_finished_mac", "quic_handshake_keys",
@@ -260,7 +262,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("DeriveSecret", "ExpandLabel", "HkdfExtract", "SendVN", "PeerIDOk", "Random", "MessageHash", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "SetLossTimer", "StateSize", "StreamDropRx", "StreamDrop", "SegmentAdd", "CertExts", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("DeriveKeys", "DeriveSecret", "ExpandLabel", "HkdfExtract", "SendVN", "PeerIDOk", "Random", "MessageHash", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "SetLossTimer", "StateSize", "StreamDropRx", "StreamDrop", "SegmentAdd", "CertExts", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     if isa == "riscv64" and name == "TlsHash":
@@ -334,7 +336,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             windows.append([code[a].hex() for a in span])
         encoded = json.dumps(windows, separators=(",", ":")).encode()
         require(hashlib.sha256(encoded).hexdigest() == window_hash, "caller window differs")
-    elif name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "DeriveSecret", "ExpandLabel", "HkdfExtract", "SendVN", "FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    elif name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "DeriveKeys", "DeriveSecret", "ExpandLabel", "HkdfExtract", "SendVN", "FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         # Bind the entire registered continuation of each incoming call.
         require([(entry, pc, list(raw)) for _, pc, raw in calls] ==
                 [(base, pc, op) for base, pc, op, _ in reg], f"wrong {symbol} calls")
