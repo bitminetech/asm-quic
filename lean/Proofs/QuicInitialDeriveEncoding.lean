@@ -55,7 +55,7 @@ theorem copiedID (h : Header word a n) (g : Buffers lo size p) (hn : n ≤ 20)
     (off : ∀ b, ¬within lo size b → t b = m b)
     (copy : ∀ i < n, t (atByte a (24+i)) = t (atByte (atByte p.cid 8) i)) :
     Staged word t a (input p n m) :=
-  Staged.fromCopy h copy (collect_eq (fun i hi => off _ ((g.id hn).away hi)))
+  Staged.fromCopy h copy (collect_eq (fun _ hi => off _ ((g.id hn).away hi)))
 
 theorem extracted (value : ∀ i : Fin 32, (initial xs)[i.val]? =
     some (UInt8.ofBitVec (m (atByte a i.val)))) : collect m a 32 = initial xs := by
