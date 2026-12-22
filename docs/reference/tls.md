@@ -685,18 +685,36 @@ Derives the receive keys of the next key phase (RFC 9001 section 6).
 quic_next_rx_keys()
 ```
 
+### Caller must
+
+- Supply a connection with role 0 (client) or 1 (server), readable application traffic secrets and the current receive header protection key.
+- Reserve 48 writable bytes at connection offset 1896. Keep the connection separate from the stack and the output separate from the linked labels.
+- Prevent concurrent writes to inputs and concurrent access to the output and private stack.
+- Treat the role, addresses and invocation site as public. Protect secrets, key bytes, scratch registers and residual stack contents.
+- Meet the [platform entry conditions](../formal/quic-next-rx-keys.md).
+
 ### Function does
 
-- Takes the key and IV of HKDF-Expand-Label(the peer secret, "quic ku", "", 32).
-- Keeps the header protection key.
+- Expands the peer's application traffic secret with the label `quic ku` and an empty context.
+- Writes the next receive key, IV, four zero padding bytes and the current receive header protection key at offsets 1896, 1912, 1924 and 1928.
 
 ### Function never
 
-- Makes an OS call.
+- Writes outside the output and private stack.
+- Makes an OS call, invokes a callback or leaves pending work.
 
 ### Limits
 
 - Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
+- Including callees, the stack bounds are 1,712 bytes on x86-64, 1,680 bytes on ARM64 and 1,824 bytes on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicNextRxKeys.lean) selects the peer secret, derives the key and IV and retains the previous header protection key.
+
+### Proofs
+
+- The [`equal` claim](../formal/quic-next-rx-keys.md) covers the linked wrapper and both calls. Its expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicNextRxKeysX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicNextRxKeysARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicNextRxKeysRISCV64Registered.lean).
 
 ### ABI
 

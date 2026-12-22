@@ -51,6 +51,7 @@ import check_expand_label_linked as expand_label
 import check_derive_secret_linked as derive_secret
 import check_derive_keys_linked as derive_keys
 import check_install_keys_linked as install_keys
+import check_next_rx_keys_linked as next_rx_keys
 import check_send_vn_linked as send_vn
 import check_random_linked as random_draw
 import check_reseed_linked as reseed
@@ -777,6 +778,11 @@ IMAGES = {
         "arm64": "4593b025a442935a1ec83f82ad87543a633d50039e8ee54edd1f1c70f33b9890",
         "riscv64": "4f4419c779af8b5ba8a40d6a2df634aceb074da24d8307886dba9022470741f6"
     },
+    "NextRxKeys": {
+        "x86_64": "f91613d2d2d211b3121c2c6e1ae23e254015f9104b4141933f56ed1f88153f88",
+        "arm64": "b21e28146452e16e98c76489489e831cb5227db2c06a71c193243bc183949a14",
+        "riscv64": "2cdf8da09fdcd66ec35631f2f2c8c3049ef56914966ebdf1a3ebf08ec836e328"
+    },
     "SendVN": {
         "arm64": "595202097972b3758a0b549245be4921e93d02a2e5e65142a011bdf0aee5bc01",
         "x86_64": "a513c8ba4d8be2fa9046b560679f6ff7af542acffa1314ae40bf386b39ed8704",
@@ -1124,7 +1130,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys"):
         return f"Quic{name}{suffix}Registered"
     if name in ("FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
@@ -1211,7 +1217,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys"):
         return f"Quic{name}{suffix}Registered"
     if name == "OnStreamWrite":
         return "QuicOnStreamWrite" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1280,7 +1286,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"HkdfExtract": "quic_hkdf_extract", "ExpandLabel": "quic_expand_label", "DeriveSecret": "quic_derive_secret", "DeriveKeys": "quic_derive_keys", "InstallKeys": "quic_install_keys", "SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"HkdfExtract": "quic_hkdf_extract", "ExpandLabel": "quic_expand_label", "DeriveSecret": "quic_derive_secret", "DeriveKeys": "quic_derive_keys", "InstallKeys": "quic_install_keys", "NextRxKeys": "quic_next_rx_keys", "SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -1537,6 +1543,18 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_copy_linked.py",
                        "tests/verification/tls_linked_core.py",
                        "docs/models/hkdf-dependency.md", "docs/models/sha256-dependency.md", "platform/deps.sh"])
+    if name == "NextRxKeys":
+        inputs.extend(["tests/verification/QuicNextRxKeysReferenceVectors.lean",
+                       "tests/verification/quic_next_rx_keys_vectors.c",
+                       "tests/verification/check_next_rx_keys_linux.sh",
+                       "tests/verification/check_next_rx_keys_linked.py",
+                       "tests/verification/check_next_rx_keys_linked_vectors.py",
+                       "tests/verification/check_derive_keys_linked.py",
+                       "tests/verification/check_expand_label_linked.py",
+                       "tests/verification/check_hkdf_dependency.py",
+                       "tests/verification/check_copy_linked.py",
+                       "tests/verification/tls_linked_core.py",
+                       "docs/models/hkdf-dependency.md", "docs/models/sha256-dependency.md", "platform/deps.sh"])
     if name == "SendVN":
         inputs.extend(["tests/verification/QuicSendVNReferenceVectors.lean",
                        "tests/verification/quic_send_vn_vectors.c",
@@ -1753,6 +1771,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "InstallKeys":
         model, registrations = install_keys.extract(job, isa)
         placements = install_keys.check(args, manifest, model, registrations, prior)
+    elif name == "NextRxKeys":
+        model, registrations = next_rx_keys.extract(job, isa)
+        placements = next_rx_keys.check(args, manifest, model, registrations, prior)
     elif name == "SendVN":
         model, registrations = send_vn.extract(job, isa)
         placements = send_vn.check(args, manifest, model, registrations, prior)

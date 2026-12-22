@@ -8,15 +8,18 @@ from ci_modules import digest, require
 def extract(job, isa):
     profiles = {k: v for k, v in PROFILES.items() if k.endswith("-" + isa)}
     src = job.out / "NextRxKeysMap.lean"
-    code = """import Expected.QuicNextRxKeysLinked
+    arch = {"x86_64": "X86_64", "arm64": "ARM64", "riscv64": "RISCV64"}[isa]
+    code = f"""import Expected.QuicNextRxKeys{arch}Registered
 open Quic.NextRxKeys.Registered
 def edge (e : Edge) :=
   (e.site.toNat, e.setup.map UInt8.toNat, e.call.map UInt8.toNat, e.resume.map UInt8.toNat)
 """
-    for target, tag in profiles.items():
-        profile = "." + tag
+    for target in profiles:
+        os = "" if isa == "riscv64" else " ." + target.split("-")[0]
+        instance = f"Quic.NextRxKeys.{arch}.registered{os}"
+        profile = f"({instance}).profile"
         code += f'''
-#eval IO.FS.writeBinFile "{target}.nextrx" ⟨(fetchImage {profile}).toArray⟩
+#eval IO.FS.writeBinFile "{target}.nextrx" ⟨({instance}).wrapper.toArray⟩
 #eval IO.FS.writeFile "{target}.nextrx-map" (reprStr (let m := linkMap {profile}
   (sites {profile}, m.entry.toNat, m.callers.map edge, m.calls.map edge,
    (Quic.ExpandLabel.Registered.linkMap {profile}).entry.toNat,
