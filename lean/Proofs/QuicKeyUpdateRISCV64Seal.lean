@@ -52,7 +52,9 @@ theorem sealPath {i : Nat} (e : Entry p base s perm) (h : Resident p base s t) (
     ∃ u, Path base t (sealLog base s) u ∧
       ReadyCopy p base s u (tmp s) i 32 264 ∧
       Outside (bottom s) 1984 (view p t).byteAt (view p u).byteAt ∧
-      Quic.ExpandLabel.collect (view p u).byteAt (tmp s) 32 = Quic.ExpandLabel.collect (view p t).byteAt (tmp s) 32 := by
+      Quic.ExpandLabel.collect (view p u).byteAt (tmp s) 32 = Quic.ExpandLabel.collect (view p t).byteAt (tmp s) 32 ∧
+      (∀ {z}, HasWord t 19 z → HasWord u 19 z) ∧
+      (∀ {z}, HasWord t 20 z → HasWord u 20 z) := by
   let t238 := set t (offset base 238) 10 (field (pointers base s) i)
   obtain ⟨p236,a238⟩ := pos.addReg e (zero t) dst (.inl rfl) (.inr (valid 21 (by decide))) 10 (valid 10 (by decide)) site236
   have val236 : (0 : Address) + (field (pointers base s) i : Address) = (field (pointers base s) i : Address) := by
@@ -181,8 +183,28 @@ theorem sealPath {i : Nat} (e : Entry p base s perm) (h : Resident p base s t) (
     workOutside (t:=t244) (next:=(offset base 246)) (d:=32) e (i:=18) (by decide)
   have outside2 : Outside (bottom s) 1984 (view p t246).byteAt (view p t250).byteAt :=
     workOutside (t:=t248) (next:=(offset base 250)) (d:=(32 : Address) + (field (pointers base s) i : Address)) e (i:=19) (by decide)
-  refine ⟨t264,(p236.trans (p238.trans (p240.trans (p244.trans (p246.trans (p248.trans (p250.trans (p254.trans (p256.trans (p258.trans p260)))))))))),⟨h264,read_put _ _ _,endReg10,endReg11,endReg12,count⟩,outside1.trans outside2,?_⟩
-  exact (workTemp (t:=t248) (next:=(offset base 250)) (d:=(32 : Address) + (field (pointers base s) i : Address)) e (i:=19) (by decide) (by decide)).trans
-    (workTemp (t:=t244) (next:=(offset base 246)) (d:=32) e (i:=18) (by decide) (by decide))
+  refine ⟨t264,(p236.trans (p238.trans (p240.trans (p244.trans (p246.trans (p248.trans (p250.trans (p254.trans (p256.trans (p258.trans p260)))))))))),⟨h264,read_put _ _ _,endReg10,endReg11,endReg12,count⟩,outside1.trans outside2,?_,?_,?_⟩
+  · exact (workTemp (t:=t248) (next:=(offset base 250)) (d:=(32 : Address) + (field (pointers base s) i : Address)) e (i:=19) (by decide) (by decide)).trans
+      (workTemp (t:=t244) (next:=(offset base 246)) (d:=32) e (i:=18) (by decide) (by decide))
+  · intro z hz
+    refine invokedWord ?_ (by decide)
+    refine HasWord.keep ?_ (by decide)
+    refine HasWord.skip ?_
+    iterate 2 refine HasWord.keep ?_ (by decide)
+    refine HasWord.stored ?_
+    refine HasWord.keep ?_ (by decide)
+    refine HasWord.stored ?_
+    iterate 3 refine HasWord.keep ?_ (by decide)
+    exact hz
+  · intro z hz
+    refine invokedWord ?_ (by decide)
+    refine HasWord.keep ?_ (by decide)
+    refine HasWord.skip ?_
+    iterate 2 refine HasWord.keep ?_ (by decide)
+    refine HasWord.stored ?_
+    refine HasWord.keep ?_ (by decide)
+    refine HasWord.stored ?_
+    iterate 3 refine HasWord.keep ?_ (by decide)
+    exact hz
 
 end Quic.KeyUpdate.RISCV64
