@@ -1403,13 +1403,45 @@ Replaces ClientHello1 in the transcript with its message_hash after a HelloRetry
 quic_message_hash()
 ```
 
+### Caller must
+
+- Supply the TLS block in the saved register listed below. Establish an
+  aligned allocation through byte 8167 independently of its contents. At
+  byte 704 the transcript ByteList has size 7464, data offset 24 and a
+  count in 0 through 7440.
+- Keep the code, stack and TLS storage mapped until return. Provide exclusive
+  writable storage for the stack, digest, count and first 36 payload bytes.
+  Concurrent users must preserve the input and use disjoint writable storage.
+- Treat code and data addresses, stack pointer, return location and input
+  count as public. The payload, saved data and previous scratch contents are
+  private. The caller controls invocation timing and use of the resulting hash.
+
+### Function does
+
+- Hashes the original transcript at byte 728 with SHA-256. Stores the digest
+  at byte 616 and replaces the transcript with `fe 00 00 20` followed by that
+  digest. Writes the little-endian count 36 at byte 720.
+- Preserves every other TLS byte, including unused transcript room, and
+  returns without a status result.
+
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, invokes a callback, queues work or retains a borrow.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- The wrapper needs 112 bytes on x86-64 including the nested return word,
+  112 bytes on ARM64 and 128 bytes on RISC-V. With both nested hash frames
+  it needs 712, 624 and 720 bytes respectively. The x86-64 caller also
+  supplies its own return word.
+- The wrapper executes 64, 62 and 277 instructions respectively. The full
+  call takes at most 610,000 modeled instructions at every admitted length.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicMessageHash.lean) defines the
+  synthetic message. The [`equal` proof](../formal/quic-message-hash.md)
+  covers the linked helper, its nested hash and two-run traces.
 
 ### ABI
 

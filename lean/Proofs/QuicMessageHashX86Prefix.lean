@@ -131,7 +131,7 @@ theorem movReg (s : Cpu) (d b : GPR) (n : Nat) (live : s.ms = none) :
       {s with regs := s.regs.set d (s.regs.get b), rip := s.rip + BitVec.ofNat 64 n} := by
   simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand,
     Cpu.writeOperand, Cpu.setReg, Cpu.setRip, Cpu.getReg,
-    Value.zext, Value.trunc, Value.writeView, Size.mask, Size.bytes, allOnes]
+    Value.trunc, Value.writeView, Size.mask, allOnes]
 
 theorem prefixPath (e : Entry link base s) :
     Path base s (prefixLog base s.regs.rsp) (child s) := by

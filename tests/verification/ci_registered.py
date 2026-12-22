@@ -184,6 +184,7 @@ REGISTERED = {
     "CCAckedRFC": (acked, "recovery", False),
     "OnAck": (nested, "recovery", False),
     "TlsHash": (nested, "tls", False),
+    "MessageHash": (nested, "tls", False),
     "FrameAck": (nested, "packets", False),
 }
 

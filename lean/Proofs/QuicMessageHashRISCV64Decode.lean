@@ -21,14 +21,6 @@ private theorem pauseEnabled (s : RAMMachine) :
     (currentlyEnabled .Ext_Zihintpause).run s = .ok true s := by
   simp only [currentlyEnabled, hartSupports, run_pure]
 
-private abbrev cr : BitVec 3 → cregidx := .Cregidx
-
-def mulLow : mul_op := ⟨.Low, .Signed, .Signed⟩
-
-private theorem decodedMulOp (s : RAMMachine) :
-    (encdec_mul_op_backwards 0).run s = .ok mulLow s := rfl
-
-
 def supported (op : instruction) : Bool :=
   match Quic.HeapFree.RISCV64.expand (expand op) with
   | .UTYPE .. | .LOAD .. | .STORE .. | .ITYPE .. | .RTYPE .. | .SHIFTIOP ..
