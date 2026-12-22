@@ -185,6 +185,7 @@ REGISTERED = {
     "OnAck": (nested, "recovery", False),
     "TlsHash": (nested, "tls", False),
     "Reseed": (nested, "node", False),
+    "Random": (nested, "node", False),
     "MessageHash": (nested, "tls", False),
     "FrameAck": (nested, "packets", False),
 }

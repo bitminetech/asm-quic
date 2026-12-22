@@ -1146,7 +1146,7 @@ quic_heap_room(order, room) -> status
 
 ## Function `quic_random`
 
-Draws random bytes from the generator of the state: SHA-256(key || counter) for each 32 bytes, the counter one higher each time.
+Draws exactly `n` bytes from the node generator.
 
 ### Signature
 
@@ -1161,13 +1161,44 @@ quic_random(dst, n)
 | `dst` | output | `n` bytes |
 | `n` | input | u64 |
 
+### Caller must
+
+- Supply the node in the core state register. Give read access to the
+  32-byte key at node offset 224 and exclusive read and write access to
+  the eight-byte counter at offset 256. Both fields must be eight-byte aligned.
+- Provide `n` writable bytes at `dst` at any alignment. Keep the output,
+  generator fields, private stack and executable images disjoint. Provide
+  a valid return address and the stack space below.
+- Treat the key, counter, output and scratch space as private. Choose the
+  length, addresses and invocation timing independently of secret data.
+
+### Function does
+
+- For each block, hash the key followed by the current little-endian
+  counter using SHA-256. Increment the counter modulo 2⁶⁴ and copy up to
+  32 bytes of the digest to the next output position.
+- Consume the last block even when only part of it is requested. A
+  zero-length request leaves the counter unchanged. Return without a status.
+
 ### Function never
 
-- Makes an OS call.
+- Modify the key, write past the requested output or make an OS call.
+- Choose a branch or a memory address based on the key, counter or digest.
 
 ### Limits
 
-- Stack of its own: 208 bytes on x86-64 (return address included), 208 bytes on ARM64, 224 bytes on RISC-V.
+- The wrapper uses 208 bytes on x86-64 including the return word, 208 on
+  ARM64 and 224 on RISC-V. Including nested calls, provide 712 bytes below
+  the entry stack pointer on x86-64 plus the incoming return word, 624 bytes
+  on ARM64 and 704 bytes on RISC-V.
+- The modeled execution takes at most 32 steps plus 5,843 per block.
+  The number of blocks is `ceil(n / 32)`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicRandom.lean) defines the output and counter.
+  The [`equal` proof](../formal/quic-random.md) covers the wrapper, SHA-256,
+  both copy paths, register restoration and two-run traces.
 
 ### ABI
 
