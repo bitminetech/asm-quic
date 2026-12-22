@@ -44,6 +44,7 @@ import check_frames_out_linked as frames_out
 import check_stream_tell_linked as stream_tell
 import check_conn_tell_linked as conn_tell
 import check_on_ack_linked as on_ack
+import check_frame_ack_linked as frame_ack
 import check_packet_build_linked as packet_build
 import check_app_frames_linked as app_frames
 import check_connection_transitions as transitions
@@ -711,6 +712,11 @@ IMAGES = {
         "riscv64": "4060fd4103a4a19fa049e3741c8095d5879fc7624ea1764f3f2c6ca4bef05771",
         "x86_64": "d5a24cd77b2c1044141f3143264218ea1c4aaab76d5bb2c073a975f1196e265f"
     },
+    "FrameAck": {
+        "x86_64": "73d132e53171376307d1e135a0c554a900d5af9a3b2958bd5605a764022d2ea9",
+        "arm64": "315e860b9758d286ad2f2bc229f973e1929bc65ba68062adadf8689218619762",
+        "riscv64": "0897775437e347fa7e5feb8469373d9f827d78516e09d10e26c08655ce4d74eb",
+    },
     "OnAck": {
         "x86_64": "6398bb1674b112cfb1e60e0adcd2dcf36b881e21e3d8fe387f5caea18067a547",
         "arm64": "5bc5c781e06d0f1c71e5f1a948007cea4beb2d42be16f9121e07bbd2049fb651",
@@ -1004,7 +1010,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
+    if name in ("FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
     if name in ("CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Complete"
@@ -1095,7 +1101,7 @@ def expected_module_name(name, suffix):
         return "QuicRecordSent" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "FrameClose":
         return "QuicFrameClose" + suffix.replace("X86_64", "X86") + "Machine"
-    if name in ("OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    if name in ("FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Machine"
     if name == "OnResetStream":
         return "QuicOnResetStream" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1332,6 +1338,13 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_stream_tell_linked.py",
                        "tests/verification/check_stream_tell_linked_vectors.py",
                        "tests/verification/tp_linked_core.py"])
+    if name == "FrameAck":
+        inputs.extend(["tests/verification/QuicFrameAckReferenceVectors.lean",
+                       "tests/verification/quic_frame_ack_vectors.c",
+                       "tests/verification/check_frame_ack_linux.sh",
+                       "tests/verification/check_frame_ack_linked.py",
+                       "tests/verification/check_frame_ack_linked_vectors.py",
+                       "tests/verification/tp_linked_core.py"])
     if name == "OnAck":
         inputs.extend(["tests/verification/QuicOnAckReferenceVectors.lean",
                        "tests/verification/quic_on_ack_vectors.c",
@@ -1495,6 +1508,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "StreamTell":
         model, registrations = stream_tell.extract(job, isa)
         placements = stream_tell.check(args, manifest, model, registrations, prior)
+    elif name == "FrameAck":
+        model, registrations = frame_ack.extract(job, isa)
+        placements = frame_ack.check(args, manifest, model, registrations, prior)
     elif name == "OnAck":
         model, registrations = on_ack.extract(job, isa)
         placements = on_ack.check(args, manifest, model, registrations, prior)

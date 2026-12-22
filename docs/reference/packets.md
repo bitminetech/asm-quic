@@ -741,7 +741,7 @@ The result consists of two u64 fields, the packet-relative next cursor and
 the transport error. The status is zero for all outcomes under the declared
 requirements.
 
-### Requirements
+### Caller must
 
 - The state contains a live connection with a negotiated ACK delay exponent
   in 0–20. Sent packet numbers within each space start at zero and have no
@@ -753,6 +753,9 @@ requirements.
   the separate parser scratch at offset 2,000. Packet opening has finished,
   and no other code can borrow the parser scratch during the call. The
   borrowed range data expires on return from `quic_on_ack`.
+- The packet end address is representable without wraparound. The caller
+  supplies the live recovery tables and storage required by `quic_on_ack`
+  for any accepted range list and grants exclusive access through return.
 
 ### Function does
 
@@ -791,7 +794,9 @@ requirements.
 
 ### Verification
 
-[Scoped proof and linked development evidence](../formal/quic-frame-ack.md)
+The `equal` [machine proofs, assumptions and linked checks](../formal/quic-frame-ack.md)
+cover all seven profiles. Frame bytes, packet number metadata and recovery
+control data are public for the trace comparison.
 
 ## Function `quic_frame_stream`
 
