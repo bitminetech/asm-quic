@@ -836,7 +836,7 @@ END_FUNCTION quic_cert_spki
  * SHA-256 (libp2p peer IDs). s2 the TLS block.
  */
 .set PI_LIST, 0                         /* ByteList: 24 + 128 */
-.set PI_ID, 152                         /* 48 bytes */
+.set PI_ID, 158                         /* 2-byte prefix, then aligned payload */
 .set PI_FRAME, 208
 LOCAL_FUNCTION quic_peer_id_ok
     ENTER   COPY_LOCALS + 32, PI_FRAME
@@ -856,9 +856,10 @@ LOCAL_FUNCTION quic_peer_id_ok
     addi    a1, s2, (T_PEER + QUIC_CI_HOST)
     mv      a2, s3
     COPY_BYTES 0, PI_FRAME
-    /* Little-endian SHA-256 code and digest length. The digest replaces bytes 2..33. */
+    /* Put the two prefix bytes in the high end of the aligned padding word. */
     li      t0, 0x2012
-    sd      t0, (FL + PI_ID)(sp)
+    slli    t0, t0, 48
+    sd      t0, (FL + PI_ID - 6)(sp)
     addi    a0, sp, (FL + PI_LIST)
     addi    a1, sp, (FL + PI_ID + 2)
     CALL_GLOBAL crypto_sha256

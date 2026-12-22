@@ -811,7 +811,7 @@ END_FUNCTION quic_cert_spki
  * SHA-256 (libp2p peer IDs). rbp the TLS block. r12 the key length, r13 the ID length.
  */
 .set PI_LIST, 0                         /* ByteList: 24 + 128 */
-.set PI_ID, 152                         /* 48 bytes */
+.set PI_ID, 158                         /* 2-byte prefix, then aligned payload */
 .set PI_FRAME, 208
 LOCAL_FUNCTION quic_peer_id_ok
     ENTER   COPY_LOCALS + 32, PI_FRAME
