@@ -2039,17 +2039,34 @@ quic_on_fin(p, end, secret) -> error
 | `end` | input | its end |
 | `secret` | input | 32 bytes: the handshake traffic secret of the peer |
 
+### Caller must
+
+- Supply a readable body from `p` to `end` with `p ≤ end` and a readable 32-byte handshake traffic secret.
+- Supply an aligned TLS block with a writable digest and a valid transcript of at most 7,440 bytes.
+- Meet the [platform and stack conditions](../formal/quic-on-fin.md). Addresses and lengths are public.
+
 ### Function does
 
-- Requires the MAC of the secret over the transcript hash.
+- Returns 306 if the body length differs from 32. Otherwise computes the [Finished MAC](#function-quic_finished_mac) and compares all 32 bytes.
+- Returns zero for a match and 307 for a mismatch. Restores the original TLS digest before reading the body.
 
 ### Function never
 
-- Makes an OS call.
+- Leaves changes outside its private stack, including on a TLS alert.
+- Branches on the comparison result or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- The wrapper uses 176 stack bytes on x86-64 including the return address, 176 on ARM64 and 192 on RISC-V.
+- Including callees the bounds are 2,000 bytes on x86-64, 1,968 on ARM64 and 2,112 on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicOnFin.lean) checks the body against the MAC of the initial inputs.
+
+### Proofs
+
+- The [`equal` proof](../formal/quic-on-fin.md) covers both nested calls, the returned status and restored memory. The expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicOnFinX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicOnFinARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicOnFinRISCV64Registered.lean).
 
 ### ABI
 
@@ -2058,6 +2075,7 @@ quic_on_fin(p, end, secret) -> error
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Registers it reads, on ARM64, x86-64, RISC-V: the TLS block in x20, rbp, s2.
 - Argument order: `p`, `end`, `secret`.
+- Returns the status in x0, rax or a0 and restores the saved registers and stack pointer.
 
 ## Function `quic_client_finish`
 
