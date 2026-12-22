@@ -1362,6 +1362,7 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_tls_hash_linux.sh",
                        "tests/verification/check_tls_hash_linked.py",
                        "tests/verification/check_tls_hash_linked_vectors.py",
+                       "tests/verification/tls_linked_core.py",
                        "docs/models/sha256-dependency.md", "platform/deps.sh"])
     if name == "FrameAck":
         inputs.extend(["tests/verification/QuicFrameAckReferenceVectors.lean",
