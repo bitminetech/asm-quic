@@ -24,12 +24,13 @@ def endLog (base c a : Address) : List Event :=
    ⟨base+464,4,[]⟩,⟨base+468,4,[(.write,c+2000,8)]⟩,⟨base+472,4,[]⟩] ++
     restoreLog base a
 
-theorem endPath (e : Entry base s) (r : Resident base s t) (pc112 : t.pc = base+448)
+theorem endPathRetained (e : Entry base s) (r : Resident base s t) (pc112 : t.pc = base+448)
     (ret : reg t 0 = reg s 19+1944) :
     ∃ u, Path base t (endLog base (reg s 19) (stack s)) u ∧
       u.status = .Running ∧ u.pc = reg s 30 ∧ u.sp = s.sp ∧ reg u 0 = reg s 19+1944 ∧
       (∀ r : Fin 11, reg u (BitVec.ofNat 5 (19+r.val)) = reg s (BitVec.ofNat 5 (19+r.val))) ∧
-      Counters (bottom s) 1824 (pointers base s) t.mem.read8 u.mem.read8 := by
+      Counters (bottom s) 1824 (pointers base s) t.mem.read8 u.mem.read8 ∧
+      Retained s.mem u.mem ∧ (∀ a, clear s a → u.mem.cells a = s.mem.cells a) := by
   have code := r.image e
   have rd : t.mem.canRead (reg t 19+1992) 8 = true := by
     rw [r.owner];exact r.keep.readable _ _ e.phaseRead
@@ -91,12 +92,23 @@ theorem endPath (e : Entry base s) (r : Resident base s t) (pc112 : t.pc = base+
       rw [r.sp,inner,stack]
       bv_omega
   obtain ⟨u,last,mem,sp,pc,live,rv,regs⟩ := restorePath e written
-  refine ⟨u,?_,live,pc,sp,rv.trans ret,regs,?_⟩
+  refine ⟨u,?_,live,pc,sp,rv.trans ret,regs,?_,?_⟩
   · rw [← r.owner]
     exact (p112.trans (p113.trans (p114.trans (p115.trans (p116.trans (p117.trans (p118))))))).trans last
   · rw [mem]
     exact counters (q:=v118.mem) e f1 f2 f3 (by rw [w1,word_roundtrip])
       (by rw [w2,word_roundtrip]) (by rw [w3,word_roundtrip])
+
+  · rw [mem];exact ⟨r3.keep,r3.cells⟩
+
+theorem endPath (e : Entry base s) (r : Resident base s t) (pc112 : t.pc = base+448)
+    (ret : reg t 0 = reg s 19+1944) :
+    ∃ u, Path base t (endLog base (reg s 19) (stack s)) u ∧
+      u.status = .Running ∧ u.pc = reg s 30 ∧ u.sp = s.sp ∧ reg u 0 = reg s 19+1944 ∧
+      (∀ r : Fin 11, reg u (BitVec.ofNat 5 (19+r.val)) = reg s (BitVec.ofNat 5 (19+r.val))) ∧
+      Counters (bottom s) 1824 (pointers base s) t.mem.read8 u.mem.read8 := by
+  obtain ⟨u,p,l,ip,sp,rv,regs,counters,_⟩ := endPathRetained e r pc112 ret
+  exact ⟨u,p,l,ip,sp,rv,regs,counters⟩
 
 #print axioms endPath
 end Quic.KeyUpdate.ARM64
