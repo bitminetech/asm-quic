@@ -32,7 +32,7 @@ theorem startPacket (e : Entry os base s) (d : Drawn base s t) :
     ∃ u, Path base t (leadLog base ((data s).slot+64) (reg s 0)) u ∧
       At base s u 264 (changed s) ∧ reg u 0 = offset (data s).slot 70 ∧
       reg u 1 = (data s).scid ∧ reg u 2 = BitVec.ofNat 64 (data s).s ∧
-      Payload s u.mem 6 (lead (data s) (nonce s)) := by
+      reg u 22 = (data s).slot ∧ Payload s u.mem 6 (lead (data s) (nonce s)) := by
   have h := d.atSite
   have low := h.ready.slot.low
   have read : t.mem.canRead (reg t 24) 1 = true := by
@@ -145,7 +145,7 @@ theorem startPacket (e : Entry os base s) (d : Drawn base s t) :
   have path := p58.trans (p59.trans (p60.trans (p61.trans (p62.trans (p63.trans (p64.trans (p65)))))))
   have trace : Path base t (leadLog base ((data s).slot+64) (reg s 0)) z66 := by
     rw [← d.packet,← h.header];exact path
-  refine ⟨_,trace,⟨pc66,h.live,h.sp,h.header,h.size,h.event,h.scratch,h.node,full.1⟩,?_,?_,size,full.2⟩
+  refine ⟨_,trace,⟨pc66,h.live,h.sp,h.header,h.size,h.event,h.scratch,h.node,full.1⟩,?_,?_,size,d.slot,full.2⟩
   · change reg t 24+6 = _
     rw [d.packet,BitVec.add_assoc];rfl
   · change (z64.mem.read64 (reg t 20+16)).setWidth 64 = _
