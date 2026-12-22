@@ -248,18 +248,45 @@ quic_send_vn(header)
 |---|---|---|
 | `header` | input | the header fields of `quic_on_datagram` |
 
+### Caller must
+
+- Provide a 32-byte header with destination and source ID pointers and lengths.
+  Each ID spans at most 20 readable bytes. Either ID may be empty.
+- Provide the socket and peer address in the event, the action list pointer in
+  scratch, and the node's 32-byte random key and writable 64-bit counter.
+- Align the header, event, scratch, node and list to eight bytes. Set the list
+  data offset to 24 and its used length to a multiple of eight that fits after
+  the header. Provide the declared list extent for reads and writes.
+- Keep the input bytes separate from the stack, counter writes and action
+  list. Keep the node, list, stack and executable images disjoint. Meet the
+  platform memory and return-address conditions in the linked proof.
+
 ### Function does
 
-- Swaps the connection IDs.
-- Lists version 1 only.
+- Requests one SEND action of size `roundUp8(64 + 11 + DCID length + SCID length)`.
+- On success copies the socket and peer address, draws one byte, sets its high
+  bit and writes the zero version. The packet uses the incoming source ID as
+  its destination and the incoming destination ID as its source. It lists
+  version 1 only. The draw increments the counter modulo 2^64.
+- If the list has too little space, leaves the list and counter unchanged.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or draws random bytes after a failed reservation.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Its own stack takes 144 bytes on x86-64 including the incoming return word,
+  144 bytes on ARM64 and 160 bytes on RISC-V.
+- With nested calls, reserve 856 bytes below the x86-64 entry stack pointer
+  plus its incoming return word, 768 bytes on ARM64 and 864 bytes on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicSendVN.lean) defines the
+  packet and queue updates. The [`equal` proof](../formal/quic-send-vn.md)
+  covers both capacity outcomes, the full appended bytes, restored registers
+  and execution traces for two runs with the same public layout.
 
 ### ABI
 

@@ -187,6 +187,7 @@ REGISTERED = {
     "Reseed": (nested, "node", False),
     "Random": (nested, "node", False),
     "PeerIDOk": (nested, "tls", False),
+    "SendVN": (nested, "packets", False),
     "MessageHash": (nested, "tls", False),
     "FrameAck": (nested, "packets", False),
 }

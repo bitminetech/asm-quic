@@ -46,6 +46,7 @@ import check_conn_tell_linked as conn_tell
 import check_on_ack_linked as on_ack
 import check_tls_hash_linked as tls_hash
 import check_peer_id_ok_linked as peer_id_ok
+import check_send_vn_linked as send_vn
 import check_random_linked as random_draw
 import check_reseed_linked as reseed
 import check_message_hash_linked as message_hash
@@ -730,6 +731,11 @@ IMAGES = {
         },
         "riscv64": "491d101a0bfc54d7e7576a295bc3011b3ebdca966faf0f32a546827a74d25478"
     },
+    "SendVN": {
+        "arm64": "595202097972b3758a0b549245be4921e93d02a2e5e65142a011bdf0aee5bc01",
+        "x86_64": "a513c8ba4d8be2fa9046b560679f6ff7af542acffa1314ae40bf386b39ed8704",
+        "riscv64": "b35e8892c6877f4f81470fdcce1a82ff2e45247bdb99b8a546aaeb4a9686a365"
+    },
     "PeerIDOk": {
         "x86_64": {
             "linux": "cf704fb08482706858c489808ca1efe05126b414d33494ec69daff20cda0b98e",
@@ -1072,7 +1078,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN"):
         return f"Quic{name}{suffix}Registered"
     if name in ("FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
@@ -1159,7 +1165,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN"):
         return f"Quic{name}{suffix}Registered"
     if name == "OnStreamWrite":
         return "QuicOnStreamWrite" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1228,7 +1234,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -1429,6 +1435,16 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_copy_linked.py",
                        "tests/verification/tls_linked_core.py",
                        "docs/models/sha256-dependency.md", "platform/deps.sh"])
+    if name == "SendVN":
+        inputs.extend(["tests/verification/QuicSendVNReferenceVectors.lean",
+                       "tests/verification/quic_send_vn_vectors.c",
+                       "tests/verification/check_send_vn_linux.sh",
+                       "tests/verification/check_send_vn_linked.py",
+                       "tests/verification/check_send_vn_linked_vectors.py",
+                       "tests/verification/check_random_linked.py",
+                       "tests/verification/check_copy_linked.py",
+                       "tests/verification/tls_linked_core.py",
+                       "docs/models/sha256-dependency.md", "platform/deps.sh"])
     if name == "PeerIDOk":
         inputs.extend(["tests/verification/QuicPeerIDOkReferenceVectors.lean",
                        "tests/verification/quic_peer_id_ok_vectors.c",
@@ -1620,6 +1636,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "TlsHash":
         model, registrations = tls_hash.extract(job, isa)
         placements = tls_hash.check(args, manifest, model, registrations)
+    elif name == "SendVN":
+        model, registrations = send_vn.extract(job, isa)
+        placements = send_vn.check(args, manifest, model, registrations, prior)
     elif name == "PeerIDOk":
         model, registrations = peer_id_ok.extract(job, isa)
         placements = peer_id_ok.check(args, manifest, model, registrations, prior)
