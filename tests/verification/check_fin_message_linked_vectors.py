@@ -88,7 +88,7 @@ def main():
         stage(path, chunks)
         subprocess.run(["sh", HERE / "check_fin_message_linux.sh", isa, path, llvm,
                         args.reference.resolve(), args.qemu], check=True, cwd=path)
-    print(f"PASS {args.target} quic_fin_message with Finished MAC, Expand-Label, TLS hash and HMAC, 426 vectors at 16 layouts")
+    print(f"PASS {args.target} quic_fin_message with Finished MAC, Expand-Label, TLS hash and HMAC, 426 vectors at 18 layouts")
 
 
 if __name__ == "__main__":
