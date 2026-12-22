@@ -2036,22 +2036,25 @@ LOCAL_FUNCTION quic_on_fin
     sub     x9, x1, x0
     cmp     x9, #32
     b.ne    80f
+    /* The MAC uses T_HASH as scratch. Restore the original digest on both outcomes. */
+    add     x22, x20, #T_HASH
+    ldp     x23, x24, [x22]
+    ldp     x25, x26, [x22, #16]
     mov     x0, x2
     add     x1, sp, #PF_MAC
     bl      quic_finished_mac
+    stp     x23, x24, [x22]
+    stp     x25, x26, [x22, #16]
     mov     x0, x21
     add     x1, sp, #PF_MAC
     STAGE_EQUAL x0, 32, PF_WIRE
     EQUAL_BYTES 32, PF_EQUAL
-    cbz     x0, 82f
+    sub     x0, x0, #1
     CLEAR_EQUAL 64, PF_MAC
-    mov     x0, #0
+    mov     x9, #(TLS_ERR + ALERT_DECRYPT)
+    and     x0, x0, x9
     b       9f
 80: mov     x0, #(TLS_ERR + ALERT_DECODE)
-    b       9f
-82:
-    CLEAR_EQUAL 64, PF_MAC
-    mov     x0, #(TLS_ERR + ALERT_DECRYPT)
 9:  LEAVE   0, PF_FRAME
 END_FUNCTION quic_on_fin
 

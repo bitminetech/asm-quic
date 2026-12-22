@@ -2009,22 +2009,27 @@ LOCAL_FUNCTION quic_on_fin
     sub     t0, a1, a0
     li      t1, 32
     bne     t0, t1, 80f
+    /* The MAC uses T_HASH as scratch. Restore the original digest on both outcomes. */
+    ld      s4, T_HASH(s2)
+    ld      s5, (T_HASH + 8)(s2)
+    ld      s6, (T_HASH + 16)(s2)
+    ld      s7, (T_HASH + 24)(s2)
     mv      a0, a2
     addi    a1, sp, (FL + PF_MAC)
     call    quic_finished_mac
+    sd      s4, T_HASH(s2)
+    sd      s5, (T_HASH + 8)(s2)
+    sd      s6, (T_HASH + 16)(s2)
+    sd      s7, (T_HASH + 24)(s2)
     mv      a0, s3
     addi    a1, sp, (FL + PF_MAC)
     STAGE_EQUAL a0, 32, PF_WIRE
     EQUAL_BYTES 32, PF_EQUAL
-    beqz    a0, 82f
+    addi    a0, a0, -1
     CLEAR_EQUAL 64, PF_MAC
-    li      a0, 0
+    andi    a0, a0, (TLS_ERR + ALERT_DECRYPT)
     j       9f
 80: li      a0, (TLS_ERR + ALERT_DECODE)
-    j       9f
-82:
-    CLEAR_EQUAL 64, PF_MAC
-    li      a0, (TLS_ERR + ALERT_DECRYPT)
 9:  LEAVE   0, PF_FRAME
 END_FUNCTION quic_on_fin
 

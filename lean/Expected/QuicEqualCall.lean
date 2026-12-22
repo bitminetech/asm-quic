@@ -43,11 +43,13 @@ def tailDisplacement (p : Profile) (bytes : List UInt8) : Option Int :=
     if bytes.length = 4 && word &&& 0xfff == 0x6f then some (jalDisplacement word) else none
 
 /-- Recover the result-word displacement from the caller's continuation.
-The following instruction tests that result in the calling convention's return register. -/
+The next instruction either tests the result or subtracts one to form the
+Finished error mask. Require the exact result load and subtraction for the latter. -/
 def decodeResume (p : Profile) (first second : List UInt8) : Option Nat :=
   match p with
   | .linuxX86 | .windowsX86 | .macosX86 =>
-    if second != [0x48, 0x85, 0xc0] then none else
+    if first == [0x48,0x8b,0x44,0x24,0x68] && second == [0x83,0xe8,0x01] then some 104
+    else if second != [0x48, 0x85, 0xc0] then none else
       match first with
       | [0x48, 0x8b, 0x44, 0x24, off] => if off.toNat < 128 then some off.toNat else none
       | [0x48, 0x8b, 0x84, 0x24, b₀, b₁, b₂, b₃] =>
@@ -56,14 +58,16 @@ def decodeResume (p : Profile) (first second : List UInt8) : Option Nat :=
   | .linuxArm | .windowsArm | .macosArm =>
     let load := littleEndian first
     let branch := littleEndian second
-    if first.length = 4 && second.length = 4 &&
+    if first == [0xe0,0x27,0x40,0xf9] && second == [0x00,0x04,0x00,0xd1] then some 72
+    else if first.length = 4 && second.length = 4 &&
         load &&& 0xffc003ff == 0xf94003e0 && branch &&& 0xff00001f == 0xb4000000 then
       some (8 * ((load >>> 10) &&& 0xfff))
     else none
   | .linuxRV =>
     let load := littleEndian first
     let branch := littleEndian second
-    if first.length = 2 && load &&& 0xef83 == 0x6502 &&
+    if first == [0x6a,0x75] && second == [0x7d,0x15] then some 184
+    else if first.length = 2 && load &&& 0xef83 == 0x6502 &&
         ((second.length = 2 && branch &&& 0xe383 == 0xc101) ||
           (second.length = 4 && branch &&& 0x01fff07f == 0x00050063)) then
       some ((((load >>> 2) &&& 7) <<< 6) ||| (((load >>> 12) &&& 1) <<< 5) |||

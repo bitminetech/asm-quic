@@ -49,8 +49,8 @@ def Targets (l : LinkMap) (slide : Address) :=
 def Relocated := LoadPreserved m.profile ∧ ∀ slide, Targets m (linkMap m.profile) slide
 
 def offsets (p : Profile) : List Nat :=
-  if p.stack = 8 then [105,113,174,238,2880,11721] else
-  if p = .linuxRV then [84,90,120,188,2906,9646] else [136,144,188,272,3104,11656]
+  if p.stack = 8 then [105,113,174,238,2880,11749] else
+  if p = .linuxRV then [84,90,120,188,2906,9662] else [136,144,188,272,3104,11668]
 
 def PlacementOK :=
   let l := linkMap m.profile
