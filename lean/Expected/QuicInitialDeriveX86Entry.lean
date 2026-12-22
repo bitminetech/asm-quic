@@ -1,4 +1,5 @@
 import Expected.QuicInitialDeriveMemory
+import Expected.QuicInitialDeriveX86ExtractScope
 import Expected.QuicInitialDeriveX86Program
 import Expected.QuicExpandLabelX86Outcome
 import Expected.QuicTlsHashX86_64Registered
@@ -12,6 +13,7 @@ open Quic.HeapFree.Registered (Event)
 abbrev OS := Quic.ExpandLabel.X86_64.OS
 abbrev win := Quic.ExpandLabel.X86_64.win
 
+def extractPC (w : Bool) (base : Val) := hmacPC w base + 272
 def expandPC (base : Val) := base - 784
 def derivePC (base : Val) := base - 240
 def bottom (s : Cpu) := s.regs.rsp - 1928
@@ -44,6 +46,11 @@ structure Entry (os : OS) (base : Val) (s : Cpu) : Prop where
   cidValid : ∀ i < 32, canonical (atByte s.regs.rsi i) = true
   poolValid : ∀ i < 60, canonical (atByte (base+3952) i) = true
   dstValid : ∀ i < 96, canonical (atByte s.regs.rdi i) = true
+
+structure ExtractCode (os : OS) (base : Val) (s : Cpu) : Prop where
+  area : Extract.Area (hmacPC (win os) base) (atByte (bottom s) 688) (atByte (bottom s) 1664)
+  crypto : Extract.Images (hmacPC (win os) base) s.mem
+  free : ∀ a, Extract.text (hmacPC (win os) base) a → stackFree s a
 
 def Public (s t : Cpu) :=
   s.regs.rsp = t.regs.rsp ∧ s.regs.rdi = t.regs.rdi ∧ s.regs.rsi = t.regs.rsi ∧

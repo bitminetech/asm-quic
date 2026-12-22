@@ -115,8 +115,6 @@ theorem call406 (code : readsImage t.mem.read base (x86Image (win os))) (pc : t.
   rw [pc,sp] at p
   exact p
 
-def extractPC (w : Bool) (base : Val) := hmacPC w base + 272
-
 theorem call284 (code : readsImage t.mem.read base (x86Image (win os))) (pc : t.rip = base+284)
     (live : t.ms = none) (sp : t.regs.rsp = spot s 1536)
     (can : canonical (extractPC (win os) base) = true) :

@@ -1,4 +1,5 @@
 import Expected.QuicInitialDeriveARM64Program
+import Expected.QuicHkdfExtractARM64Trace
 import Expected.QuicInitialDeriveMemory
 import Expected.QuicExpandLabelARM64Outcome
 import Expected.QuicMessageHashARM64Invoke
@@ -48,6 +49,16 @@ structure Entry (os : OS) (base : Address) (s : State) : Prop where
   cidRead : Readable s.mem (reg s 1) 32
   poolRead : Readable s.mem (base+4472) 60
   dstWrite : ∀ i k, i+k ≤ 96 → s.mem.canWrite (offset (reg s 0) i) k = true
+
+open Crypto.HMACSHA256.ARM64 (programAt routineAddress shaAddress localBodies)
+
+structure ExtractCode (os : OS) (base : Address) (s : State) : Prop where
+  shaExtent : (shaAddress (hmacPC (win os) base)).toNat + 896 ≤ 2^64
+  shaLoaded : (Crypto.ARM64.Imported.program (shaAddress (hmacPC (win os) base))).CodeLoaded s.mem
+  shaFree : ∀ p, within (shaAddress (hmacPC (win os) base)) 896 p → free s p
+  crypto : ∀ r ∈ localBodies, let pc := routineAddress (hmacPC (win os) base) r
+    pc.toNat + r.image.size ≤ 2^64 ∧ (programAt r pc).CodeLoaded s.mem ∧
+      ∀ i < r.image.size, free s (offset pc i)
 
 def Public (s t : State) :=
   s.sp = t.sp ∧ reg s 0 = reg t 0 ∧ reg s 1 = reg t 1 ∧
