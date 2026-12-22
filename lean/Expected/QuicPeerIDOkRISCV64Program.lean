@@ -1,3 +1,4 @@
+import Models.QuicEqualRISCV64
 import Models.QuicCopyRISCV64
 import Expected.QuicPeerIDOkLinked
 import Expected.QuicHeapFreeRISCV64
@@ -17,12 +18,31 @@ open Quic.PeerIDOk.Registered
 
 def copyOff : Nat := 2^64 - 9200
 
-def sites := rvSites ++ Quic.Copy.RISCV64.sites.map (copyOff + ·)
+def compareOff : Nat := 2^64 - 1904
+def equalOff : Nat := 2^64 - 9088
+def compareImage : List (BitVec 8) :=
+  [0x83,0xb2,0x05,0x00,
+   0x03,0xb3,0x06,0x00,
+   0x63,0x9c,0x62,0x00,
+   0x93,0x82,0x05,0x00,
+   0x93,0x05,0x06,0x00,
+   0x13,0x86,0x02,0x00,
+   0x93,0x06,0x07,0x00,
+   0x6f,0xe0,0x4f,0xbd,
+   0x23,0x30,0x07,0x00,
+   0x13,0x05,0x00,0x00,
+   0x67,0x80,0x00,0x00]
 
-def validBytes (off n : Nat) := off+n ≤ 304 ∨ (copyOff ≤ off ∧ off+n ≤ copyOff+52)
+def sites := rvSites ++ Quic.Copy.RISCV64.sites.map (copyOff + ·) ++
+  (List.range 11).map (fun i => compareOff + 4 * i) ++ Quic.Equal.RISCV64.sites.map (equalOff + ·)
+
+def validBytes (off n : Nat) := off+n ≤ 304 ∨ (copyOff ≤ off ∧ off+n ≤ copyOff+52) ∨
+  (compareOff ≤ off ∧ off+n ≤ compareOff+44) ∨ (equalOff ≤ off ∧ off+n ≤ equalOff+46)
 
 def codeByte (i : Nat) : BitVec 8 :=
   if i < 304 then (fetchImage .linuxRV)[i]!.toBitVec
+  else if compareOff ≤ i then compareImage[i-compareOff]!
+  else if equalOff ≤ i then (Quic.Equal.RISCV64.imageBytes ++ [0x13,0])[i-equalOff]!
   else Quic.Copy.RISCV64.imageBytes[i-copyOff]!
 
 def halfword (off : Nat) : BitVec 16 := codeByte (off+1) ++ codeByte off
@@ -91,10 +111,18 @@ def observe (pc : Address) (off : Nat) (s : RAMMachine) : Event :=
       else if off = copyOff+18 then [(.write, reg s .x10, 8)]
       else if off = copyOff+30 then [(.read, reg s .x11, 1)]
       else if off = copyOff+34 then [(.write, reg s .x10, 1)]
+      else if off = compareOff then [(.read, reg s .x11, 8)]
+      else if off = compareOff+4 then [(.read, reg s .x13, 8)]
+      else if off = compareOff+32 then [(.write, reg s .x14, 8)]
+      else if off = equalOff then [(.read, reg s .x12, 8)]
+      else if off = equalOff+6 then [(.read, reg s .x10, 1)]
+      else if off = equalOff+10 then [(.read, reg s .x11, 1)]
+      else if off = equalOff+32 then [(.write, reg s .x13, 8)]
       else []⟩
 
 def expand (inst : instruction) : instruction :=
   let result := match inst with
+    | .C_OR (dst, src) => execute_C_OR dst src
     | .C_LUI (imm, dst) => execute_C_LUI imm dst
     | .C_SUB (dst, src) => execute_C_SUB dst src
     | .C_ANDI (imm, dst) => execute_C_ANDI imm dst

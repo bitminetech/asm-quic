@@ -69,6 +69,8 @@ def main():
                    if base <= start and start + size <= base + span and flags == "rx"]
         image = data[offset:offset + size]
         require(hashlib.sha256(image).hexdigest() == IMAGES[key][isa], f"wrong {symbol} bytes")
+        if isa == "riscv64" and key == "Equal":
+            image += b"\x13\0"
         chunks.append((start, symbol, image))
     check_ranges(data, regions, relocs, [(at, buf) for at, _, buf in chunks], page)
     require(hashlib.sha256(args.reference.read_bytes()).hexdigest() ==
