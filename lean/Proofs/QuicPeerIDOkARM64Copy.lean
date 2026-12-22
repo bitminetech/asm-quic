@@ -87,7 +87,7 @@ structure Copied (base : Address) (s t : State) (q : Bool) : Prop where
   bytes : collect t.mem.read8 (dest s q) (size s) = collect s.mem.read8 (host s) (size s)
 
 theorem copied (e : Entry base delta s) (h : CopyStart base s t q) :
-    ∃ u, Executes (copyPC base) (copyLog base s q) t u ∧ Copied base s u q := by
+    ∃ u, Executes (copyPC base) (copyLog base s q) t u ∧ (copyLog base s q).length ≤ 646 ∧ Copied base s u q := by
   have g := span e h.mode
   have fit := g.fits
   have lo := g.lo
@@ -120,17 +120,17 @@ theorem copied (e : Entry base delta s) (h : CopyStart base s t q) :
     apply g.busy e hi
     rw [eq];exact .inl (e.copyFree j hj)
   have last : (dest s q).toNat + size s ≤ 2^64 := by rw [dest,locNat e (by omega)];omega
-  obtain ⟨u,run,_,live,pc,_,copy,frame⟩ := Quic.Copy.ARM64.framedCall _ _ h.pc h.live img read perm sep
+  obtain ⟨u,run,limit,live,pc,_,copy,frame⟩ := Quic.Copy.ARM64.framedCall _ _ h.pc h.live img read perm sep
     (by rw [dst,len];exact last) (by rw [src,len,hostNat e];omega) (by rw [dst,src,len];exact g.separate e)
   obtain ⟨v,exec,cells⟩ := Quic.Copy.ARM64.cellsCall _ _ h.pc h.live img read perm sep
   obtain ⟨w,exec',rights,reads⟩ := Quic.Copy.ARM64.accessCall _ _ h.pc h.live img read perm sep
   have eq := uniqueCopy run exec rfl
   have eq' := uniqueCopy run exec' rfl
   subst v w
-  rw [len,dst,src,arg] at run
+  rw [len,dst,src,arg] at run limit
   rw [len,dst,src] at copy
   rw [len,dst] at cells
-  refine ⟨u,run,pc.trans h.lr,live,(congrArg State.sp frame.2).trans h.sp,?_,?_,h.mode,
+  refine ⟨u,run,by unfold copyLog;omega,pc.trans h.lr,live,(congrArg State.sp frame.2).trans h.sp,?_,?_,h.mode,
     ⟨h.stable.keep.trans ⟨fun _ no => (no trivial).elim,rights,reads⟩,?_⟩,h.header.keep ?_,?_⟩
   · exact (frame.1 20 (by decide) (by decide) (by decide) (by decide)).trans h.bp
   · exact (frame.1 21 (by decide) (by decide) (by decide) (by decide)).trans h.count
