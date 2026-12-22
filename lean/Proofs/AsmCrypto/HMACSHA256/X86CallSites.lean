@@ -1,3 +1,4 @@
+import Models.AsmCrypto.X86HMACSHA256
 import Proofs.AsmCrypto.HMACSHA256.X86Setup
 import Proofs.AsmCrypto.HMACSHA256.EncodedByteList
 import Proofs.AsmCrypto.HMACSHA256.ARM64Memory
@@ -8,9 +9,6 @@ namespace Crypto.HMACSHA256.X86_64
 open X86
 open Crypto.X86_64 (byteView byteView_read64 byteView_write64 read64_write64)
 open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells)
-
-def routineAddress (base : Val) (routine : Routine) : Val := base + BitVec.ofInt 64 routine.offset
-def shaAddress (base : Val) : Val := base + BitVec.ofInt 64 sha256Offset
 
 def innerCallState (s : Cpu) : Cpu :=
   let args := ((s.regs.set .rbx (s.regs.get .rsi)).set .rbp (s.regs.get .rdx)).set

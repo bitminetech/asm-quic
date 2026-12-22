@@ -1,3 +1,4 @@
+import Models.AsmCrypto.ARM64HMACSHA256
 import Proofs.AsmCrypto.HMACSHA256.ARM64ShaEntry
 import Proofs.AsmCrypto.HMACSHA256.ARM64CallSites
 import Proofs.AsmCrypto.HMACSHA256.ARM64LinkedExecution
@@ -55,9 +56,6 @@ private theorem local_next (i : Arm64.Instr) (s : Arm64.State)
     apply sequential_pc
     · exact allowed
     · exact running
-
-def localBodies : List Routine :=
-  [entry, key, finish, Crypto.HKDFSHA256.ARM64.extract, Crypto.HKDFSHA256.ARM64.expand]
 
 theorem hmac_body_local {r : Routine} (body : r = entry ∨ r = key ∨ r = finish) :
     r ∈ localBodies := by

@@ -64,7 +64,7 @@ theorem extractCallee_stack (base : Val) (s : Cpu) (live : s.ms = none) :
   rw [enterStack_rsp s live, BitVec.sub_sub]
   rfl
 
-private theorem extractCallee_mem (base : Val) (s : Cpu) (live : s.ms = none) :
+theorem extractCallee_mem (base : Val) (s : Cpu) (live : s.ms = none) :
     (extractCallee base s).mem =
       s.mem.writeSize .q (s.regs.get .rsp - 16#64) (routineAddress base extract + 9#64) := by
   simp only [extractCallee, Cpu.push, Size.bytes, Cpu.setReg, Cpu.setRip, Cpu.writeMem,

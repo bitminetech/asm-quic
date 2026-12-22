@@ -1,3 +1,4 @@
+import Models.AsmCrypto.X86HMACSHA256
 import Proofs.AsmCrypto.HMACSHA256.X86CallSites
 import Proofs.AsmCrypto.HMACSHA256.X86LinkedExecution
 import Proofs.AsmCrypto.HMACSHA256.X86ShaEntry
@@ -15,16 +16,6 @@ inductive LocalInstruction (i : Instr) : Prop where
   | copy (form : i = copyByte)
   | clear (form : i = storeWord)
   | select (form : i = ⟨.cmov .a .q .rcx (.reg .rax), 4⟩)
-
-def localAccesses (s : Cpu) (i : Instr) : Option (List DataAccess) :=
-  match i.op with
-  | .call (.rel _) => some [⟨true, s.regs.get .rsp - 8#64, 8⟩]
-  | .repstrop .rep .movs .b => some (if s.regs.get .rcx = 0#64 then [] else
-      [⟨false, s.regs.get .rsi, 1⟩, ⟨true, s.regs.get .rdi, 1⟩])
-  | .repstrop .rep .stos .q => some (if s.regs.get .rcx = 0#64 then [] else
-      [⟨true, s.regs.get .rdi, 8⟩])
-  | .cmov _ _ _ (.reg _) => some []
-  | _ => dataAccesses i s
 
 theorem scalar_accesses {s : Cpu} {i : Instr} (scalar : ScalarLeaf i) :
     localAccesses s i = dataAccesses i s := by
@@ -47,9 +38,6 @@ def PermittedAccesses (authority : Authority) (s : Cpu) (i : Instr) (accesses : 
   case repstrop rep kind width => cases rep <;> cases kind <;> cases width <;> rfl
   case cmov c width dst src => cases src <;> rfl
   all_goals rfl
-
-def localBodies : List Routine :=
-  [entry, key, finish, Crypto.HKDFSHA256.X86_64.extract, Crypto.HKDFSHA256.X86_64.expand]
 
 theorem hmac_body_local {r : Routine} (body : r = entry ∨ r = key ∨ r = finish) :
     r ∈ localBodies := by

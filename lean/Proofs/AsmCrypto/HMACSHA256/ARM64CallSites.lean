@@ -1,11 +1,9 @@
+import Models.AsmCrypto.ARM64HMACSHA256
 import Proofs.AsmCrypto.HMACSHA256.ARM64Calls
 
 namespace Crypto.HMACSHA256.ARM64
 
 open Crypto.ARM64.Imported
-
-def routineAddress (base : Addr) (routine : Routine) : Addr := base + BitVec.ofInt 64 routine.offset
-def shaAddress (base : Addr) : Addr := base + BitVec.ofInt 64 sha256Offset
 
 def innerCallState (s : Arm64.State) : Arm64.State :=
   let saved := (s.writeReg64 .x19 (s.readReg64 .x1)).writeReg64 .x20 (s.readReg64 .x2)

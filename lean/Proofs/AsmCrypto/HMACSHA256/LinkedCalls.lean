@@ -1,13 +1,9 @@
+import Models.AsmCrypto.HMACSHA256Fetch
 import Models.AsmCrypto.HMACSHA256Image
 
 /-! Relative call targets for the linked QUIC images. The equality checks
 bind the two helper calls and the three calls to the baseline SHA-256 symbol. -/
 namespace Crypto.HMACSHA256
-
-def Routine.readLittle (routine : Routine) (offset width : Nat) : Option Nat :=
-  (List.range width).foldlM (fun value i => do
-    let byte ← routine.image[offset + i]?
-    return value + byte.toNat * 256 ^ i) 0
 
 def signedImmediate (width value : Nat) : Int :=
   if value < 2 ^ (width - 1) then Int.ofNat value else Int.ofNat value - 2 ^ width

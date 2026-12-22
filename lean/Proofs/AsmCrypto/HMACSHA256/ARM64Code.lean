@@ -1,12 +1,8 @@
+import Models.AsmCrypto.ARM64HMACSHA256
 import Proofs.AsmCrypto.HMACSHA256.CodeLayout
 import Models.AsmCrypto.ARM64
 
 namespace Crypto.HMACSHA256.ARM64
-
-def programAt (routine : Routine) (base : BitVec 64) : Arm64.Program :=
-  { Arm64.Program.ofSvc Arm64.noSyscalls with
-    base := base
-    code := routine.image.toList.map UInt8.toBitVec }
 
 def decodeAt (routine : Routine) (offset : Nat) : Option Arm64.Instr :=
   ((programAt routine 0#64).readWordOff offset).bind Arm64.decode
