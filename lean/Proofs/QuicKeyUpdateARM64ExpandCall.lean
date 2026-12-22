@@ -37,7 +37,8 @@ theorem ReadyExpand.entry (r : ReadyExpand base s t d ra) (e : Entry base s) (g 
 
 def AfterExpand (base : Address) (s t u : State) (d : Side) (ra : Address) :=
   Resident base s u ∧ u.pc = ra ∧
-    Quic.ExpandLabel.Post (inner s-1408) 1408 (KeyUpdate.expand (pointers base s) d) t.mem.read8 u.mem.read8
+    Quic.ExpandLabel.Post (inner s-1408) 1408 (KeyUpdate.expand (pointers base s) d) t.mem.read8 u.mem.read8 ∧
+    reg u 21 = reg t 21 ∧ reg u 22 = reg t 22 ∧ reg u 23 = reg t 23
 
 theorem ReadyExpand.finish (r : ReadyExpand base s t d ra) (e : Entry base s) {log}
     (l : Quic.ExpandLabel.ARM64.Entry os (expandPC base) t)
@@ -45,7 +46,7 @@ theorem ReadyExpand.finish (r : ReadyExpand base s t d ra) (e : Entry base s) {l
     (h : Quic.ExpandLabel.ARM64.Stable t u.mem) : AfterExpand base s t u d ra := by
   obtain ⟨_,_,_,_,_,⟨sp,pc,live,ret,regs,post⟩,_⟩ := run
   rw [Quic.ExpandLabel.ARM64.bottom,r.sp,r.args] at post
-  refine ⟨r.advance e sp live regs h.keep ?_,pc.trans r.link,post⟩
+  refine ⟨r.advance e sp live regs h.keep ?_,pc.trans r.link,post,regs 2,regs 3,regs 4⟩
   intro a far w
   apply h.clearRead l
   refine ⟨?_,?_⟩
