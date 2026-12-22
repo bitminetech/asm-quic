@@ -316,17 +316,44 @@ quic_derive_keys(secret, keys)
 | `secret` | input | 32 bytes |
 | `keys` | output | [`PacketKeys`](#type-packetkeys) |
 
+### Returns
+
+- The core result register holds `keys + 48`.
+
+### Caller must
+
+- Supply 32 readable bytes at `secret` and 48 writable bytes at `keys`.
+- Keep the output separate from the secret, label bytes and code.
+- Keep all buffers separate from the private stack and prevent concurrent writes.
+- Align the output to four bytes on RISC-V.
+- Treat addresses and the return site as public.
+- Protect the secret, old and new keys and residual stack contents.
+- Control invocation timing and use of the result.
+
 ### Function does
 
-- Uses the labels "quic key" (16 bytes), "quic iv" (12 bytes) and "quic hp" (16 bytes).
+- Expands the traffic secret with three TLS 1.3 labels and empty contexts.
+- Writes 16 bytes for `quic key` at offset 0.
+- Writes 12 bytes for `quic iv` at offset 16 and clears bytes 28 through 31.
+- Writes 16 bytes for `quic hp` at offset 32.
+- Restores the core ABI nonvolatile registers.
 
 ### Function never
 
-- Makes an OS call.
+- Writes outside the output and private stack.
+- Makes an OS call, invokes a callback or leaves pending work.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The wrapper uses 96 bytes on x86-64 including the return address,
+  96 bytes on ARM64 and 112 bytes on RISC-V.
+- Including callees, reserve 1,536, 1,504 and 1,632 bytes respectively.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicDeriveKeys.lean) defines the 48 output bytes.
+- The [`equal` statements](../formal/quic-derive-keys.md) cover the result,
+  footprint, core ABI, work bounds and paired traces.
 
 ### ABI
 
