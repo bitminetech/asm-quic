@@ -24,6 +24,7 @@ structure Pushed (p : Placement) (base : Address) (s t : RAMMachine) (i : Nat) :
   init : Native.Initialized t
   frame : Frame s t (outer p s)
   slots : Slots p s t i
+  arg : HasWord t 10 (pointers s).header
 
 theorem initializedStore (h : Native.Initialized t) :
     Native.Initialized (store p t next a 8 v) := by
@@ -54,7 +55,7 @@ theorem allocate (e : Entry p base s perm) :
   have eq : stackPointer s + sign_extend (m:=64) (-160 : BitVec 12) = stack s := by
     rw [stack,BitVec.sub_eq_add_neg];rfl
   rw [eq] at path h
-  refine ⟨_,path,h,wrote _ _ _ _ (by decide),?_,?_,⟨h.frame.1,fun _ _ => rfl⟩,?_⟩
+  refine ⟨_,path,h,wrote _ _ _ _ (by decide),?_,?_,⟨h.frame.1,fun _ _ => rfl⟩,?_,(show HasWord s 10 (pointers s).header from e.arg).keep (by decide)⟩
   · intro j hj
     exact ((hasSaved hj).mpr (initializedSaved e.initialized hj)).keep (numSP hj)
   · apply Native.initialized_put
@@ -71,7 +72,7 @@ theorem Pushed.step (h : Pushed p base s t i) (e : Entry p base s perm) (hi : i 
   have pc : 2+2 * i+2 = 2+2 * (i+1) := by omega
   rw [pc] at path pos
   refine ⟨_,path,pos,h.sp.stored,fun j hj => (h.regs j hj).stored,
-    initializedStore h.init,slotFrame e (by omega) h.frame pos.frame,?_⟩
+    initializedStore h.init,slotFrame e (by omega) h.frame pos.frame,?_,h.arg.stored⟩
   exact Slots.push e h.slots hi
 
 theorem pushAll (e : Entry p base s perm) (hi : i ≤ 13) :

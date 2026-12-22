@@ -17,7 +17,7 @@ variable {l : Load .linuxRV} {x : Guest} {s : RAMMachine}
 
 theorem success (h : Entry l x) (fit : (key l x).fits) :
     let k := key l x
-    ∃ t, Walk (continuation l) (traceAt k) x.machine t ∧ Fr x t ∧ ContextFrame x.machine t ∧
+    ∃ t, Walk (continuation l) (traceAt k) x.machine t ∧ Fr x t ∧ CallFrame x.machine t ∧
       t.regs.get? .PC = some (continuation l) ∧ t.regs.get? .x10 = some 0 ∧
       (view x t).byteAt = published (view x x.machine).byteAt k (kind x) := by
   let k := key l x
@@ -71,7 +71,12 @@ theorem success (h : Entry l x) (fit : (key l x).fits) :
   have s60 := step60 h fc (read_put _ _ _)
   have tail : Walk (continuation l) (tailTrace k) u d :=
     ((s50.append s54).append s58).append s60
-  refine ⟨d,?_,Fr.moved fc _,compose (compose prep.context frame) rfl,read_put _ _ _,?_,?_⟩
+  refine ⟨d,?_,Fr.moved fc _,CallFrame.trans (CallFrame.trans prep.context frame) ⟨rfl,by
+      apply Defined.moved
+      apply Defined.advance
+      apply Defined.stored
+      apply Defined.stored
+      exact Defined.refl _⟩,read_put _ _ _,?_,?_⟩
   · have walk := (path.append body).append tail
     simpa only [traceAt, if_pos fit, List.append_assoc, k] using walk
   · simp [d,c,moved,advance,put,Std.ExtDHashMap.get?_insert]
@@ -82,12 +87,12 @@ theorem success (h : Entry l x) (fit : (key l x).fits) :
     change (view x b).byteAt = _
     rw [m2,m1,bytes]; rfl
 
-theorem reachedWithFrame (h : Entry l x) :
+theorem reachedWithRegisters (h : Entry l x) :
     let k := key l x
     ∃ t, Executes (continuation l) (traceAt k) x.machine t ∧
       t.regs.get? .x10 = some (status (k.commit (kind x))) ∧
       Completed k (kind x) (view x x.machine).byteAt (view x t).byteAt ∧
-      t.regs.get? .PC = some (continuation l) ∧ Fr x t ∧ ContextFrame x.machine t := by
+      t.regs.get? .PC = some (continuation l) ∧ Fr x t ∧ CallFrame x.machine t := by
   let k := key l x
   by_cases fit : k.fits
   · obtain ⟨t, run, f, frame, pc, stat, bytes⟩ := success h fit
@@ -104,6 +109,17 @@ theorem reachedWithFrame (h : Entry l x) :
     · change Completed k (kind x) _ (view x t).byteAt
       have equal : view x t = view x x.machine := by unfold view; rw [same]
       rw [equal]; exact unchangedCompleted fit _
+
+theorem reachedWithFrame (h : Entry l x) :
+    let k := key l x
+    ∃ t, Executes (continuation l) (traceAt k) x.machine t ∧
+      t.regs.get? .x10 = some (status (k.commit (kind x))) ∧
+      Completed k (kind x) (view x x.machine).byteAt (view x t).byteAt ∧
+      t.regs.get? .PC = some (continuation l) ∧ Fr x t ∧ ContextFrame x.machine t := by
+  obtain ⟨t,run,stat,done,pc,f,context,_⟩ := reachedWithRegisters h
+  exact ⟨t,run,stat,done,pc,f,context⟩
+
+#print axioms reachedWithRegisters
 
 theorem reached (h : Entry l x) :
     let k := key l x

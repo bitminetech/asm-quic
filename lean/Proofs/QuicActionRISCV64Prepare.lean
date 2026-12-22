@@ -32,7 +32,7 @@ theorem writeView (h : Entry l x) (pc a v : Address)
 
 structure Prepared (l : Load .linuxRV) (x : Guest) (s : RAMMachine) : Prop where
   frame : Fr x s
-  context : ContextFrame x.machine s
+  context : CallFrame x.machine s
   pc : s.regs.get? .PC = some (address l.actualEntry (if payloadWords (key l x) = 0 then 50 else 40))
   ptr : s.regs.get? .x15 = some (payload (key l x))
   rem : s.regs.get? .x13 = some (BitVec.ofNat 64 (8 * payloadWords (key l x)))
@@ -142,7 +142,16 @@ theorem prepare (h : Entry l x) (fit : (key l x).fits) :
       change view x s = _
       unfold view; rw [beg.same]
     rw [same]; rfl
-  refine ⟨z,run.append path,Fr.moved fg _,compose beg.context rfl,read_put _ _ _,
+  refine ⟨z,run.append path,Fr.moved fg _,CallFrame.trans beg.context ⟨rfl,by
+      apply Defined.moved
+      apply Defined.advance
+      apply Defined.advance
+      apply Defined.advance
+      apply Defined.stored
+      apply Defined.stored
+      apply Defined.advance
+      apply Defined.advance
+      exact Defined.refl _⟩,read_put _ _ _,
     ?_,?_,?_,?_,?_,?_,mem⟩
   all_goals simp [z,g,f,e,d,c,b,a,moved,advance,stored,put,regsPatch,Std.ExtDHashMap.get?_insert,
     beg.off,beg.listReg,beg.output,k]

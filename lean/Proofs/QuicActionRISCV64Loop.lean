@@ -22,6 +22,36 @@ theorem compose (a : ContextFrame s t) (b : ContextFrame t u) : ContextFrame s u
   unfold ContextFrame at a b ⊢
   exact (congrArg (fun v : RAMMachine => {v with regs := s.regs, mem := s.mem}) b).trans a
 
+def Defined (s t : RAMMachine) :=
+  ∀ r, (s.regs.get? r).isSome → (t.regs.get? r).isSome
+
+theorem Defined.refl (s : RAMMachine) : Defined s s := fun _ h => h
+
+theorem Defined.putReg (h : Defined s t) (q : Register) (v : RegisterType q) :
+    Defined s (put t q v) := by
+  intro r hr
+  by_cases eq : r = q
+  · subst r;rw [read_put];rfl
+  · rw [read_put_other _ _ _ _ eq];exact h _ hr
+
+theorem Defined.advance (h : Defined s t) (pc : Address) (q : Register) (v : RegisterType q) :
+    Defined s (RISCV64.advance t pc q v) :=
+  ((h.putReg .nextPC pc).putReg q v).putReg .PC pc
+
+theorem Defined.moved (h : Defined s t) (pc : Address) : Defined s (RISCV64.moved t pc) :=
+  (h.putReg .nextPC pc).putReg .PC pc
+
+theorem Defined.stored (h : Defined s t) (pc a v : Address) : Defined s (RISCV64.stored t pc a v) := by
+  apply Defined.putReg
+  intro r hr
+  rw [regsPatch]
+  exact h.putReg .nextPC pc r hr
+
+def CallFrame (s t : RAMMachine) := ContextFrame s t ∧ Defined s t
+
+theorem CallFrame.trans (a : CallFrame s t) (b : CallFrame t u) : CallFrame s u :=
+  ⟨compose a.1 b.1,fun r h => b.2 r (a.2 r h)⟩
+
 theorem aligned {a : Address} (h : a.toNat % 8 = 0) (n : Nat) (hn : n % 8 = 0) :
     (address a n).toNat % 8 = 0 := by
   simp only [address, BitVec.toNat_add, BitVec.toNat_ofNat]
@@ -38,9 +68,9 @@ theorem loop (h : Entry l x) (f : Fr x s) (ptr : Address) (n : Nat)
       (view x t).byteAt = clear (view x s).byteAt ptr (8*n) ∧
       t.regs.get? .x5 = s.regs.get? .x5 ∧ t.regs.get? .x7 = s.regs.get? .x7 ∧
       t.regs.get? .x10 = s.regs.get? .x10 ∧ t.regs.get? .x12 = s.regs.get? .x12 ∧
-      ContextFrame s t := by
+      CallFrame s t := by
   induction n generalizing ptr s with
-  | zero => exact ⟨s, .done s, f, pc, (clearZero _ _).symm,rfl,rfl,rfl,rfl,rfl⟩
+  | zero => exact ⟨s, .done s, f, pc, (clearZero _ _).symm,rfl,rfl,rfl,rfl,rfl,Defined.refl _⟩
   | succ n ih =>
     have store : (ptr, 8) ∈ expectedWrites (key l x) := by simpa [address0] using space 0 (by omega)
     have hv : (Region.mk ptr 8).Valid := by change ptr.toNat + 8 ≤ 2^64; omega
@@ -90,7 +120,12 @@ theorem loop (h : Entry l x) (f : Fr x s) (ptr : Address) (n : Nat)
       exact space (j+1) (by omega)
     obtain ⟨z, run', rz, pz, mz, r5, r7, r10, r12, frame⟩ :=
       ih fd _ bnd (aligned align 8 (by decide)) stores (read_put _ _ _) next rem
-    refine ⟨z, run.append run', rz, pz, ?_, ?_, ?_, ?_, ?_, compose (t := d) rfl frame⟩
+    refine ⟨z, run.append run', rz, pz, ?_, ?_, ?_, ?_, ?_, CallFrame.trans (t:=d) ⟨rfl,by
+      apply Defined.moved
+      apply Defined.advance
+      apply Defined.advance
+      apply Defined.stored
+      exact Defined.refl _⟩ frame⟩
     · have changed : (view x d).byteAt = writeWord (view x s).byteAt ptr 0 := effects h _ _ store hv s
       rw [mz, changed, Nat.mul_succ, Nat.add_comm (8*n)]
       exact clearStep _ _ _ (by omega)

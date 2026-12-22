@@ -25,7 +25,7 @@ def kind (x : Guest) := word x (reg x.machine .x11)
 
 structure Begun (l : Load .linuxRV) (x : Guest) (s : RAMMachine) : Prop where
   frame : Fr x s
-  context : ContextFrame x.machine s
+  context : CallFrame x.machine s
   same : s.mem = x.machine.mem
   pc : s.regs.get? .PC = some (address l.actualEntry (if (key l x).fits then 22 else 62))
   cnt : s.regs.get? .x5 = some (count (key l x))
@@ -111,12 +111,19 @@ theorem start (h : Entry l x) :
     by_cases fit : k.fits <;> simp [fit]
   rw [cond] at s18
   have run := ((((s0.append s4).append s8).append s12).append s16).append s18
-  refine ⟨t,run,Fr.moved fe _,rfl,rfl,read_put _ _ _,?_,?_,?_,?_,?_,?_⟩
+  refine ⟨t,run,Fr.moved fe _,⟨rfl,by
+      apply Defined.moved
+      apply Defined.advance
+      apply Defined.advance
+      apply Defined.advance
+      apply Defined.advance
+      apply Defined.advance
+      exact Defined.refl _⟩,rfl,read_put _ _ _,?_,?_,?_,?_,?_,?_⟩
   all_goals simp [t,e,d,c,b,a,moved,advance,put,Std.ExtDHashMap.get?_insert,r10,r11,r12] <;> rfl
 
 theorem failure (h : Entry l x) (no : ¬ (key l x).fits) :
     ∃ t, Walk (continuation l) (traceAt (key l x)) x.machine t ∧
-      Fr x t ∧ ContextFrame x.machine t ∧ t.regs.get? .PC = some (continuation l) ∧
+      Fr x t ∧ CallFrame x.machine t ∧ t.regs.get? .PC = some (continuation l) ∧
       t.regs.get? .x10 = some 1 ∧ t.mem = x.machine.mem := by
   obtain ⟨s, run, a⟩ := start h
   have pc := a.pc
@@ -124,7 +131,10 @@ theorem failure (h : Entry l x) (no : ¬ (key l x).fits) :
   let b := advance s (address l.actualEntry 64) .x10 1
   have fb : Fr x b := Fr.advance a.frame _ _ _ (by simp [ScratchRegister])
   have tail := (step62 h a.frame pc).append (step64 h fb (read_put _ _ _))
-  refine ⟨moved b (continuation l),?_,Fr.moved fb _,compose a.context rfl,
+  refine ⟨moved b (continuation l),?_,Fr.moved fb _,CallFrame.trans a.context ⟨rfl,by
+      apply Defined.moved
+      apply Defined.advance
+      exact Defined.refl _⟩,
     read_put _ _ _,?_,a.same⟩
   · rw [traceAt, if_neg no]; exact run.append tail
   · simp [moved,b,advance,put,Std.ExtDHashMap.get?_insert]
