@@ -19,10 +19,10 @@ abbrev readySlot (s : State) :=
 theorem endian (m : Memory) : LittleEndian (m.read64) m.read8 :=
   Quic.MessageHash.ARM64.extractRead m
 
-structure Ready (s : State) (m : Memory) : Prop where
+structure Ready (s : State) (m : Memory) (before : View := s.mem.read8) : Prop where
   stable : Stable s m
   slot : readySlot s
-  reserved : Reserved (data s) s.mem.read8 m.read8 (stackFree s)
+  reserved : Reserved (data s) before m.read8 (stackFree s)
 
 theorem ready (e : Entry os base s) (h : Prepared base s t) (r : Returned base s u)
     (done : Completed (keyAt base s) 1 t.mem.read8 u.mem.read8)
@@ -62,7 +62,7 @@ theorem Stable.header (h : Stable s m) (e : Entry os base s) (hi : i+8 ≤ 32) :
     m.read64 (offset (pointers s).header i) = s.mem.read64 (offset (pointers s).header i) :=
   h.read e e.geometry.header hi
 
-theorem Ready.outside (h : Ready s m) (e : Entry os base s)
+theorem Ready.outside {before : View} (h : Ready s m before) (e : Entry os base s)
     (ha : protectedAt s a) :
     Outside a (data s).slot (data s).size := by
   apply Classical.byContradiction
@@ -80,9 +80,9 @@ theorem Ready.outside (h : Ready s m) (e : Entry os base s)
     unfold stackFree at free
     omega
 
-theorem Ready.write (h : Ready s m) (e : Entry os base s)
+theorem Ready.write {before : View} (h : Ready s m before) (e : Entry os base s)
     (lo : 16 ≤ i) (hi : i+8 ≤ (data s).bodyEnd) (v : Address) :
-    Ready s (m.write64 (offset (data s).slot i) v) := by
+    Ready s (m.write64 (offset (data s).slot i) v) before := by
   have len := h.slot.length
   have keep (b : Address) (hb : Outside b (data s).slot (data s).size) :
       (m.write64 (offset (data s).slot i) v).cells b = m.cells b := by

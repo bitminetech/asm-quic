@@ -9,7 +9,7 @@ set_option maxHeartbeats 2400000
 
 variable {os : OS} {base : Address} {s t u : State} {a : Address} {m : Memory} {i j k : Nat}
 
-structure At (base : Address) (s t : State) (off : Nat) : Prop where
+structure At (base : Address) (s t : State) (off : Nat) (before : View := s.mem.read8) : Prop where
   pc : t.pc = offset base off
   live : t.status = .Running
   sp : t.sp = stack s
@@ -18,7 +18,7 @@ structure At (base : Address) (s t : State) (off : Nat) : Prop where
   event : reg t 23 = reg s 23
   scratch : reg t 28 = reg s 28
   node : reg t 27 = reg s 27
-  ready : Ready s t.mem
+  ready : Ready s t.mem before
 
 theorem Stable.stackRead (h : Stable s m) (e : Entry os base s) (fit : i+8 ≤ 144) :
     m.canRead (offset (stack s) i) 8 = true := by
@@ -27,14 +27,14 @@ theorem Stable.stackRead (h : Stable s m) (e : Entry os base s) (fit : i+8 ≤ 1
     congr 1;bv_omega]
   exact h.keep.readable _ _ (e.stackRead _ _ (by omega))
 
-theorem Ready.permit (h : Ready s m) (e : Entry os base s) (fit : i+k ≤ (data s).size) :
+theorem Ready.permit {before : View} (h : Ready s m before) (e : Entry os base s) (fit : i+k ≤ (data s).size) :
     m.canWrite (offset (data s).slot i) k = true := by
   have room : (data s).used + (data s).size ≤ (data s).extent := h.slot.fit
   rw [Quic.MessageHash.ARM64.writable h.stable.keep,Slot.atList]
   exact e.listWrite _ _ (by omega)
 
-theorem Ready.spill (h : Ready s m) (e : Entry os base s) (lo : 96 ≤ i) (hi : i+8 ≤ 144) (v : Address) :
-    Ready s (m.write64 (offset (stack s) i) v) := by
+theorem Ready.spill {before : View} (h : Ready s m before) (e : Entry os base s) (lo : 96 ≤ i) (hi : i+8 ≤ 144) (v : Address) :
+    Ready s (m.write64 (offset (stack s) i) v) before := by
   have sep (a : Address) (ha : stackFree s a ∨ s.sp.toNat-144 ≤ a.toNat ∧ a.toNat < s.sp.toNat-48) :
       (m.write64 (offset (stack s) i) v).cells a = m.cells a := by
     apply write64_outside

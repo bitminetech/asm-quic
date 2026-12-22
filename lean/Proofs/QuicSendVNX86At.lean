@@ -10,7 +10,7 @@ attribute [local irreducible] x86Image x86Sites Crypto.X86_64.image
 
 variable {os : OS} {base : Val} {s t u : Cpu} {a : Val} {m : Mem} {i j k : Nat}
 
-structure At (base : Val) (s t : Cpu) (off : Nat) : Prop where
+structure At (base : Val) (s t : Cpu) (off : Nat) (before : View := s.mem.read) : Prop where
   pc : t.rip = offset base off
   live : t.ms = none
   df : t.flags.df = false
@@ -20,7 +20,7 @@ structure At (base : Val) (s t : Cpu) (off : Nat) : Prop where
   size : t.regs.r13 = BitVec.ofNat 64 (packetSize (data s).d (data s).s)
   scratch : t.regs.r14 = s.regs.r14
   node : t.regs.r15 = s.regs.r15
-  ready : Ready s t.mem
+  ready : Ready s t.mem before
 
 theorem spillApart (e : Entry os base s) (lo : 7 ≤ i) (hi : i ≤ 18)
     (ha : stackFree s a ∨ s.regs.rsp.toNat-48 ≤ a.toNat ∧ a.toNat < s.regs.rsp.toNat+8) :
@@ -32,15 +32,15 @@ theorem spillApart (e : Entry os base s) (lo : 7 ≤ i) (hi : i ≤ 18)
   unfold stackFree Quic.TlsHash.X86_64.outside at ha
   omega
 
-theorem Ready.spill (h : Ready s m) (e : Entry os base s) (lo : 7 ≤ i) (hi : i ≤ 18) (v : Val) :
-    Ready s (m.writeSize .q (spillAddress s i) v) := by
+theorem Ready.spill {before : View} (h : Ready s m before) (e : Entry os base s) (lo : 7 ≤ i) (hi : i ≤ 18) (v : Val) :
+    Ready s (m.writeSize .q (spillAddress s i) v) before := by
   refine ⟨?_,h.slot,h.reserved.keep h.slot ?_⟩
   · intro a ha
     exact (writeN_outside m _ _ v 8 (spillApart e lo hi (ha.imp_left (fun g => g.1)))).trans (h.stable _ ha)
   · intro a ha
     exact writeN_outside m _ _ v 8 (spillApart e lo hi (.inl ha))
 
-theorem Ready.spillRead (h : Ready s m) (e : Entry os base s) (small : i ≤ 18)
+theorem Ready.spillRead {before : View} (h : Ready s m before) (e : Entry os base s) (small : i ≤ 18)
     (fit : j+8 ≤ (data s).size) (v : Val) :
     (m.writeSize .q (offset (data s).slot j) v).readSize .q (spillAddress s i) =
       m.readSize .q (spillAddress s i) := by
