@@ -188,6 +188,7 @@ REGISTERED = {
     "Random": (nested, "node", False),
     "PeerIDOk": (nested, "tls", False),
     "HkdfExtract": (nested, "tls", False),
+    "ExpandLabel": (nested, "packet-protection", False),
     "SendVN": (nested, "packets", False),
     "MessageHash": (nested, "tls", False),
     "FrameAck": (nested, "packets", False),

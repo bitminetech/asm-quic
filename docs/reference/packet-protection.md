@@ -249,17 +249,47 @@ quic_expand_label(secret, label, label_len, context, context_len, length, out)
 | `length` | input | u64, at most 64 |
 | `out` | output | `length` bytes |
 
+### Caller must
+
+- Provide readable secret, label and context spans and writable output
+  covering the declared lengths. Any byte alignment is allowed. An empty
+  span may have a null address. The four spans may overlap.
+- Establish the [target entry conditions](../formal/quic-expand-label.md).
+  Keep these spans separate from the private stack and keep writes separate
+  from code. Hold the output and stack exclusively. Stabilize the inputs
+  until the wrapper has read them.
+- Treat addresses, lengths, the stack pointer and return site as public.
+  Protect the input bytes, old output, derived bytes and private stack,
+  including residual stack contents. Control invocation timing and use of
+  the result.
+
 ### Function does
 
-- Takes the secret as the PRK and "tls13 " || label as the label.
+- Stages the 32-byte secret and the TLS 1.3 label with the requested
+  output length, the `tls13 ` prefix, the supplied label and the context.
+- Writes exactly `length` bytes of HKDF-Expand to `out` using the entry
+  values. Returns the end pointer `out + length` in the core result
+  register and restores the nonvolatile registers.
 
 ### Function never
 
-- Makes an OS call.
+- Writes outside the output and private stack, makes an OS call, invokes
+  a callback or leaves pending work.
 
 ### Limits
 
-- Stack of its own: 576 bytes on x86-64 (return address included), 576 bytes on ARM64, 592 bytes on RISC-V.
+- The wrapper uses 576 bytes on x86-64 including the return address,
+  576 bytes on ARM64 and 592 bytes on RISC-V.
+- Including callees, reserve 1,440, 1,408 and 1,520 bytes respectively.
+  The corresponding modeled instruction bounds are 95,246, 48,667 and
+  91,280.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicExpandLabel.lean) defines
+  the byte encoding and output for the linked SHA-256 implementation.
+- The [`equal` statements](../formal/quic-expand-label.md) cover the
+  result, memory footprint, core ABI, execution bounds and paired traces.
 
 ### ABI
 

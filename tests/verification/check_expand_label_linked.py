@@ -16,17 +16,19 @@ def extract(job, isa):
     leaf = "imageBytes.map UInt8.ofBitVec" if isa == "riscv64" else "image"
     helper = "Expected.QuicCopyARM64Baseline" if isa == "arm64" else f"Models.QuicCopy{arch}"
     code = f"""import {helper}
-import Expected.QuicExpandLabelLinked
+import Expected.QuicExpandLabel{arch}Registered
 open Quic.ExpandLabel.Registered
 def edge (e : Edge) :=
   (e.site.toNat, e.setup.map UInt8.toNat, e.call.map UInt8.toNat, e.resume.map UInt8.toNat)
 #eval IO.FS.writeBinFile "hkdf.copy" ⟨(Quic.Copy.{arch}.{leaf}).toArray⟩
 """
-    for target, profile in profiles.items():
+    for target in profiles:
+        os = "" if isa == "riscv64" else " ." + target.split("-")[0]
+        instance = f"Quic.ExpandLabel.{arch}.registered{os}"
         code += f'''
-#eval IO.FS.writeBinFile "{target}.wrapper" ⟨(fetchImage .{profile}).toArray⟩
-#eval IO.FS.writeFile "{target}.labelmap" (reprStr (let m := linkMap .{profile}
-  (sites .{profile}, m.entry.toNat, m.callers.map edge, m.copyEntry.toNat, m.hmacEntry.toNat,
+#eval IO.FS.writeBinFile "{target}.wrapper" ⟨({instance}).wrapper.toArray⟩
+#eval IO.FS.writeFile "{target}.labelmap" (reprStr (let m := linkMap ({instance}).profile
+  (sites ({instance}).profile, m.entry.toNat, m.callers.map edge, m.copyEntry.toNat, m.hmacEntry.toNat,
    m.expandEntry.toNat, m.copies.map edge, edge m.expand)))
 '''
     src.write_text(code)
