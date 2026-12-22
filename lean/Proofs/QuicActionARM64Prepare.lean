@@ -97,6 +97,7 @@ structure Prepared {os : OS} (l : Load os.profile) (s : Input) (t : State) : Pro
   bytes : t.mem.read8 = withHeader s.cpu.mem.read8 (key (os := os) l s) (currentKind s)
   stores : WordStores s.cpu.mem t.mem
   permits : ∀ a w, t.mem.canWrite a w = s.cpu.mem.canWrite a w
+  cells : ∀ a, ¬ (key (os:=os) l s).list.Contains a → t.mem.cells a = s.cpu.mem.cells a
 
 theorem prepare {os : OS} {l : Load os.profile} {input : Input} (h : Entry os l input)
     (fit : (key (os := os) l input).fits) :
@@ -234,7 +235,7 @@ theorem prepare {os : OS} {l : Load os.profile} {input : Input} (h : Entry os l 
   have wb1 : (Region.mk (address addr 8) 8).Valid := by
     rw [address_assoc]
     exact (subRegion h.geometry.listValid (by change _ ≤ k.extent; omega) (by decide)).1
-  refine ⟨readyPlace r14, rfl, frameTrans (prefixFrame s) frame, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨readyPlace r14, rfl, frameTrans (prefixFrame s) frame, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · change reg next 0 = reg s 0
     -- The output status register has not yet been used.
     change reg (((((s7.writeReg64 (g 13) _).writeReg64 (g 14) _).writeReg64 (g 9) _).writeReg64 (g 14) _).writeReg64 (g 12) _) 0 = _
@@ -268,5 +269,19 @@ theorem prepare {os : OS} {l : Load os.profile} {input : Input} (h : Entry os l 
   · intro a w
     change m2.canWrite a w = s.mem.canWrite a w
     simp [m2, m1]
+  · intro a away
+    have out : ∀ i < 16, a ≠ address addr i := by
+      intro i hi eq
+      unfold addr at eq
+      rw [address_assoc] at eq
+      apply away
+      rw [eq]
+      exact addressIn h.geometry.listValid (i:=k.actionOffset+i) (by change _ < k.extent;omega)
+    change m2.cells a = s.mem.cells a
+    refine (cellsOther m1 (address addr 8) _ a ?_).trans
+      (cellsOther s.mem addr _ a (fun i hi => out i (by omega)))
+    intro i hi
+    rw [address_assoc]
+    exact out _ (by omega)
 
 end Quic.Action.ARM64

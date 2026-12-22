@@ -32,9 +32,9 @@ theorem allPerm64 (m : Memory) (p v q : Address) (test : Option Perm → Bool) (
 @[simp] theorem canExec64 (m : Memory) (p v q : Address) (n : Nat) :
     (m.write64 p v).canExec q n = m.canExec q n := allPerm64 m p v q _ n
 
-theorem read8Other (m : Memory) (p v q : Address)
+theorem cellsOther (m : Memory) (p v q : Address)
     (apart : ∀ j < 8, q ≠ address p j) :
-    (m.write64 p v).read8 q = m.read8 q := by
+    (m.write64 p v).cells q = m.cells q := by
   have h0 : q ≠ p := by simpa [address] using apart 0 (by decide)
   have h1 : q ≠ p + 1#64 := apart 1 (by decide)
   have h2 : q ≠ p + 2#64 := apart 2 (by decide)
@@ -43,7 +43,12 @@ theorem read8Other (m : Memory) (p v q : Address)
   have h5 : q ≠ p + 5#64 := apart 5 (by decide)
   have h6 : q ≠ p + 6#64 := apart 6 (by decide)
   have h7 : q ≠ p + 7#64 := apart 7 (by decide)
-  simp [Memory.write64, Memory.read8, Memory.write8, h0, h1, h2, h3, h4, h5, h6, h7]
+  simp [Memory.write64, Memory.write8, h0, h1, h2, h3, h4, h5, h6, h7]
+
+theorem read8Other (m : Memory) (p v q : Address)
+    (apart : ∀ j < 8, q ≠ address p j) :
+    (m.write64 p v).read8 q = m.read8 q := by
+  simp only [Memory.read8,cellsOther m p v q apart]
 
 theorem read8Same (m : Memory) (p v : Address) (i : Nat) (hi : i < 8) :
     (m.write64 p v).read8 (address p i) = byte v.toNat i := by

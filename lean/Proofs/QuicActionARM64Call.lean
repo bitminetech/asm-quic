@@ -95,7 +95,9 @@ theorem commit {os : OS} {l : Load os.profile} {input : Input} {head post : Stat
     (bytes : post.mem.read8 = withPayload input.cpu.mem.read8 (key (os := os) l input) (currentKind input)) :
     ∃ t, Walk l.actualEntry (continuation l) (tailTrace (key (os := os) l input)) post t ∧
       reg t 0 = 0 ∧ Completed (key (os := os) l input) (currentKind input) input.cpu.mem.read8 t.mem.read8 ∧
-      (registered os).abi l input t ∧ WordStores input.cpu.mem t.mem := by
+      (registered os).abi l input t ∧ WordStores input.cpu.mem t.mem ∧
+      (∀ a, ¬ (key (os:=os) l input).list.Contains a → ¬ (key (os:=os) l input).result.Contains a →
+        t.mem.cells a = post.mem.cells a) := by
   let k := key (os := os) l input
   let b := l.actualEntry
   let c := BitVec.ofNat 64 (k.count + k.requested)
@@ -145,7 +147,7 @@ theorem commit {os : OS} {l : Load os.profile} {input : Input} {head post : Stat
     rw [read_writeOther (by decide : (30 : BitVec 5) ≠ 0)]
     exact lrPost
   have e22 := stepRet (i := ⟨22, by decide⟩) rfl sc r22 rfl lr22
-  refine ⟨result, e19.append (e20.append (e21.append e22)), ?_, ?_, ⟨rfl, ready.alive, ?_⟩, ?_⟩
+  refine ⟨result, e19.append (e20.append (e21.append e22)), ?_, ?_, ⟨rfl, ready.alive, ?_⟩, ?_, ?_⟩
   · exact read_writeSame (by decide : (0 : BitVec 5) ≠ 31)
   · have sValid : (Region.mk countAddress 8).Valid := (subRegion h.geometry.listValid cFit (by decide)).1
     have tValid : (Region.mk k.output 8).Valid := h.geometry.resultValid
@@ -165,29 +167,55 @@ theorem commit {os : OS} {l : Load os.profile} {input : Input} {head post : Stat
     exact frameTrans abi late
   · exact (prep.stores.trans clearFrame.stores).trans
       ((WordStores.write post.mem countAddress c).trans (.write m1 k.output o))
+  · intro a away other
+    change m2.cells a = post.mem.cells a
+    refine (cellsOther m1 k.output o a ?_).trans (cellsOther post.mem countAddress c a ?_)
+    · intro i hi eq
+      apply other
+      rw [eq]
+      exact addressIn h.geometry.resultValid hi
+    · intro i hi eq
+      unfold countAddress at eq
+      rw [address_assoc] at eq
+      apply away
+      rw [eq]
+      exact addressIn h.geometry.listValid (i:=16+i) (by change _ < k.extent;omega)
 
-theorem reachedWithStores {os : OS} {l : Load os.profile} {s : Input} (h : Entry os l s) :
+theorem reachedWithCells {os : OS} {l : Load os.profile} {s : Input} (h : Entry os l s) :
     ∃ t, Executes l.actualEntry (continuation l) (traceAt (key (os := os) l s)) s.cpu t ∧
       reg t 0 = status ((key (os := os) l s).commit (currentKind s)) ∧
       Completed (key (os := os) l s) (currentKind s) s.cpu.mem.read8 t.mem.read8 ∧
-      (registered os).abi l s t ∧ WordStores s.cpu.mem t.mem := by
+      (registered os).abi l s t ∧ WordStores s.cpu.mem t.mem ∧
+      (∀ a, ¬ (key (os:=os) l s).list.Contains a → ¬ (key (os:=os) l s).result.Contains a →
+        t.mem.cells a = s.cpu.mem.cells a) := by
   let k := key (os := os) l s
   by_cases fits : k.fits
   · have first := begin h
     dsimp only at first
     rw [if_pos fits] at first
     obtain ⟨head, header, prep⟩ := prepare h fits
-    obtain ⟨post, runLoop, atEnd, ready, frame, permissions, clear⟩ :=
+    obtain ⟨post, runLoop, atEnd, ready, frame, permissions, clear, kept⟩ :=
       loop (openScope h) prep.ready (CanClear.prepared h fits prep) prep.pc prep.payloadPtr prep.loopCount
     have finalBytes : post.mem.read8 = withPayload s.cpu.mem.read8 k (currentKind s) := by
       rw [clear, prep.bytes, payloadLength h.geometry]
       rfl
-    obtain ⟨t, writes, stat, output, abi, stores⟩ :=
+    obtain ⟨t, writes, stat, output, abi, stores, cells⟩ :=
       commit h prep fits frame ready atEnd permissions finalBytes
     have ok : k.commit (currentKind s) = some ⟨k.count + k.requested, k.actionOffset, k.requestValue (currentKind s)⟩ :=
       append_eq_some fits
     have refStatus : status (k.commit (currentKind s)) = 0 := by rw [ok]; rfl
-    refine ⟨t, ?_, stat.trans refStatus.symm, output, abi, stores⟩
+    refine ⟨t, ?_, stat.trans refStatus.symm, output, abi, stores, ?_⟩
+    rotate_left
+    · intro a away other
+      refine (cells a away other).trans ((kept a ?_).trans (prep.cells a away))
+      intro i hi eq
+      rw [address_assoc] at eq
+      apply away
+      rw [eq]
+      have side : k.actionOffset + k.requested ≤ k.extent := fits
+      have len : 8 * payloadWords k = k.requested - 16 := payloadLength h.geometry
+      change i < 8 * payloadWords k at hi
+      exact addressIn h.geometry.listValid (i:=k.actionOffset+16+i) (by change _ < k.extent;omega)
     have walk := first.append (header.append (runLoop.append writes))
     have traceEq : traceAt k = beginTrace k ++
         (headTrace k ++ (loopTrace k.entry (address k.actions (k.actionOffset+16)) (payloadWords k) ++ tailTrace k)) := by
@@ -197,9 +225,17 @@ theorem reachedWithStores {os : OS} {l : Load os.profile} {s : Input} (h : Entry
   · obtain ⟨t, run, stat, mem, abi⟩ := returnFailure h fits
     have nope : k.commit (currentKind s) = none := append_eq_none (Nat.lt_of_not_ge fits)
     have refStatus : status (k.commit (currentKind s)) = 1 := by rw [nope]; rfl
-    refine ⟨t, run, stat.trans refStatus.symm, ?_, abi, by rw [mem];exact .refl _⟩
+    refine ⟨t, run, stat.trans refStatus.symm, ?_, abi, by rw [mem];exact .refl _, by rw [mem];intros;rfl⟩
     rw [mem]
     exact unchangedCompleted fits _
+
+theorem reachedWithStores {os : OS} {l : Load os.profile} {s : Input} (h : Entry os l s) :
+    ∃ t, Executes l.actualEntry (continuation l) (traceAt (key (os := os) l s)) s.cpu t ∧
+      reg t 0 = status ((key (os := os) l s).commit (currentKind s)) ∧
+      Completed (key (os := os) l s) (currentKind s) s.cpu.mem.read8 t.mem.read8 ∧
+      (registered os).abi l s t ∧ WordStores s.cpu.mem t.mem := by
+  obtain ⟨t,run,stat,out,abi,stores,_⟩ := reachedWithCells h
+  exact ⟨t,run,stat,out,abi,stores⟩
 
 theorem reached {os : OS} {l : Load os.profile} {s : Input} (h : Entry os l s) :
     ∃ t, Executes l.actualEntry (continuation l) (traceAt (key (os := os) l s)) s.cpu t ∧

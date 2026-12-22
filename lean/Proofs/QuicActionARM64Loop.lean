@@ -140,10 +140,11 @@ theorem loop {base target pointer : Address} {n : Nat} {s : State}
     ∃ t, Walk base target (loopTrace base pointer n) s t ∧ t.pc = site base 19 ∧
       Ready base t ∧ LoopFrame s t ∧
       (∀ a w, t.mem.canWrite a w = s.mem.canWrite a w) ∧
-      t.mem.read8 = clear s.mem.read8 pointer (8*n) := by
+      t.mem.read8 = clear s.mem.read8 pointer (8*n) ∧
+      (∀ a, (∀ i < 8*n, a ≠ address pointer i) → t.mem.cells a = s.mem.cells a) := by
   induction n generalizing s pointer with
   | zero =>
-    exact ⟨s, .done _, pc, r, .refl s, fun _ _ => rfl, by simp [clearZero]⟩
+    exact ⟨s, .done _, pc, r, .refl s, fun _ _ => rfl, by simp [clearZero], fun _ _ => rfl⟩
   | succ n ih =>
     let u := loopState base pointer n s
     have first := loopUpdate scope r c (by simpa using pc) ptr count
@@ -176,9 +177,16 @@ theorem loop {base target pointer : Address} {n : Nat} {s : State}
       simp only [u, loopState, regPlace]
       change reg (((s.setMem _).writeReg64 (g 14) _).writeReg64 (g 12) _) 12 = _
       exact read_writeSame (by decide : (12 : BitVec 5) ≠ 31)
-    obtain ⟨t, tail, pc', ready, frame, permits, read⟩ := ih ur uc rfl up un
+    obtain ⟨t, tail, pc', ready, frame, permits, read, cells⟩ := ih ur uc rfl up un
     refine ⟨t, first.append tail, pc', ready, (loopUpdateFrame _ _ _ _).trans frame,
-      fun a w => (permits a w).trans (canWrite64 _ _ _ _ _), ?_⟩
+      fun a w => (permits a w).trans (canWrite64 _ _ _ _ _), ?_, ?_⟩
+    case refine_2 =>
+      intro a away
+      have rest : ∀ i < 8*n, a ≠ address (address pointer 8) i := by
+        intro i hi
+        rw [address_assoc]
+        exact away _ (by omega)
+      exact (cells a rest).trans (cellsOther s.mem pointer 0 a (fun i hi => away i (by omega)))
     rw [read]
     change clear (s.mem.write64 pointer 0).read8 _ _ = _
     have valid : (Region.mk pointer 8).Valid := by
