@@ -597,18 +597,36 @@ Derives the application traffic secrets and the 1-RTT keys once the server Finis
 quic_app_keys()
 ```
 
+### Caller must
+
+- Supply a connection with role 0 or 1 and a disjoint TLS block containing the 32-byte master secret and a valid transcript through the server Finished.
+- Keep the transcript length at most 7,440 bytes. Reserve the writable regions listed below and the private stack. Exclude concurrent writes to inputs and concurrent access to outputs and scratch space.
+- Treat addresses, role and transcript length as public. Protect the secret material, scratch registers and residual stack contents.
+- Meet the [platform entry conditions](../formal/quic-app-keys.md).
+
 ### Function does
 
-- Keeps the two secrets in the connection for key updates.
-- Installs the 1-RTT keys for our role.
+- Writes the transcript digest at TLS offset 616 and the client and server application traffic secrets at connection offsets 1832 and 1864.
+- Sets bits 0 and 1 of the flags word at connection offset 1336. Installs the receive and transmit keys at offsets 1608 and 1656 in role order.
+- Writes the next receive keys at offset 1896, retaining the current receive header protection key.
 
 ### Function never
 
-- Makes an OS call.
+- Writes outside these outputs and the private stack.
+- Makes an OS call, invokes a callback or leaves pending work.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The wrapper uses 96 bytes on x86-64 including the return address, 96 bytes on ARM64 and 112 bytes on RISC-V.
+- Including callees, the stack bounds are 1,808 bytes on x86-64, 1,776 bytes on ARM64 and 1,936 bytes on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicAppKeys.lean) derives both application traffic secrets and computes the current and next key material.
+
+### Proofs
+
+- The [`equal` claim](../formal/quic-app-keys.md) covers the linked wrapper and all four calls. Its expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicAppKeysX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicAppKeysARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicAppKeysRISCV64Registered.lean).
 
 ### ABI
 

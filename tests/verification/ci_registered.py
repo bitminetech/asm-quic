@@ -193,6 +193,7 @@ REGISTERED = {
     "DeriveKeys": (nested, "packet-protection", False),
     "InstallKeys": (nested, "tls", False),
     "NextRxKeys": (nested, "tls", False),
+    "AppKeys": (nested, "tls", False),
     "SendVN": (nested, "packets", False),
     "MessageHash": (nested, "tls", False),
     "FrameAck": (nested, "packets", False),
