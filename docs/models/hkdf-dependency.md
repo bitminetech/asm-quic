@@ -52,3 +52,17 @@ The caller must establish the entry conditions and connect each trace
 to its platform. For Linux RISC-V this includes proving that the Sail
 machine retires each instruction with ordinary RAM. The Expand image
 and its decoder checks alone do not establish its functional result.
+
+## Expand execution
+
+The HKDF-Expand files under [the imported proofs](../../lean/Proofs/AsmCrypto/HKDFSHA256)
+use the same asm-crypto revision and six linked images as Extract. The port
+keeps the serial execution, memory and public-trace arguments. QUIC supplies
+the caller, ABI and platform conditions. The upstream scheduling and
+top-level registration layers are outside this dependency.
+
+The paired execution proofs return both output postconditions together
+with a shared trace and an instruction bound. They account for the actual
+number of digest blocks, including the empty result. The bound consists
+of setup, one per-block allowance for each iteration, and the final return.
+The x86-64, ARM64 and RISC-V proofs use their respective decoded loops.
