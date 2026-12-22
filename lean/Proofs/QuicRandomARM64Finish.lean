@@ -1,3 +1,4 @@
+import Expected.QuicRandomARM64Caller
 import Proofs.QuicRandomARM64Restore
 namespace Quic.Random.ARM64
 open Arm64 Quic.Baseline
@@ -57,12 +58,18 @@ theorem exitPath (e : Entry base delta s) (h : Head base s off 0 t) :
   obtain ⟨out,r,post⟩ := restorePath e back
   exact ⟨out,(p.trans q).trans r,post⟩
 
-theorem finish {log} (e : Entry base delta s)
+theorem CallRun.toRun {before body after} (h : CallRun base delta s before body after t) :
+    Run base delta s before body after := by
+  obtain ⟨a,b,p,n,r,k,q,l,pc,u,v,regs,_,rest⟩ := h
+  exact ⟨a,b,t,p,n,r,k,q,l,pc,u,v,regs,rest⟩
+
+theorem finishCall {log} (e : Entry base delta s)
     (run : (model base delta s).Result 0 (size s) (start base s) log t) :
-    Run base delta s (prefixLog base s.sp) log (endLog base s) := by
+    ∃ u, CallRun base delta s (prefixLog base s.sp) log (endLog base s) u := by
   have h : Head base s (0+size s) 0 t := run.done
   obtain ⟨out,r,mem,sp,pc,live,regs⟩ := exitPath e h
-  refine ⟨_,_,_,prefixPath e,rfl,run.run,run.rounds,r,rfl,pc,live,sp,regs,?_⟩
+  refine ⟨out,_,_,prefixPath e,rfl,run.run,run.rounds,r,rfl,pc,live,sp,regs,?_,?_⟩
+  · rw [mem];exact h.stable.keep
   rw [mem]
   refine ⟨?_,fun _ hp => h.stable.clearRead e hp⟩
   have count := run.counter
@@ -70,20 +77,22 @@ theorem finish {log} (e : Entry base delta s)
   simp only [Loop.segment,model,Nat.zero_add,startCount e] at count bytes
   exact ⟨bytes,count,h.stable.keyBytes e⟩
 
-theorem complete (e : Entry base delta s) (f : Entry base delta t) (pub : Public s t)
+theorem completeCall (e : Entry base delta s) (f : Entry base delta t) (pub : Public s t)
     (step : ∀ off n a b, 0 < n → Head base s off n a → Head base t off n b →
       ∃ ev x y, (model base delta s).One off n a ev x ∧ (model base delta t).One off n b ev y) :
-    ∃ before body after, Run base delta s before body after ∧ Run base delta t before body after := by
+    ∃ before body after u v, CallRun base delta s before body after u ∧ CallRun base delta t before body after v := by
   have sizeEq := pub.2.2.2.1
   have right := startHead f
   rw [← sizeEq] at right
   obtain ⟨log,x,y,h,k⟩ := Loop.paired (m:=model base delta s) (l:=model base delta t)
     (off:=0) (n:=size s) (s:=start base s) (t:=start base t) step (startHead e) right
-  refine ⟨_,_,_,finish e h,?_⟩
+  obtain ⟨u,left⟩ := finishCall e h
   rw [sizeEq] at k
+  obtain ⟨v,right'⟩ := finishCall f k
+  refine ⟨_,_,_,u,v,left,?_⟩
   unfold endLog stack
   rw [pub.1]
-  exact finish f k
+  exact right'
 
-#print axioms complete
+#print axioms completeCall
 end Quic.Random.ARM64

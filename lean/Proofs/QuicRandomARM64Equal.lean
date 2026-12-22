@@ -62,9 +62,9 @@ theorem makeOne {ev : Round} (run : Pass base delta t ev v)
     UInt8.ofBitVec (v.mem.read8 (offset (offset (dst s) off) i))
   rw [plus]
 
-theorem equal (base delta : Address) : EqualAt base delta := by
+theorem pairedCall (base delta : Address) : Calls base delta := by
   intro s t e f pub
-  apply complete e f pub
+  apply completeCall e f pub
   intro off n a b pos sa tb
   obtain ⟨x,p,h⟩ := enter e sa pos
   obtain ⟨y,q,g⟩ := enter f tb pos
@@ -74,5 +74,11 @@ theorem equal (base delta : Address) : EqualAt base delta := by
   rw [← roundPublic pub] at z
   exact ⟨_,_,_,makeOne r hu eu,makeOne z hv ev⟩
 
+theorem equal (base delta : Address) : EqualAt base delta := by
+  intro s t e f pub
+  obtain ⟨before,body,after,u,v,left,right⟩ := pairedCall base delta s t e f pub
+  exact ⟨before,body,after,left.toRun,right.toRun⟩
+
+#print axioms pairedCall
 #print axioms equal
 end Quic.Random.ARM64

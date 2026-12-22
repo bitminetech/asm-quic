@@ -24,7 +24,7 @@ def popLog (base sp : Val) : List Event :=
 theorem restorePath (e : Entry win base s) (h : Back win base s t) :
     ∃ v, Path base t (popLog base s.regs.rsp) v ∧ v.mem = t.mem ∧
       v.regs.rsp = s.regs.rsp + 8 ∧ v.rip = returnPC s ∧ v.ms = none ∧
-      nonvolatile v = nonvolatile s := by
+      nonvolatile v = nonvolatile s ∧ v.flags.df = t.flags.df := by
   have first := single245 (s:=t) h.code h.pc h.live
   let t0 := op245 t
   have sp0 : t0.regs.rsp = s.regs.rsp - 48 := by
@@ -113,7 +113,7 @@ theorem restorePath (e : Entry win base s) (h : Back win base s t) :
   unfold observe at last
   rw [pc6,sp6] at last
   exact ⟨v,first.trans (h0.trans (h1.trans (h2.trans (h3.trans (h4.trans (h5.trans last)))))),
-    rfl,rfl,rfl,h.live,rfl⟩
+    rfl,rfl,rfl,h.live,rfl,rfl⟩
 
 #print axioms restorePath
 end Quic.Random.X86_64
