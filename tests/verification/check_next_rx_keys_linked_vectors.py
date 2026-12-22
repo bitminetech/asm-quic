@@ -56,7 +56,7 @@ def main():
         "riscv64": "ab8dd9b8b321d753bda32735bdd89ddaa7c7cfc9b3f724ce1764183460c76dea",
     }[isa]
     for symbol, sizes, expected, pad in (
-        ("quic_next_rx_keys", (125, 140, 134), next_rx, b""),
+        ("quic_next_rx_keys", (125, 140, 134), next_rx, b"\x13\0"),
         ("quic_derive_keys", (147, 164, 142), wrapper_pin, b"\x01\0"),
         ("quic_expand_label", (530, 568, 552), pin, b"\x13\0"),
         ("quic_copy", (11, 56, 50), IMAGE_DIGEST[isa], b"\x01\0"),
