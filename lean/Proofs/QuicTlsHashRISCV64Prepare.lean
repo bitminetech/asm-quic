@@ -118,7 +118,7 @@ def cpu (p : Placement) (base : Addr) (m : Machine) (perm : Rights) : CPU :=
 theorem matched (e : Entry p base m perm) :
     Match (scope p base m) (start p base m) (cpu p base m perm) := by
   have f := prefix_allowed (entered_frame e.toEntryConditions)
-  refine ⟨⟨read_put _ _ _,?_⟩,fun _ => rfl,⟨⟨?_,f.1.tags,f.1.effects,f.1.cycles,f.1.nondeterminism⟩,f.2⟩⟩
+  refine ⟨⟨read_put _ _ _,?_⟩,fun _ => rfl,⟨⟨⟨?_,f.1.tags,f.1.effects,f.1.cycles,f.1.nondeterminism⟩,f.1.retains⟩,f.2⟩⟩
   · intro r
     obtain ⟨v,hv⟩ := initialized_gpr (ready e) r
     by_cases zero : r = 0

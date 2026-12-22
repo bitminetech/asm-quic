@@ -136,9 +136,9 @@ theorem saved (before : RegistersAgree m s) (after : RegistersAgree t out)
     exact congrArg some (r.untouched 27 (by decide))
 
 theorem kept (before : RegistersAgree m s) (after : RegistersAgree t out)
-    {msg : Crypto.Reference.ByteList} (r : CallResult s out msg) (f : IntegerFrame m t) :
+    {msg : Crypto.Reference.ByteList} (r : CallResult s out msg) (f : Resident m t) :
     Kept m t := by
-  refine ⟨?_,f.tags,f.effects,f.cycles,f.choices⟩
+  refine ⟨?_,f.tags,f.effects,f.cycles,f.choices,f.retains⟩
   intro a ha
   by_cases sys : IsSystemRegister a
   · exact f.system a sys

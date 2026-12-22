@@ -1,3 +1,4 @@
+import Proofs.RISCV64Resident
 import Expected.QuicTlsHashRISCV64Platform
 import Proofs.AsmCrypto.RISCV64.SailFullCall
 import Proofs.QuicTlsHashRISCV64Trace
@@ -26,18 +27,21 @@ theorem Mirror.read {v : Crypto.RISCV64.Memory} (h : Mirror p m v) (a : Addr) (n
   | n+2 =>
     rw [mappedBytes,readValue,Mirror.read h _ (n+1),h]; rfl
 
-theorem changeRAM (u : Machine) (a : Addr) (v : BitVec 8) : IntegerFrame u (patchRAM u a v) :=
-  ⟨fun _ _ => rfl,rfl,rfl,rfl,rfl⟩
+theorem Resident.trans {u v : Machine} (f : Resident m u) (g : Resident u v) : Resident m v :=
+  ⟨f.toIntegerFrame.trans g.toIntegerFrame,f.retains.trans g.retains⟩
+
+theorem changeRAM (u : Machine) (a : Addr) (v : BitVec 8) : Resident u (patchRAM u a v) :=
+  ⟨⟨fun _ _ => rfl,rfl,rfl,rfl,rfl⟩,RetainsRAM.patchByte _ _ _⟩
 
 theorem patch_frame (P : Platform q) (v : Crypto.RISCV64.Memory) (m : Machine)
     (same : Mirror q.mapping m v) (xs : List (Nat × BitVec 8))
     (allowed : ∀ e ∈ xs, q.write (BitVec.ofNat 64 e.1)) :
     Mirror q.mapping (patchBytes q.mapping m xs) (writeByteList v xs) ∧
-    IntegerFrame m (patchBytes q.mapping m xs) ∧ (patchBytes q.mapping m xs).regs = m.regs ∧
+    Resident m (patchBytes q.mapping m xs) ∧ (patchBytes q.mapping m xs).regs = m.regs ∧
     ∀ i, (∀ e ∈ xs, (q.mapping.physical (BitVec.ofNat 64 e.1)).toNat ≠ i) →
       (patchBytes q.mapping m xs).mem[i]? = m.mem[i]? := by
   induction xs generalizing v m with
-  | nil => exact ⟨same,⟨fun _ _ => rfl,rfl,rfl,rfl,rfl⟩,rfl,fun _ _ => rfl⟩
+  | nil => exact ⟨same,⟨⟨fun _ _ => rfl,rfl,rfl,rfl,rfl⟩,.refl _⟩,rfl,fun _ _ => rfl⟩
   | cons e xs ih =>
     let a := BitVec.ofNat 64 e.1
     let u := patchRAM m (q.mapping.physical a) e.2

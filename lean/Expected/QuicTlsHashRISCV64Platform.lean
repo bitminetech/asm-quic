@@ -37,8 +37,14 @@ structure Scope where
   code : Addr
   outside : Nat → Prop
 
+/-- A store may replace a resident byte or allocate a new one. Sail raises
+OutOfMemoryRange on missing bytes, so access grants range over states
+that retain every byte backed at entry. -/
+structure Resident (m u : Machine) : Prop extends IntegerFrame m u where
+  retains : RetainsRAM m u
+
 def Scope.live (q : Scope) (m : Machine) : Prop :=
-  IntegerFrame q.initial m ∧ ∀ i, q.outside i → m.mem[i]? = q.initial.mem[i]?
+  Resident q.initial m ∧ ∀ i, q.outside i → m.mem[i]? = q.initial.mem[i]?
 
 def Span (f : Addr → Prop) (a : Addr) (n : Nat) : Prop :=
   ∀ i < n, f (a + BitVec.ofNat 64 i)

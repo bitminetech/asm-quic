@@ -1,3 +1,4 @@
+import Proofs.RISCV64Resident
 import Expected.QuicTlsHashRISCV64Trace
 import Proofs.QuicTlsHashRISCV64Decode
 
@@ -7,11 +8,12 @@ open Quic.RISCV64.LinuxRAM
 variable {profile : LinkProfile}
 
 theorem Kept.refl (s : RAMMachine) : Kept s s :=
-  ⟨fun _ _ => rfl, rfl, rfl, rfl, rfl⟩
+  ⟨fun _ _ => rfl, rfl, rfl, rfl, rfl, .refl _⟩
 
 theorem Kept.trans {s t u : RAMMachine} (a : Kept s t) (b : Kept t u) : Kept s u :=
   ⟨fun r h => (b.registers r h).trans (a.registers r h), b.tags.trans a.tags,
-    b.effects.trans a.effects, b.cycles.trans a.cycles, b.nondeterminism.trans a.nondeterminism⟩
+    b.effects.trans a.effects, b.cycles.trans a.cycles, b.nondeterminism.trans a.nondeterminism,
+    a.retains.trans b.retains⟩
 
 theorem frame_refl (s : RAMMachine) (writes : Nat → Prop) : Frame s s writes :=
   ⟨Kept.refl s, fun _ _ => rfl⟩
@@ -22,7 +24,7 @@ theorem frame_trans {s t u : RAMMachine} {writes : Nat → Prop}
 
 theorem frame_put {s t : RAMMachine} {writes : Nat → Prop} (h : Frame s t writes)
     (r : Register) (v : RegisterType r) (can : volatile r = true) : Frame s (put t r v) writes := by
-  refine ⟨h.1.trans ⟨?_, rfl, rfl, rfl, rfl⟩, h.2⟩
+  refine ⟨h.1.trans ⟨?_, rfl, rfl, rfl, rfl, fun _ h => h⟩, h.2⟩
   intro q hq
   apply read_put_other
   intro eq

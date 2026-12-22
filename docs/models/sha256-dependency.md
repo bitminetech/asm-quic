@@ -39,3 +39,19 @@ initial ABI, memory and placement facts from each caller. The [QUIC wrapper](../
 establishes the caller facts and binds both symbol images. Its Linux RISC-V
 proof uses the scalar execution and register lemmas with user-mode memory
 handlers. The original machine-mode board profile remains separate.
+
+## RISC-V RAM residency
+
+The Linux caller supplies backing RAM for all bytes the invocation can read,
+including writable stack slots. Their initial values may be arbitrary.
+Sail's `readByte` raises `OutOfMemoryRange` on an absent byte. The byte
+projection's default value does not grant permission to read a missing byte.
+
+The [caller frame](../../lean/Models/QuicTlsHashRISCV64.lean) and
+[nested SHA frame](../../lean/Expected/QuicTlsHashRISCV64Platform.lean)
+both carry [RetainsRAM](../../lean/Models/RISCV64Resident.lean).
+Each register step preserves memory. Each store inserts or replaces bytes
+and preserves the presence of every previously mapped byte. The proofs
+compose this property across calls, so the platform supplies access grants
+only for states that preserve backing RAM and satisfy the frame conditions.
+This applies to the TLS hash, message hash, reseed, random and peer ID proofs.

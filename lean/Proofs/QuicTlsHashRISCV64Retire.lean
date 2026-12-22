@@ -20,7 +20,7 @@ theorem keep (P : Platform q) {u : Machine} (h : Match q m s)
     (sys : IntegerFrame m u) (mem : u.mem = m.mem) (t : CPU)
     (regs : RegistersAgree u t) (same : t.mem = s.mem) :
     Match q u t ∧ Frame q m u := by
-  have f : Frame q m u := ⟨sys,fun i _ => by rw [mem]⟩
+  have f : Frame q m u := ⟨⟨sys,fun i hi => by rw [mem];exact hi⟩,fun i _ => by rw [mem]⟩
   refine ⟨⟨regs,?_,f.live P h.live⟩,f⟩
   intro a
   rw [same]
@@ -103,8 +103,8 @@ theorem represented_retires {m : Machine} {s : CPU} {i : instruction} {op : Op} 
       have target : u.regs.get? .nextPC = some pc := by rw [same]; exact lookup_setNextPC _ _
       have regs := nview.regs.of_regs_eq same
       have f : Frame q m (setPC u pc) := Frame.trans
-        (Frame.trans (show Frame q m n from ⟨IntegerFrame.setNextPC m pc,fun _ _ => rfl⟩) frame)
-        ⟨IntegerFrame.setPC u pc,fun _ _ => rfl⟩
+        (Frame.trans (show Frame q m n from ⟨⟨IntegerFrame.setNextPC m pc,fun _ h => h⟩,fun _ _ => rfl⟩) frame)
+        ⟨⟨IntegerFrame.setPC u pc,fun _ h => h⟩,fun _ _ => rfl⟩
       have finalRegs := regs.setPC pc
       refine ⟨⟨setPC u pc,run_retireScalar m u s view.regs bytes ins pc run target,
         ⟨⟨finalRegs.pc,finalRegs.gprs⟩,mir,f.live P view.live⟩,f⟩, noRedirect_of_success run⟩

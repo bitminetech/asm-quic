@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Models.RISCV64WordRAM
 import EthLib.Cryptography.Hash.Sha256
 
@@ -166,6 +167,7 @@ structure Kept (s t : RAMMachine) : Prop where
   effects : t.sailOutput = s.sailOutput
   cycles : t.cycleCount = s.cycleCount
   nondeterminism : t.choiceState = s.choiceState
+  retains : RetainsRAM s t
 
 def owns (p : Placement) (addr : Address) (n : Nat) (i : Nat) : Prop :=
   ∃ j < n, (p.physical (addr + BitVec.ofNat 64 j)).toNat = i

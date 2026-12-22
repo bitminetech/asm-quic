@@ -107,7 +107,7 @@ theorem At.store (h : At p base s t off) (e : Entry p base s perm) (site : Certi
         induction xs generalizing z with
         | nil => exact Kept.refl _
         | cons i rest ih => exact Kept.trans (t:=patchRAM z (p.physical a + BitVec.ofNat 64 i)
-            ((d >>> (8 * i)).setWidth 8)) ⟨fun _ _ => rfl,rfl,rfl,rfl,rfl⟩ (ih _)
+            ((d >>> (8 * i)).setWidth 8)) ⟨fun _ _ => rfl,rfl,rfl,rfl,rfl,RetainsRAM.patchByte _ _ _⟩ (ih _)
       exact aux _ _
     · intro idx sep
       apply patch_outside

@@ -45,7 +45,7 @@ structure Match (q : Scope) (m : Machine) (s : CPU) : Prop where
   live : q.live m
 
 def Frame (q : Scope) (m u : Machine) : Prop :=
-  IntegerFrame m u ∧ ∀ i, (∀ a, q.write a → (q.mapping.physical a).toNat ≠ i) → u.mem[i]? = m.mem[i]?
+  Resident m u ∧ ∀ i, (∀ a, q.write a → (q.mapping.physical a).toNat ≠ i) → u.mem[i]? = m.mem[i]?
 
 theorem Frame.trans {u v : Machine} (a : Frame q m u) (b : Frame q u v) : Frame q m v :=
   ⟨a.1.trans b.1, fun i h => (b.2 i h).trans (a.2 i h)⟩
@@ -54,7 +54,7 @@ theorem Frame.live {u : Machine} (P : Platform q) (same : Frame q m u) (start : 
   ⟨start.1.trans same.1, fun i h => (same.2 i (fun a w eq => P.writable a w (eq.symm ▸ h))).trans (start.2 i h)⟩
 
 theorem Match.next (v : Match q m s) (pc : Addr) : Match q (setNextPC m pc) s :=
-  ⟨v.regs.next pc,v.mirror,⟨v.live.1.trans (IntegerFrame.setNextPC m pc),v.live.2⟩⟩
+  ⟨v.regs.next pc,v.mirror,⟨v.live.1.trans ⟨IntegerFrame.setNextPC m pc,fun _ h => h⟩,v.live.2⟩⟩
 
 theorem effectLoad (P : Platform q) (v : Match q m s) (base dst : Crypto.RISCV64.Reg)
     (imm : BitVec 12) (w : Width) :

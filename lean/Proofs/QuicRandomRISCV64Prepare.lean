@@ -35,7 +35,7 @@ theorem count : (message p s t).bytes.size = 40 := by simp [message,dataBytes]
 
 theorem matched (h : Entered p base s z t) :
     Match (scope p base s t) t (cpu p base t perm) := by
-  refine ⟨⟨h.pc,?_⟩,fun _ => rfl,⟨⟨fun _ _ => rfl,rfl,rfl,rfl,rfl⟩,fun _ _ => rfl⟩⟩
+  refine ⟨⟨h.pc,?_⟩,fun _ => rfl,⟨⟨⟨fun _ _ => rfl,rfl,rfl,rfl,rfl⟩,fun _ h => h⟩,fun _ _ => rfl⟩⟩
   intro r
   obtain ⟨v,hv⟩ := Native.initialized_gpr h.init r
   by_cases zero : r = 0

@@ -41,7 +41,7 @@ private theorem word_kept (s : RAMMachine) (addr v : Address) : Kept s (patchWor
   induction indices generalizing s with
   | nil => exact Kept.refl s
   | cons i tail ih => exact (show Kept s (patchRAM s (addr + BitVec.ofNat 64 i)
-      ((v >>> (8 * i)).setWidth 8)) from ⟨fun _ _ => rfl, rfl, rfl, rfl, rfl⟩).trans (ih _)
+      ((v >>> (8 * i)).setWidth 8)) from ⟨fun _ _ => rfl,rfl,rfl,rfl,rfl,RetainsRAM.patchByte _ _ _⟩).trans (ih _)
 
 theorem patch_frame {p : Placement} {s t : RAMMachine} {base : Address}
     (e : EntryConditions p profile base s) (h : Frame s t (callerWrites p s)) (i : Nat) (fit : i < 13) (v : Address) :
