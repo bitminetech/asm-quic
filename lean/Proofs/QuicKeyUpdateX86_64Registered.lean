@@ -1,0 +1,39 @@
+import Expected.QuicKeyUpdateX86_64Registered
+import Proofs.QuicKeyUpdateRegistered
+import Proofs.QuicKeyUpdateX86Equal
+
+noncomputable section
+namespace Quic.KeyUpdate.X86_64
+open Quic.Baseline Quic.KeyUpdate.Registered
+open Quic.ExpandLabel.X86_64 (OS)
+set_option maxHeartbeats 3000000
+set_option maxRecDepth 20000
+
+theorem baseline (os : OS) : Equal (requirements (registered os)) := by
+  apply implement
+  · unfold PlacementOK
+    cases os <;> decide +kernel
+  · intro slide
+    have actual : Targets (registered os) (linkMap (registered os).profile) 0 := by
+      unfold Targets
+      cases os <;> decide +kernel
+    simp [Targets] at actual
+    obtain ⟨h,u,x,c,n,e⟩ := actual
+    unfold Targets
+    rw [← h,← u,← x,← c,← n,← e]
+    simp only [registered,expandPC,copyPC,nextPC,childPC,BitVec.sub_eq_add_neg]
+    all_goals repeat' first | apply And.intro | ac_rfl
+  · unfold Limits
+    cases os <;> decide +kernel
+  · intro s
+    exact ⟨rfl,rfl,rfl,rfl⟩
+  · exact equal os
+
+theorem linux_equal : LinuxExpected := baseline .linux
+#print axioms linux_equal
+theorem windows_equal : WindowsExpected := baseline .windows
+#print axioms windows_equal
+theorem macos_equal : MacosExpected := baseline .macos
+#print axioms macos_equal
+
+end Quic.KeyUpdate.X86_64

@@ -23,7 +23,7 @@ def edge (e : Edge) :=
 #eval IO.FS.writeBinFile "{target}.keyupdate" ⟨({instance}).wrapper.toArray⟩
 #eval IO.FS.writeFile "{target}.keyupdate-map" (reprStr (let m := linkMap {profile}
   (sites {profile}, m.entry.toNat, m.callers.map edge, m.calls.map edge,
-   (Quic.HkdfExtract.Registered.linkMap {profile}).copyEntry.toNat,
+   (Quic.ExpandLabel.Registered.linkMap {profile}).copyEntry.toNat,
    (Quic.ExpandLabel.Registered.linkMap {profile}).entry.toNat,
    (Quic.DeriveKeys.Registered.linkMap {profile}).entry.toNat,
    (Quic.NextRxKeys.Registered.linkMap {profile}).entry.toNat, m.literal.toNat,

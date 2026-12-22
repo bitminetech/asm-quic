@@ -770,19 +770,36 @@ Moves to the next key phase (RFC 9001 section 6).
 quic_key_update()
 ```
 
+### Caller must
+
+- Supply an eight-byte aligned connection with role and key phase each equal to 0 or 1. Both application traffic secrets, the current and next receive keys and the send header protection key must be initialized.
+- Keep the connection separate from the private stack. Reserve the writable ranges listed in the [memory contract](../../lean/Expected/QuicKeyUpdateMemory.lean) and keep them separate from code and labels.
+- Prevent concurrent access to private state. Treat the role, addresses and invocation site as public. Protect key material, scratch registers and residual stack contents.
+- Meet the [platform entry conditions](../formal/quic-key-update.md).
+
 ### Function does
 
-- Makes the current receive keys the previous ones, and the next ones current.
-- Steps the peer secret and ours on.
-- Derives our new send keys.
+- Copies the current receive keys to the previous slot and promotes the next receive keys.
+- Advances both traffic secrets with `quic ku`, derives new send keys for the local role and prepares the next receive keys for the peer. Preserves the header protection key for each direction.
+- Toggles the phase bit, sets the first packet number to the all-ones sentinel and clears the sent count.
 
 ### Function never
 
-- Makes an OS call.
+- Writes outside the connection's key and phase fields and the private stack.
+- Makes an OS call, invokes a callback or leaves pending work.
 
 ### Limits
 
 - Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Including callees, the stack bounds are 1,856 bytes on x86-64, 1,824 bytes on ARM64 and 1,984 bytes on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicKeyUpdate.lean) computes the updated secrets, four key slots and phase counters.
+
+### Proofs
+
+- The [`equal` claim](../formal/quic-key-update.md) covers all eight calls and the return. Its expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicKeyUpdateX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicKeyUpdateARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicKeyUpdateRISCV64Registered.lean).
 
 ### ABI
 
