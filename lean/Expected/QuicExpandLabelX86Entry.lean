@@ -38,6 +38,10 @@ structure Entry (os : OS) (base : Val) (s : Cpu) : Prop where
   copyEnd : (copyPC base).toNat + 11 ≤ 2^64
   copyLoaded : Quic.Copy.X86_64.HasImage (copyPC base) s.mem
   copySeparate : ∀ i < 11, free s (atByte (copyPC base) i) ∧ canonical (atByte (copyPC base) i) = true
+  bodiesFree : ∀ r ∈ Crypto.HMACSHA256.X86_64.localBodies, ∀ i < r.image.size,
+    free s (atByte (Crypto.HMACSHA256.X86_64.routineAddress (hmacPC (win os) base) r) i)
+  shaFree : ∀ i < Crypto.X86_64.image.size,
+    free s (atByte (Crypto.HMACSHA256.X86_64.shaAddress (hmacPC (win os) base)) i)
   crypto : Quic.HkdfExtract.X86_64.Images (hmacPC (win os) base) s.mem
 
 def Public (s t : Cpu) :=
