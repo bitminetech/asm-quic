@@ -410,13 +410,45 @@ quic_hkdf_extract(salt, ikm, out)
 | `ikm` | input | 32 bytes, or 0 for 32 zero bytes |
 | `out` | output | 32 bytes |
 
+### Caller must
+
+- Provide 32 readable bytes for each nonzero input and 32 writable bytes
+  aligned to eight for `out`. The input addresses may have any byte
+  alignment. The three spans may overlap.
+- Provide the [target entry conditions](../formal/quic-hkdf-extract.md),
+  including a private stack, stable code and mappings. Keep all three
+  spans separate from the stack and separate writable data from code.
+  Prevent concurrent access to the output and stack, and keep inputs stable
+  through staging.
+- Treat addresses, including nullness, the stack pointer and return site as
+  public. Keep the input bytes, prior output, derived key and stack private.
+  The TLS owner controls setup, invocation timing and use of the derived key.
+
+### Function does
+
+- Reads both inputs before writing the output. Each null argument independently
+  denotes 32 zero bytes.
+- Writes the 32 bytes of HKDF-Extract with SHA-256 to `out`, returns zero
+  and restores the core ABI registers. The private stack may retain secrets.
+
 ### Function never
 
-- Makes an OS call.
+- Writes outside the destination and private stack, invokes callbacks,
+  makes an OS call or publishes work.
 
 ### Limits
 
-- Stack of its own: 384 bytes on x86-64 (return address included), 384 bytes on ARM64, 400 bytes on RISC-V.
+- Own stack usage is 384 bytes on x86-64 including the incoming return
+  address, 384 bytes on ARM64 and 400 bytes on RISC-V.
+- Including nested calls, reserve 1,232, 1,200 and 1,312 bytes respectively.
+  The corresponding modeled instruction bounds are 21,259, 21,939 and 22,151.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicHkdfExtract.lean) uses the
+  pinned EthLib HKDF implementation.
+- The [`equal` statements](../formal/quic-hkdf-extract.md) cover linked
+  execution, the exact output, memory and ABI effects and paired traces.
 
 ### ABI
 
