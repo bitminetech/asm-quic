@@ -124,7 +124,7 @@ theorem observed_from_callee {p : Placement} {base : Address} {s t : RAMMachine}
     status.trans ((restored_keep s t base 13 .x10 (.inr rfl)).trans post.2.2.1),
     saved, mem.trans (restored_mem s t base 13), oframe⟩
 
-private theorem resumed_digest {p : Placement} {base : Address} {s t out : RAMMachine}
+theorem resumed_digest {p : Placement} {base : Address} {s t out : RAMMachine}
     (e : EntryConditions p profile base s) (post : ShaReturn p (entered (profile := profile) p s base) t) (mem : out.mem = t.mem) :
     dataBytes p out (tlsPointer s + 616) 32 = (digest p s (tlsPointer s + 704)).toList := by
   have info := post.2.2.2.2.1
