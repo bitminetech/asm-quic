@@ -56,7 +56,7 @@ theorem Loaded.next (h : Loaded q base s) (step : ProgramStep base s event t) :
     rw [step.perm]
     exact h.writes p
 
-theorem retire (P : Platform q) (F : LocalFetch q base) (v : Match q m s)
+theorem retireCrypto (P : Platform q) (F : LocalFetch q base) (v : Match q m s)
     (h : Loaded q base s) (step : ProgramStep base s event t) :
     ∃ out, Observation m out event ∧ Match q out t ∧ Frame q m out := by
   have grants := fun a ha => h.grants a (List.all_eq_true.mp step.allowed a ha)
@@ -85,7 +85,7 @@ theorem path (P : Platform q) (F : LocalFetch q base)
   | nil =>
     exact ⟨m,.nil _,v,⟨⟨⟨fun _ _ => rfl,rfl,rfl,rfl,rfl⟩,fun _ i => i⟩,fun _ _ => rfl⟩,by simp⟩
   | cons step _ ih =>
-    obtain ⟨next,head,view,same⟩ := retire P F v h step
+    obtain ⟨next,head,view,same⟩ := retireCrypto P F v h step
     obtain ⟨out,run,result,frame,rights⟩ := ih view (h.next step)
     refine ⟨out,.cons head run,result,same.trans frame,?_⟩
     intro e he
