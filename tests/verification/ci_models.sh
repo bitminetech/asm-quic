@@ -13,7 +13,6 @@ checkout_model() {
 
 case "$isa" in
     arm64)
-        checkout_model google-deepmind/code-verification arm64 b0f729accbc21a0413e7ca4e1da43fa45b5f2e1b
         ;;
     x86_64)
         checkout_model jyh/x86lean x86lean 2a32a6ec0b5ddfe625f3720ac647082830390917
@@ -24,3 +23,7 @@ case "$isa" in
         ;;
     *) echo "unknown ISA: $isa" >&2; exit 2 ;;
 esac
+
+# The shared scalar SHA-256 proof uses Arm64.Memory as its byte view on
+# all three ISAs. Each proof also imports the target's instruction model.
+checkout_model google-deepmind/code-verification arm64 b0f729accbc21a0413e7ca4e1da43fa45b5f2e1b
