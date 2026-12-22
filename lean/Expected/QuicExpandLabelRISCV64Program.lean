@@ -16,7 +16,7 @@ open Quic.Put24.Contract (Load)
 open Quic.ExpandLabel.Registered
 
 def copyOff : Nat := 2^64 - 2160
-def hmacOff : Nat := 64016
+def hmacOff : Nat := 63696
 
 def sites := rvSites ++ Quic.Copy.RISCV64.sites.map (copyOff + ·)
 
@@ -150,7 +150,7 @@ def executeLeaf (inst : instruction) : SailM ExecutionResult :=
   | .JALR (imm, src, dst) => execute_JALR imm src dst
   | _ => pure (.Illegal_Instruction ())
 
-def retire : SailM Bool :=
+def retireWrapper : SailM Bool :=
   retireFetched executeLeaf
 
 end Quic.ExpandLabel.RISCV64
