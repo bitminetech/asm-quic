@@ -1,3 +1,4 @@
+import Expected.QuicSendVNARM64Outcome
 import Proofs.QuicSendVNARM64Request
 import Proofs.QuicSendVNAction
 import Proofs.QuicActionARM64Call
@@ -17,9 +18,6 @@ open Quic.Action.Registered (address imageArm)
 
 def keyAt (base : Address) (s : State) :=
   actionKey (data s) (actionPC base) (stack s+112) (stack s+128) (stack s) (base+84)
-
-def launch (s t : State) : Quic.Action.ARM64.Input :=
-  ⟨t,(data s).extent⟩
 
 variable {l : Load os.profile}
 

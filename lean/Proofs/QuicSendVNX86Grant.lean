@@ -1,3 +1,4 @@
+import Expected.QuicSendVNX86Outcome
 import Proofs.QuicSendVNX86Request
 import Proofs.QuicSendVNAction
 import Proofs.QuicActionX86_64Equal
@@ -18,9 +19,6 @@ open Quic.Action.Registered (address imageX86)
 
 def keyAt (base : Val) (s : Cpu) :=
   actionKey (data s) (actionPC base) (spillAddress s 11) (spillAddress s 9) (spillAddress s 18) (base+74)
-
-def launch (s t : Cpu) : Quic.Action.X86_64.Input :=
-  ⟨t,(data s).extent,fun a => canonical a,fun a => canonical a,fun a => canonical a⟩
 
 variable {l : Load os.profile}
 
