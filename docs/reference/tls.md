@@ -476,13 +476,31 @@ quic_derive_secret(secret, label, label_len, out)
 | `label_len` | input | u64 |
 | `out` | output | 32 bytes |
 
+### Returns
+
+- The address immediately after the 32 output bytes, modulo 2^64.
+
+### Caller must
+
+- Supply an eight-byte-aligned TLS block of at least 8,168 bytes. Its 7,464-byte transcript ByteList at offset 704 must be valid with at most 7,440 payload bytes.
+- Provide 32 readable secret bytes, zero to 32 readable label bytes and 32 writable output bytes. An empty label may use a null pointer. The output may overlap the secret or label.
+- Keep all three spans separate from the writable 32-byte digest at TLS offset 616. Keep the private stack separate from the buffers and TLS block, and protect all code from writes.
+- Establish the [entry conditions](../formal/quic-derive-secret.md) and protect the TLS state, output and private stack from concurrent access.
+
+### Function does
+
+- Calls `quic_tls_hash` on the current transcript and stores the digest at TLS offset 616.
+- Calls `quic_expand_label` with the entry secret and label and the new digest as context. Writes exactly 32 bytes at `out`.
+
 ### Function never
 
-- Makes an OS call.
+- Writes outside the stack, digest and output.
+- Returns an error, invokes a callback, makes an OS call or retains any buffer.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The wrapper uses 96 bytes on x86-64 including the return address, 96 on ARM64 and 112 on RISC-V.
+- Including nested calls, allow 1,536 bytes on x86-64, 1,504 on ARM64 and 1,632 on RISC-V. Execution takes at most 710,000 modeled instructions.
 
 ### ABI
 
@@ -491,6 +509,14 @@ quic_derive_secret(secret, label, label_len, out)
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Registers it reads, on ARM64, x86-64, RISC-V: the TLS block in x20, rbp, s2.
 - Argument order: `secret`, `label`, `label_len`, `out`.
+
+### Reference
+
+- [Derive-Secret on the entry transcript](../../lean/Reference/QuicDeriveSecret.lean)
+
+### Proofs
+
+- [`equal` for all seven targets](../formal/quic-derive-secret.md) covers both calls, the digest and derived bytes, the preserved frame, return pointer and matching public traces.
 
 ## Function `quic_finished_mac`
 

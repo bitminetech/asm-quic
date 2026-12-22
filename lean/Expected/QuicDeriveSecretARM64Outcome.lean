@@ -40,7 +40,8 @@ structure Grants (os : OS) (base : Address) (s : State) : Prop where
   outputWrite : ∀ a, within (reg s 3) 32 a → s.mem.canWrite a 1 = true
   stackRead : Readable s.mem (bottom s) 1408
   stackWrite : ∀ i k, i+k ≤ 1408 → s.mem.canWrite (offset (bottom s) i) k = true
-  loaded : ∀ m : Memory, (∀ a, free s a → ¬region (tls s) 616 32 a → m.cells a = s.mem.cells a) →
+  loaded : ∀ m : Memory, (∀ a, m.perm a = s.mem.perm a) →
+    (∀ a, free s a → ¬region (tls s) 616 32 a → m.cells a = s.mem.cells a) →
     Images os (expandPC base) s m
 
 structure Trace where

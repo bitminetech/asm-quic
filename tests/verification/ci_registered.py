@@ -189,6 +189,7 @@ REGISTERED = {
     "PeerIDOk": (nested, "tls", False),
     "HkdfExtract": (nested, "tls", False),
     "ExpandLabel": (nested, "packet-protection", False),
+    "DeriveSecret": (nested, "tls", False),
     "SendVN": (nested, "packets", False),
     "MessageHash": (nested, "tls", False),
     "FrameAck": (nested, "packets", False),

@@ -33,7 +33,7 @@ theorem Ready.clear (r : Ready base s t u) (e : Entry base delta s)
 
 theorem Ready.entry (r : Ready base s t u) (e : Entry base delta s) (g : Grants os base s)
     (h : Resumed base s t) : Quic.ExpandLabel.ARM64.Entry os (expandPC base) u := by
-  have b := g.loaded t.mem (h.cell e)
+  have b := g.loaded t.mem h.keep.perm (h.cell e)
   have use {a : Address} (c : Quic.DeriveSecret.ARM64.clear s a) := r.clear e a c.1 c.2.2
   have read {a : Address} {n : Nat} (grant : Readable s.mem a n) : Readable u.mem a n := by
     rw [r.mem]

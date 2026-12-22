@@ -8,18 +8,22 @@ from ci_modules import digest, require
 def extract(job, isa):
     profiles = {k: v for k, v in PROFILES.items() if k.endswith("-" + isa)}
     src = job.out / "DeriveSecretMap.lean"
-    code = """import Expected.QuicDeriveSecretLinked
+    arch = {"x86_64": "X86_64", "arm64": "ARM64", "riscv64": "RISCV64"}[isa]
+    code = f"""import Expected.QuicDeriveSecret{arch}Registered
 open Quic.DeriveSecret.Registered
 def edge (e : Edge) :=
   (e.site.toNat, e.setup.map UInt8.toNat, e.call.map UInt8.toNat, e.resume.map UInt8.toNat)
 """
-    for target, profile in profiles.items():
+    for target in profiles:
+        os = "" if isa == "riscv64" else " ." + target.split("-")[0]
+        instance = f"Quic.DeriveSecret.{arch}.registered{os}"
+        profile = f"({instance}).profile"
         code += f'''
-#eval IO.FS.writeBinFile "{target}.derive" ⟨(fetchImage .{profile}).toArray⟩
-#eval IO.FS.writeFile "{target}.derive-map" (reprStr (let m := linkMap .{profile}
-  (sites .{profile}, m.entry.toNat, m.callers.map edge,
-   [( (Quic.TlsHash.Registered.linked .{profile}).entry.toNat, edge m.hash),
-    ((Quic.ExpandLabel.Registered.linkMap .{profile}).entry.toNat, edge m.expand)])))
+#eval IO.FS.writeBinFile "{target}.derive" ⟨({instance}).wrapper.toArray⟩
+#eval IO.FS.writeFile "{target}.derive-map" (reprStr (let m := linkMap {profile}
+  (sites {profile}, m.entry.toNat, m.callers.map edge,
+   [( (Quic.TlsHash.Registered.linked {profile}).entry.toNat, edge m.hash),
+    ((Quic.ExpandLabel.Registered.linkMap {profile}).entry.toNat, edge m.expand)])))
 '''
     src.write_text(code)
     job.run("lean", src)
