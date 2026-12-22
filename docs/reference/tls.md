@@ -1754,18 +1754,39 @@ Checks the peer ID the dialer named.
 quic_peer_id_ok() -> equal
 ```
 
+### Caller must
+
+- Supply an eight-byte aligned TLS block with 704 readable bytes, disjoint
+  from the call stack. The little-endian host key length at offset 312 is
+  at most 128. The expected peer ID length at offset 648 is at most 48.
+  The corresponding byte strings start at offsets 320 and 656.
+- Provide a valid core ABI return, an aligned writable stack, and readable
+  linked code and constants disjoint from the stack. Clear DF on x86-64.
+
 ### Function does
 
-- Takes the multihash of the host key: identity for a protobuf of at most 42 bytes, else SHA-256.
-- Returns 1 when it equals the peer ID of the DIAL.
+- Form the identity multihash for a key of up to 42 bytes. For longer
+  keys, prefix the SHA-256 digest with bytes `12 20` in hexadecimal.
+- Return 1 for an exact match with the supplied peer ID and 0 otherwise.
 
 ### Function never
 
-- Makes an OS call.
+- Modify the TLS block, write outside the stack or make an OS call.
+- Branch or select a memory address based on the key or peer ID bytes.
+  Both lengths are public.
 
 ### Limits
 
-- Stack of its own: 320 bytes on x86-64 (return address included), 320 bytes on ARM64, 336 bytes on RISC-V.
+- The wrapper uses 352 bytes on x86-64 including its return word, 352
+  bytes on ARM64 and 368 bytes on RISC-V. Including nested calls, provide
+  856 bytes below the x86-64 entry stack pointer plus its incoming return
+  word, 768 bytes on ARM64 and 848 bytes on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicPeerIDOk.lean) defines
+  the multihash and comparison. The [`equal` proof](../formal/quic-peer-id-ok.md)
+  covers the result, linked calls, return state and paired execution traces.
 
 ### ABI
 

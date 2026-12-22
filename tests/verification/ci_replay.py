@@ -45,6 +45,7 @@ import check_stream_tell_linked as stream_tell
 import check_conn_tell_linked as conn_tell
 import check_on_ack_linked as on_ack
 import check_tls_hash_linked as tls_hash
+import check_peer_id_ok_linked as peer_id_ok
 import check_random_linked as random_draw
 import check_reseed_linked as reseed
 import check_message_hash_linked as message_hash
@@ -729,6 +730,19 @@ IMAGES = {
         },
         "riscv64": "491d101a0bfc54d7e7576a295bc3011b3ebdca966faf0f32a546827a74d25478"
     },
+    "PeerIDOk": {
+        "x86_64": {
+            "linux": "cf704fb08482706858c489808ca1efe05126b414d33494ec69daff20cda0b98e",
+            "macos": "cf704fb08482706858c489808ca1efe05126b414d33494ec69daff20cda0b98e",
+            "windows": "206fee5da7f052ccd3d591d04e9c56b11fb28305254b2fdbe6824b323bdb96c3"
+        },
+        "arm64": {
+            "linux": "41999c935c875846e8182cdbce02c288e2fe6ea4f534a41ea9da65c8ad108a61",
+            "macos": "41999c935c875846e8182cdbce02c288e2fe6ea4f534a41ea9da65c8ad108a61",
+            "windows": "eea4ae4ab271608526340d5e230881482ba9d3404ac935bf4fc7dbf7ed54bf08"
+        },
+        "riscv64": "ce69544fc43dff4f79a3e6262a7d7dc76b50ffb7260b3582d4a63f5b264a0353"
+    },
     "Random": {
         "x86_64": {
             "linux": "d871d14f78f1646f37207c919ab57b8e86b6a74cd0bdf11dcd87fd7592b5bc6e",
@@ -1058,7 +1072,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk"):
         return f"Quic{name}{suffix}Registered"
     if name in ("FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
@@ -1145,7 +1159,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk"):
         return f"Quic{name}{suffix}Registered"
     if name == "OnStreamWrite":
         return "QuicOnStreamWrite" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1214,7 +1228,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -1415,6 +1429,16 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_copy_linked.py",
                        "tests/verification/tls_linked_core.py",
                        "docs/models/sha256-dependency.md", "platform/deps.sh"])
+    if name == "PeerIDOk":
+        inputs.extend(["tests/verification/QuicPeerIDOkReferenceVectors.lean",
+                       "tests/verification/quic_peer_id_ok_vectors.c",
+                       "tests/verification/check_peer_id_ok_linux.sh",
+                       "tests/verification/check_peer_id_ok_linked.py",
+                       "tests/verification/check_peer_id_ok_linked_vectors.py",
+                       "tests/verification/check_comparison_wrappers.py",
+                       "tests/verification/check_copy_linked.py",
+                       "tests/verification/tls_linked_core.py",
+                       "docs/models/sha256-dependency.md", "platform/deps.sh"])
     if name == "MessageHash":
         inputs.extend(["tests/verification/QuicMessageHashReferenceVectors.lean",
                        "tests/verification/quic_message_hash_vectors.c",
@@ -1596,6 +1620,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "TlsHash":
         model, registrations = tls_hash.extract(job, isa)
         placements = tls_hash.check(args, manifest, model, registrations)
+    elif name == "PeerIDOk":
+        model, registrations = peer_id_ok.extract(job, isa)
+        placements = peer_id_ok.check(args, manifest, model, registrations, prior)
     elif name == "Random":
         model, registrations = random_draw.extract(job, isa)
         placements = random_draw.check(args, manifest, model, registrations, prior)

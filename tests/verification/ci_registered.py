@@ -186,6 +186,7 @@ REGISTERED = {
     "TlsHash": (nested, "tls", False),
     "Reseed": (nested, "node", False),
     "Random": (nested, "node", False),
+    "PeerIDOk": (nested, "tls", False),
     "MessageHash": (nested, "tls", False),
     "FrameAck": (nested, "packets", False),
 }
