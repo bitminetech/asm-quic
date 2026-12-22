@@ -53,6 +53,7 @@ NAMES = {
     "KeyUpdate": ("quic_key_update", ["quic_packet_in", "quic_maybe_key_update"]),
     "NextRxKeys": ("quic_next_rx_keys", ["quic_app_keys", "quic_key_update"]),
     "InstallKeys": ("quic_install_keys", ["quic_handshake_keys", "quic_app_keys"]),
+    "InitialDerive": ("quic_initial_derive", ["quic_initial_keys", "quic_initial_install"]),
     "DeriveKeys": ("quic_derive_keys", ["quic_initial_derive"] * 2 + ["quic_install_keys"] * 2 +
                    ["quic_next_rx_keys", "quic_key_update"]),
     "DeriveSecret": ("quic_derive_secret", ["quic_handshake_keys"] * 2 + ["quic_app_keys"] * 2),
@@ -257,6 +258,8 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             symbol = "_" + symbol
     if name in ("Room", "WakeAt", "Action", "CheckEvent", "Reseed") and target.startswith("macos-"):
         callers = ["_quic_step" if c == "quic_step" else c for c in callers]
+    if name == "InitialDerive" and target.startswith("macos-"):
+        callers = ["_quic_initial_keys", "quic_initial_install"]
     if name == "Random" and target.startswith("macos-"):
         callers = ["_quic_init" if c == "quic_init" else c for c in callers]
     if name in ("OnCR", "FrameNewCid"):
@@ -345,7 +348,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             windows.append([code[a].hex() for a in span])
         encoded = json.dumps(windows, separators=(",", ":")).encode()
         require(hashlib.sha256(encoded).hexdigest() == window_hash, "caller window differs")
-    elif name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "HandshakeKeys", "OnFin", "FinMessage", "FinishedMac", "MaybeKeyUpdate", "KeyUpdate", "AppKeys", "NextRxKeys", "InstallKeys", "DeriveKeys", "DeriveSecret", "ExpandLabel", "HkdfExtract", "SendVN", "FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    elif name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "HandshakeKeys", "OnFin", "FinMessage", "FinishedMac", "MaybeKeyUpdate", "KeyUpdate", "AppKeys", "NextRxKeys", "InstallKeys", "InitialDerive", "DeriveKeys", "DeriveSecret", "ExpandLabel", "HkdfExtract", "SendVN", "FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         # Bind the entire registered continuation of each incoming call.
         require([(entry, pc, list(raw)) for _, pc, raw in calls] ==
                 [(base, pc, op) for base, pc, op, _ in reg], f"wrong {symbol} calls")
