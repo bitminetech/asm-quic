@@ -14,7 +14,7 @@ set_option maxHeartbeats 12000000
 
 open TPRead.Registered (edgeOK relocated)
 
-def window (p : Profile) (e : Edge) : Bool :=
+def edgeWindow (p : Profile) (e : Edge) : Bool :=
   let off := e.site.toNat - (linkMap p).entry.toNat
   let start := off - e.setup.length
   let finish := off + e.call.length
@@ -63,9 +63,9 @@ theorem callers (p : Profile) :
 
 theorem children (p : Profile) :
     ∀ c ∈ (linkMap p).nested, edgeOK p c.entry c.edge = true ∧
-      window p c.edge = true ∧ matchesChild p c = true := by
+      edgeWindow p c.edge = true ∧ matchesChild p c = true := by
   have h : ((linkMap p).nested.all fun c =>
-      edgeOK p c.entry c.edge && window p c.edge && matchesChild p c) = true := by
+      edgeOK p c.entry c.edge && edgeWindow p c.edge && matchesChild p c) = true := by
     cases p <;> decide +kernel
   intro c hc
   have fact := List.all_eq_true.mp h c hc
