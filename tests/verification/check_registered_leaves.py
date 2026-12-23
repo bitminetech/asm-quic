@@ -54,6 +54,7 @@ NAMES = {
     "NextRxKeys": ("quic_next_rx_keys", ["quic_app_keys", "quic_key_update"]),
     "InstallKeys": ("quic_install_keys", ["quic_handshake_keys", "quic_app_keys"]),
     "InitialInstall": ("quic_initial_install", ["quic_accept", "quic_on_retry", "quic_on_dial"]),
+    "Unprotect": ("quic_unprotect", ["quic_packet_open", "quic_try_open"]),
     "HpCore": ("quic_hp_mask", ["quic_seal", "quic_unprotect"]),
     "InitialDerive": ("quic_initial_derive", ["quic_initial_keys", "quic_initial_install"]),
     "DeriveKeys": ("quic_derive_keys", ["quic_initial_derive"] * 2 + ["quic_install_keys"] * 2 +
@@ -263,6 +264,8 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         callers = ["_quic_step" if c == "quic_step" else c for c in callers]
     if name == "InitialDerive" and target.startswith("macos-"):
         callers = ["_quic_initial_keys", "quic_initial_install"]
+    if name == "Unprotect" and target.startswith("macos-"):
+        callers = ["_quic_packet_open" if c == "quic_packet_open" else c for c in callers]
     if name == "Random" and target.startswith("macos-"):
         callers = ["_quic_init" if c == "quic_init" else c for c in callers]
     if name in ("OnCR", "FrameNewCid"):
@@ -277,7 +280,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("HpCore", "InitialInstall", "OnFin", "FinishedMac", "MaybeKeyUpdate", "KeyUpdate", "NextRxKeys", "DeriveKeys", "DeriveSecret", "ExpandLabel", "HkdfExtract", "SendVN", "PeerIDOk", "Random", "MessageHash", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "SetLossTimer", "StateSize", "InitialKeys", "StreamDropRx", "StreamDrop", "SegmentAdd", "CertExts", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("Unprotect", "HpCore", "InitialInstall", "OnFin", "FinishedMac", "MaybeKeyUpdate", "KeyUpdate", "NextRxKeys", "DeriveKeys", "DeriveSecret", "ExpandLabel", "HkdfExtract", "SendVN", "PeerIDOk", "Random", "MessageHash", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "SetLossTimer", "StateSize", "InitialKeys", "StreamDropRx", "StreamDrop", "SegmentAdd", "CertExts", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     if isa == "riscv64" and name == "TlsHash":
@@ -351,7 +354,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             windows.append([code[a].hex() for a in span])
         encoded = json.dumps(windows, separators=(",", ":")).encode()
         require(hashlib.sha256(encoded).hexdigest() == window_hash, "caller window differs")
-    elif name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "HandshakeKeys", "OnFin", "FinMessage", "FinishedMac", "MaybeKeyUpdate", "KeyUpdate", "AppKeys", "NextRxKeys", "InstallKeys", "HpCore", "InitialInstall", "InitialDerive", "DeriveKeys", "DeriveSecret", "ExpandLabel", "HkdfExtract", "SendVN", "FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+    elif name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "HandshakeKeys", "OnFin", "FinMessage", "FinishedMac", "MaybeKeyUpdate", "KeyUpdate", "AppKeys", "NextRxKeys", "InstallKeys", "Unprotect", "HpCore", "InitialInstall", "InitialDerive", "DeriveKeys", "DeriveSecret", "ExpandLabel", "HkdfExtract", "SendVN", "FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer", "CryptoOut", "OnCR", "FrameNewCid", "FrameStream", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
         # Bind the entire registered continuation of each incoming call.
         require([(entry, pc, list(raw)) for _, pc, raw in calls] ==
                 [(base, pc, op) for base, pc, op, _ in reg], f"wrong {symbol} calls")

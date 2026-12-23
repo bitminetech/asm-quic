@@ -203,6 +203,7 @@ REGISTERED = {
     "InitialDerive": (nested, "packet-protection", False),
     "InitialKeys": (nested, "packet-protection", False),
     "HpCore": (nested, "packet-protection", False),
+    "Unprotect": (nested, "packet-protection", False),
     "InitialInstall": (nested, "packets", False),
     "SendVN": (nested, "packets", False),
     "MessageHash": (nested, "tls", False),

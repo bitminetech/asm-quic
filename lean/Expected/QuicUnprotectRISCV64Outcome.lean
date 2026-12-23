@@ -15,6 +15,14 @@ inductive Trace where
   | short (path : List Event)
   | full (prefixPath : PrefixTrace) (suffix : TailTrace)
 
+def steps : Trace → Nat
+  | .short log => log.length
+  | .full pre tail =>
+    pre.start.guard.length + pre.start.copy.before.length +
+    (pre.start.copy.nested.map List.length).getD 0 + pre.start.copy.afterCopy.length +
+    pre.start.launch.length + pre.hp.pre.length + pre.hp.aes.length + pre.hp.tail.length +
+    tail.prepare.length + tail.header.length + tail.commit.length
+
 def MaskRun (p : Placement) (base : Address) (s a b : RAMMachine) (events : List Quic.MaskHeader.RISCV64.Event) :=
   ∃ upper status mode, let c := maskContext p base s a upper status mode
     Quic.MaskHeader.RISCV64.Entry c ∧ events = Quic.MaskHeader.RISCV64.fixedTrace c ∧

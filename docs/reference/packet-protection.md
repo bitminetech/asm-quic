@@ -763,19 +763,35 @@ quic_unprotect(keys, buf, pn_offset, total, work) -> status
 - `QUIC_OK`: The header protection is off.
 - `QUIC_INVALID_PACKET`: The packet is too short for the sample; `buf` is unchanged.
 
+### Caller must
+
+- Provide a readable 48-byte key record and a writable 3400-byte workspace, each aligned to eight bytes. Provide a readable and writable packet of `total` bytes at any byte alignment. Establish all extents independently of the packet contents.
+- Keep these three regions disjoint from each other and from the reserved stack. Give the call exclusive access to writable memory, keep inputs and executable code stable, and satisfy the [core and AES platform requirements](../formal/quic-unprotect.md).
+- Treat addresses, packet length and packet-number offset as public. Keep keys, packet data, workspace and stack private. Authenticate the packet before acting on the unmasked bytes.
+
 ### Function does
 
 - Checks `total ≥ 20` and `pn_offset ≤ total - 20` before reading the packet. These checks bound both the four-byte gather and scatter and the following 16-byte sample.
 - Reads the unmasked width from the two low first-byte bits after XOR with the mask and passes it to the fixed-size masking leaf.
 - Both callers reuse the aligned nonce storage after its last use or before its first use. They stage the first byte and the whole four-byte window, including any inactive ciphertext bytes. Scattering the first byte last gives its mask priority even if the offset is zero. A valid QUIC packet has a positive packet-number offset.
+- Returns status 3 if the sample does not fit, preserving the packet and workspace. On success, updates the first byte and packet-number bytes, preserving all other packet bytes. Only the last 32 workspace bytes may change.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, retains a pointer or writes to the key record.
 
 ### Limits
 
 - Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Including nested calls, reserve 1736 bytes on x86-64 including the incoming return address, 1728 on ARM64 and 1824 on RISC-V. The modeled instruction bound is 4,000,500.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicUnprotect.lean) defines the length check, sample, unmasked width and packet bytes.
+
+### Proofs
+
+- The [`equal` proof](../formal/quic-unprotect.md) covers success, rejection, the core ABI and paired instruction and data-access traces. The expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicUnprotectX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicUnprotectARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicUnprotectRISCV64Registered.lean).
 
 ### ABI
 

@@ -15,6 +15,14 @@ inductive Trace where
   | short (path : List Event)
   | full (prefixPath : PrefixTrace) (suffix : TailTrace)
 
+def steps : Trace → Nat
+  | .short log => log.length
+  | .full pre tail =>
+    pre.start.guard.length + pre.start.copy.before.length +
+    (pre.start.copy.nested.map List.length).getD 0 + pre.start.copy.afterCopy.length +
+    pre.start.launch.length + pre.hp.pre.length + pre.hp.aes.length + pre.hp.tail.length +
+    tail.prepare.length + tail.header.length + tail.commit.length
+
 def MaskRun (base : Val) (s a b : Cpu) (events : List Quic.MaskHeader.X86_64.Event) :=
   Quic.MaskHeader.X86_64.Entry (maskPC base) a (maskRead s) (maskWrite s) (maskExec base) ∧
   events = Quic.MaskHeader.X86_64.fixedTrace (maskPC base) a ∧
