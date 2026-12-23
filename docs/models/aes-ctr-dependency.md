@@ -45,6 +45,12 @@ a serial caller recover its own saved registers. The scheduled execution
 theorems restrict preservation to borrowed bytes because an independent
 thread may change other memory.
 
+The RISC-V serial contract takes a `WrapperInvocation`. The standalone
+scheduled theorem takes a `BoardInvocation` that adds the original
+machine-mode board, RAM window and Sail state agreement requirements.
+The QUIC user-mode proof needs its own instruction replay under Linux
+virtual mappings. An entry state cannot have both privilege levels.
+
 [QuicHpMaskCTR](../../lean/Proofs/QuicHpMaskCTR.lean) proves the reference
 result for a 40-byte output and a 16-byte zero payload with offset 24.
 The encrypted payload is the entire header protection block. The caller

@@ -217,7 +217,7 @@ theorem wrapper_trace_public {base : BitVec 64} (a b : WrapperInvocation base)
     exact wrapper_success_public_trace base same a.pc a.aligned aRoom a.key b.key a.input.bytes b.input.bytes
       (count_of_input a).symm (count_of_input b).symm a.keyEncoding b.keyEncoding (bytes_of_input a) (bytes_of_input b) accessA accessB
 
-private theorem sail_execution {base : BitVec 64} (call : WrapperInvocation base)
+private theorem sail_execution {base : BitVec 64} (call : BoardInvocation base)
     (env : call.Environment) {events : List (List Access)} {out : CPU}
     (run : CtrScheduledRun base env.schedule 0 call.cpu events out)
     (rights : ∀ e ∈ events, ∀ a ∈ e, CallAccess call.scope (memoryEvent a)) :
@@ -227,15 +227,15 @@ private theorem sail_execution {base : BitVec 64} (call : WrapperInvocation base
 def wrapperSpecification : BorrowedNative where
   State := CPU
   Event := List Access
-  Call := WrapperInvocation
-  Environment := WrapperInvocation.Environment
+  Call := BoardInvocation
+  Environment := fun call => call.toWrapperInvocation.Environment
   Profile := fun _ => TimingProfile
-  scope := WrapperInvocation.scope
+  scope := fun call => call.toWrapperInvocation.scope
   accesses events := events.map memoryEvent
   environmentAccess env := env.event
   permittedEnvironment env tick state := env.permitted tick state
-  result := WrapperResult
-  stepBound := WrapperInvocation.bound
+  result := fun call => WrapperResult call.toWrapperInvocation
+  stepBound := fun call => call.toWrapperInvocation.bound
   scheduled := fun {base} call env events out => CtrScheduledRun base env.schedule 0 call.cpu events out ∧
     call.platform.Execution env events out
   costed := fun {base} call env profile events out cost => CtrCostedRun base profile env.schedule 0 call.cpu events out cost ∧
@@ -246,21 +246,22 @@ namespace aes128_ctr
 
 def requirements : Stateless.Requirements := wrapperSpecification.requirements
 
+set_option maxRecDepth 24000 in
 theorem equal : Stateless.Equal requirements := by
   refine wrapperSpecification.equal ?_ ?_ (fun _ => instructionUnits) ?_
   · intro base call env
-    obtain ⟨out, run, bound, result, rights⟩ := wrapper_scheduled call env
+    obtain ⟨out, run, bound, result, rights⟩ := wrapper_scheduled (BoardInvocation.toWrapperInvocation call) env
     refine ⟨out, _, ⟨run,sail_execution call env run rights⟩, bound, result, ?_⟩
     intro e present action picked
     obtain ⟨a, found, rfl⟩ := List.mem_map.mp picked
     exact rights e present a found
   · intro base a b envA envB same profile
-    obtain ⟨outA, runA, _, _, rightsA⟩ := wrapper_scheduled a envA
-    obtain ⟨outB, runB, _, _, rightsB⟩ := wrapper_scheduled b envB
+    obtain ⟨outA, runA, _, _, rightsA⟩ := wrapper_scheduled (BoardInvocation.toWrapperInvocation a) envA
+    obtain ⟨outB, runB, _, _, rightsB⟩ := wrapper_scheduled (BoardInvocation.toWrapperInvocation b) envB
     have sailA := sail_execution a envA runA rightsA
     have sailB := sail_execution b envB runB rightsB
-    rw [← wrapper_trace_public a b same.1] at runB sailB
-    exact ⟨outA, outB, wrapperEvents a, profile.traceCost (wrapperEvents a), ⟨runA.costed profile,sailA⟩, ⟨runB.costed profile,sailB⟩⟩
+    rw [← wrapper_trace_public (BoardInvocation.toWrapperInvocation a) (BoardInvocation.toWrapperInvocation b) same.1] at runB sailB
+    exact ⟨outA, outB, wrapperEvents (BoardInvocation.toWrapperInvocation a), profile.traceCost (wrapperEvents (BoardInvocation.toWrapperInvocation a)), ⟨runA.costed profile,sailA⟩, ⟨runB.costed profile,sailB⟩⟩
   · intro base call env profile events out cost path
     exact ⟨path.1.erase,path.2⟩
 

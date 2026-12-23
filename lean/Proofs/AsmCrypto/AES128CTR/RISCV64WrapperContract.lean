@@ -35,6 +35,10 @@ structure WrapperInvocation (base : BitVec 64) where
   executable : CodeExecutable base cpu
   literals : CtrLiteralsLoaded base cpu.mem
   permissions : ScopedPermissions (wrapperScope base cpu inputExtent outputExtent) cpu.mem
+
+/-- The bare-metal Sail theorem additionally binds a machine-mode board. Linux
+    callers replay the same serial instruction sequence against their user mapping. -/
+structure BoardInvocation (base : BitVec 64) extends WrapperInvocation base where
   platform : CtrBoard base cpu (wrapperScope base cpu inputExtent outputExtent)
 
 def WrapperInvocation.scope {base : BitVec 64} (call : WrapperInvocation base) :=
