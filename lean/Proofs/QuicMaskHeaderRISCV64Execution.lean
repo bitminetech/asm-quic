@@ -301,6 +301,12 @@ private theorem tickReads (s : RAMMachine) (r : ScalarReg) (v : Address)
     cases r <;> simp (config := {decide := true}) [ScalarReg.reads, ScalarReg.register,
       ScalarReg.val, read_put_other] at known ⊢ <;> exact known
 
+/-- Components of the Sail state untouched by the integer instructions and ordinary RAM store. -/
+def ambientState (s : RAMMachine) := (s.tags, s.sailOutput, s.cycleCount, s.choiceState)
+
+private theorem writeAmbient (r : ScalarReg) (s : RAMMachine) (v : Address) :
+    ambientState (r.write s v) = ambientState s := by cases r <;> rfl
+
 private theorem execProgram (c : Context) (entry : Entry c)
     (s : RAMMachine) (first last : Nat) (body : List Site)
     (layoutOk : layout last first body = true)
@@ -310,12 +316,13 @@ private theorem execProgram (c : Context) (entry : Entry c)
     (frame : frames c s) (image result : RegisterImage)
     (ag : agrees s image) (evaluated : eval body image = some result) :
     ∃ after, FetchedPath s (bodyTrace c body) after ∧ after.mem = s.mem ∧
-      frames c after ∧ after.regs.get? .PC = some (c.base + BitVec.ofNat 64 last) ∧ agrees after result := by
+      frames c after ∧ after.regs.get? .PC = some (c.base + BitVec.ofNat 64 last) ∧ agrees after result ∧
+      ambientState after = ambientState s := by
   induction body generalizing first s image with
   | nil =>
     have endPC : first = last := beq_iff_eq.mp layoutOk
     have eq : image = result := Option.some.inj evaluated
-    refine ⟨s, .done _, rfl, frame, ?_, eq ▸ ag⟩
+    refine ⟨s, .done _, rfl, frame, ?_, eq ▸ ag, rfl⟩
     simpa only [endPC] using pc
   | cons site tail ih =>
     obtain ⟨siteOffset, code, alu⟩ := site
@@ -362,9 +369,10 @@ private theorem execProgram (c : Context) (entry : Entry c)
           fun r v hv => tickReads changed r v (writeAgrees stage image agStage _ value r v hv) next
         have advance : eval tail (update image alu.effect.dst value) = some result := by
           simpa [eval, Alu.step, ha, hb, value] using evaluated
-        obtain ⟨after, trace, mem, fr, stop, agreeAfter⟩ := ih nextState _ tailLayout tailSupports
+        obtain ⟨after, trace, mem, fr, stop, agreeAfter, env⟩ := ih nextState _ tailLayout tailSupports
           tailMembers (read_put changed .PC next) afterFrame _ agreeNext advance
-        exact ⟨after, .step retired trace, mem.trans (writeMem _ stage value), fr, stop, agreeAfter⟩
+        exact ⟨after, .step retired trace, mem.trans (writeMem _ stage value), fr, stop, agreeAfter,
+          env.trans (writeAmbient _ stage value)⟩
 
 private theorem update_same (image : RegisterImage) (d : ScalarReg) (v : Address)
     (hn : d ≠ .x0) : update image d v d = some v := by simp [update, hn]
@@ -470,7 +478,10 @@ private theorem traceParts (c : Context) :
 
 set_option maxRecDepth 180000 in
 set_option maxHeartbeats 16000000 in
-theorem contract : Contract := by
+theorem contractAmbient : ∀ c, Entry c →
+    ∃ s, (run sites.length).run c.initial = .ok (some (fixedTrace c)) s ∧
+      s.mem = (patchWord c.initial c.physical (resultWord c)).mem ∧
+      NormalReturn c s ∧ ambientState s = ambientState c.initial := by
   intro c e
   let a := mappedBytes c.mapping c.window 8
   let b := mappedBytes c.mapping c.width 8
@@ -493,7 +504,7 @@ theorem contract : Contract := by
     · intro _ h
       contradiction
   obtain ⟨prepared, preparedEval, preparedState, preparedWord, preparedPtr⟩ := prepareResult a b c.window
-  obtain ⟨beforeMask, prepPath, prepMem, prepFrame, maskPC, prepValues⟩ :=
+  obtain ⟨beforeMask, prepPath, prepMem, prepFrame, maskPC, prepValues, prepEnv⟩ :=
     execProgram c e loadedB 8 36 prepare (by decide) (by decide) prepareMembers
       (advancePC _ _ _ _) frameB _ prepared startValues preparedEval
   have prepA : beforeMask.regs.get? .x5 = some a := prepValues .x5 a preparedState
@@ -513,7 +524,7 @@ theorem contract : Contract := by
       cases eq
       exact (advanceOther _ _ .x6 .x7 _ (by decide) (by decide) (by decide)).trans prepW
   obtain ⟨combined, combinedEval, combinedWord, combinedPtr⟩ := combineResult a d (selectionWord a b) c.window
-  obtain ⟨beforeStore, combinePath, combineMem, combineFrame, storePC, combinedValues⟩ :=
+  obtain ⟨beforeStore, combinePath, combineMem, combineFrame, storePC, combinedValues, combinedEnv⟩ :=
     execProgram c e masked 40 48 combine (by decide) (by decide) combineMembers
       (advancePC _ _ _ _) maskFrame _ combined maskValues combinedEval
   have resultKnown : beforeStore.regs.get? .x5 = some (resultWord c) := by
@@ -531,7 +542,7 @@ theorem contract : Contract := by
       .PC _ (by simp [modifiedRegister])
   have wrote := storeStep c e combineFrame storePC (resultWord c) resultKnown pointer
   obtain ⟨zeroRegs, zeroEval, zeroValue⟩ := finishedZero
-  obtain ⟨beforeRet, finishPath, finishMem, finishFrame, retPC, finishValues⟩ :=
+  obtain ⟨beforeRet, finishPath, finishMem, finishFrame, retPC, finishValues, finishEnv⟩ :=
     execProgram c e stored 52 54 finish (by decide) (by decide) finishMembers
       (read_put patched .PC _) storeFrame _ zeroRegs (agreesZero stored) zeroEval
   have ret := returnStep c e finishFrame retPC
@@ -553,7 +564,7 @@ theorem contract : Contract := by
   have len : (fixedTrace c).length = sites.length := by simp [fixedTrace]
   have runEq := path.execute
   rw [len] at runEq
-  refine ⟨after, runEq, ?_, read_put _ _ _, ?_, doneFrame⟩
+  refine ⟨after, runEq, ?_, ⟨read_put _ _ _, ?_, doneFrame⟩, ?_⟩
   · change beforeRet.mem = _
     rw [finishMem]
     exact patchCongr stagedStore c.initial (combineMem.trans prepMem) c.physical (resultWord c)
@@ -561,6 +572,13 @@ theorem contract : Contract := by
     exact (read_put_other _ .PC .x10 _ (by decide)).trans
       ((read_put_other _ .nextPC .x10 _ (by decide)).trans
         ((read_put_other _ .nextPC .x10 _ (by decide)).trans zero))
+
+  · exact finishEnv.trans (combinedEnv.trans prepEnv)
+
+theorem contract : Contract := by
+  intro c e
+  obtain ⟨s, exec, mem, done, _⟩ := contractAmbient c e
+  exact ⟨s, exec, mem, done⟩
 
 theorem equal : Expected := ⟨contract, publicTrace_of_contract contract⟩
 
