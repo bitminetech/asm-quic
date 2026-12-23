@@ -33,7 +33,7 @@ structure Entry (os : OS) (base : Val) (s : Cpu) : Prop where
   ret : canonical (returnPC s) = true
   stackLower : 1728 ≤ s.regs.rsp.toNat
   stackUpper : s.regs.rsp.toNat + 8 ≤ 2^64
-  stack : Quic.HkdfExtract.Stack (bottom s) 1736
+  stackAligned : s.regs.rsp.toNat % 16 = 8
   stackValid : ∀ a, ¬stackFree s a → canonical a = true
   buffers : Buffers (bottom s) 1736 (pointers s)
   keyValid : ∀ i < 48, canonical (atByte s.regs.rdi i) = true

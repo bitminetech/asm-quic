@@ -1,5 +1,6 @@
 import Proofs.QuicUnprotectX86Jump
 import Proofs.QuicHkdfExtractDelta
+import Proofs.QuicUnprotectLayout
 
 namespace Quic.Unprotect.X86_64
 open X86 Quic.TlsHash.X86_64
@@ -24,12 +25,25 @@ theorem Entry.off (e : Entry os base s) : stackFree s a ↔ ¬ within (bottom s)
   rw [stackFree,outside,within,e.low]
   omega
 
+theorem Entry.bound (e : Entry os base s) : (bottom s).toNat + 1736 ≤ 2^64 := by
+  rw [e.low]
+  have := e.stackLower
+  have := e.stackUpper
+  omega
+
+theorem Entry.absolute (e : Entry os base s) (hi : i < 1736) :
+    within (bottom s) 1736 (atByte (bottom s) i) := inside e.bound hi
+
+theorem Entry.slot (e : Entry os base s) (hi : i < 1736) :
+    (spot s i).toNat = s.regs.rsp.toNat - 1728 + i := by
+  rw [spot,index e.bound hi,e.low]
+
 def Fixed (s : Cpu) (m : Mem) := Delta (bottom s) 0 1680 (spills s 6).read m.read
 
 theorem Fixed.same (f : Fixed s m) (e : Entry os base s) (sep : ¬ within (bottom s) 1736 a) :
     m.read a = s.mem.read a := by
   have ha := e.off.mpr sep
-  refine (Delta.outside f e.stack (by decide) (by decide) sep).trans
+  refine (f a (by rw [show atByte (bottom s) 0 = bottom s from BitVec.add_zero _];unfold within at *;omega)).trans
     (prologueAway e 6 (by decide) ?_)
   unfold stackFree outside at ha
   unfold outside
@@ -42,8 +56,13 @@ theorem Fixed.code (f : Fixed s m) (e : Entry os base s) :
   exact (f.same e (e.off.mp w.1)).trans (e.code _ hi)
 
 theorem Fixed.next (f : Fixed s m) (e : Entry os base s)
-    (d : Delta (bottom s) i n m.read l.read) (bound : i+n ≤ 1680) : Fixed s l :=
-  Delta.trans f (d.widen e.stack (by omega) bound (by omega))
+    (d : Delta (bottom s) i n m.read l.read) (bound : i+n ≤ 1680) : Fixed s l := by
+  apply Delta.trans f
+  intro a off
+  apply d
+  rw [within,index e.bound (show i < 1736 by omega)]
+  rw [within,show atByte (bottom s) 0 = bottom s from BitVec.add_zero _] at off
+  omega
 
 theorem stored (m : Mem) (s : Cpu) (e : Entry os base s) (v : Val) (fit : i+8 ≤ 1736) :
     Delta (bottom s) i 8 m.read (m.writeSize .q (spot s i) v).read := by
@@ -51,7 +70,11 @@ theorem stored (m : Mem) (s : Cpu) (e : Entry os base s) (v : Val) (fit : i+8 �
   apply writeN_outside
   intro q hq eq
   change q < 8 at hq
-  exact off (eq.symm ▸ inside (e.stack.segment (i:=i) (by omega) fit) hq)
+  have room : (atByte (bottom s) i).toNat + 8 ≤ 2^64 := by
+    rw [index e.bound (show i < 1736 by omega)]
+    have := e.bound
+    omega
+  exact off (eq.symm ▸ inside room hq)
 
 theorem Fixed.write (f : Fixed s m) (e : Entry os base s) (v : Val) (fit : i+8 ≤ 1680) :
     Fixed s (m.writeSize .q (spot s i) v) :=
