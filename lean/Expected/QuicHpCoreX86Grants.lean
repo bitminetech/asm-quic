@@ -15,9 +15,9 @@ structure Grants (os : OS) (base : Val) (s : Cpu) (a : Authority) : Prop where
   image : canonicalSpan (childPC os base) (literalsOffset + literals.size)
   code : CtrCodeLoaded (childPC os base) s
   codeRights : CtrCodeAuthority (childPC os base) a
-  immutable : ∀ p, codeBytes (childPC os base) p → stackFree s p
+  immutable : ∀ p, codeBytes (childPC os base) p → free s p
   literals : CtrLiteralsLoaded (childPC os base) s.mem
-  table : ∀ i : Fin Crypto.AES128CTR.X86_64.literals.size, stackFree s
+  table : ∀ i : Fin Crypto.AES128CTR.X86_64.literals.size, free s
     ((literalRegion (childPC os base)).base + BitVec.ofNat 64 i.val)
   access : ∀ c : Cpu, c.regs.rsp = spot s 1424 → c.regs.rdi = s.regs.rdi →
     c.regs.rsi = staging s+112 → c.regs.rdx = staging s+32 → c.regs.rcx = staging s+72 →

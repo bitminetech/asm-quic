@@ -29,9 +29,9 @@ theorem Issued.ready (h : Issued os base s t) (e : Entry os base s) (g : Grants 
   obtain ⟨regions,rights⟩ := g.access t h.sp h.key h.sample h.input h.output h.headers.offset h.headers.count h.headers.capacity
   have loaded : CtrCodeLoaded (childPC os base) t := by
     intro r i hi
-    exact (congrArg UInt8.ofBitVec (h.fixed.same _ (g.immutable _ ⟨r,i,hi,rfl⟩))).trans (g.code r i hi)
+    exact (congrArg UInt8.ofBitVec (h.fixed.same _ (g.immutable _ ⟨r,i,hi,rfl⟩).1)).trans (g.code r i hi)
   have table : CtrLiteralsLoaded (childPC os base) t.mem := fun i =>
-    (h.fixed.same _ (g.table i)).trans (g.literals i)
+    (h.fixed.same _ (g.table i).1).trans (g.literals i)
   have link : canonical (t.mem.readSize .q t.regs.rsp) = true := by
     rw [h.ret]
     exact e.codeValid 112 (by decide)

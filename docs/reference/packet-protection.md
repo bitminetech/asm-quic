@@ -522,6 +522,8 @@ quic_hp_mask(hp, sample, mask) -> status
   disjoint from both inputs. The inputs may overlap each other.
 - Keep these buffers live and apply the core calling convention. Keep staging
   addresses, invocation and use of the result within the disclosure policy.
+- Keep writable memory separate from the wrapper, AES code and literal pool.
+  Protect the resulting mask and stack residue from unauthorized readers.
 
 ### Function does
 
@@ -541,6 +543,15 @@ quic_hp_mask(hp, sample, mask) -> status
 ### Limits
 
 - Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
+- Including AES, reserve 1624 bytes on x86-64 (return address included), 1616 bytes on ARM64 and 1696 bytes on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicHpMask.lean) specifies the complete AES block and its five-byte QUIC prefix.
+
+### Proofs
+
+- The [`equal` proof](../formal/quic-hp-mask.md) covers the nested AES call, all mask bytes, the core ABI and paired traces. The expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicHpCoreX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicHpCoreARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicHpCoreRISCV64Registered.lean).
 
 ### ABI
 

@@ -38,8 +38,8 @@ theorem Issued.ready (h : Issued os base s t) (e : Entry os base s) (g : Grants 
     h.pc.trans (BitVec.add_zero _).symm,h.live,?_,?_,g.permissions.transport keep.perm,h.layout.count,
     cap,h.layout.start,enc,?_,?_⟩
   · intro r
-    exact codeLoaded_of_cells (g.code r) (fun i hi => h.fixed.unchanged _ (g.immutable r i hi))
-  · exact codeLoaded_of_cells g.literals (fun i hi => h.fixed.unchanged _ (g.table i hi))
+    exact codeLoaded_of_cells (g.code r) (fun i hi => h.fixed.unchanged _ (g.immutable r i hi).1)
+  · exact codeLoaded_of_cells g.literals (fun i hi => h.fixed.unchanged _ (g.table i hi).1)
   · intro i
     change _ = (keyBytes s)[i.val].toBitVec
     rw [keyBytes,read16,Vector.getElem_ofFn]

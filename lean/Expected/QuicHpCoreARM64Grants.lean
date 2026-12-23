@@ -9,7 +9,7 @@ open Crypto.Baseline (BorrowScope)
 def staging (s : State) := s.sp-192
 
 def Outside (s : State) (program : Program) :=
-  ∀ i, i < program.code.length → stackFree s (program.base + BitVec.ofNat 64 i)
+  ∀ i, i < program.code.length → free s (program.base + BitVec.ofNat 64 i)
 
 structure Grants (os : OS) (base : Address) (s : State) (scope : BorrowScope) : Prop where
   code : CtrCodeLoaded (childPC os base) s.mem

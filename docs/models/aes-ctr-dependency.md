@@ -53,9 +53,10 @@ virtual mappings. An entry state cannot have both privilege levels.
 
 [QuicHpMaskCTR](../../lean/Proofs/QuicHpMaskCTR.lean) proves the reference
 result for a 40-byte output and a 16-byte zero payload with offset 24.
-The encrypted payload is the entire header protection block. The caller
-must still establish the machine entry conditions, bind the call and
-return sites, and connect the traces across the call.
+The encrypted payload is the entire header protection block. The [QUIC wrapper](../formal/quic-hp-mask.md)
+establishes the call arguments from the staged bytes, follows the return
+to the two mask stores and joins the three trace segments. RISC-V replays
+the decoded instructions in the Linux user-mode model.
 
 The [linked vector test](../../tests/verification/check_hp_mask_linked_vectors.py)
 uses the portable core convention on Linux, including for text extracted
