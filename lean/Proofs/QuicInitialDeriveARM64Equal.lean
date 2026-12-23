@@ -1,0 +1,61 @@
+import Proofs.QuicInitialDeriveARM64Sides
+namespace Quic.InitialDerive.ARM64
+open Quic.HkdfExtract (atByte within plus Stack Delta inside)
+open Quic.Random (offset)
+open Arm64 Quic.Baseline Quic.TlsHash.ARM64
+open Quic.HeapFree.Registered (Event)
+open Quic.TPWrite.ARM64.Access (Retained keep store64 store8)
+
+set_option maxRecDepth 24000
+set_option maxHeartbeats 2400000
+
+variable {os : OS} {base : Address} {s t u : State} {a : Address} {m : Memory} {i j k : Nat}
+
+open Quic.MessageHash.ARM64 (writable)
+variable {n ret : Nat} {src : Address} {l : Memory}
+
+
+
+open Quic.ExpandLabel (collect collect_eq)
+variable {done : List UInt8} {side : Side} {ra start : Nat} {target : Address}
+
+
+variable {s' t' : State} {done' : List UInt8}
+
+
+def endLog (base : Address) (s : State) :=
+  [Quic.HeapFree.Registered.Event.mk (base+428) 4 []] ++ restoreLog base (stack s)
+
+theorem complete (e : Entry os base s) {front : Front} {client server : SideLog}
+    (first : Start os base s front t)
+    (left : SideRun os base t t' client) (right : SideRun os base t' u server)
+    (h : Phase base s u 428 (reference (input (pointers base s) (count s) s.mem.read8))) (result : reg u 0 = reg s 0+96) :
+    Run os base s ⟨front,client,server,endLog base s⟩ := by
+  have pc : u.pc = base+428 := h.pc
+  have step := one (s:=u) (k:=107) (h.stable.code e) (by decide) pc h.live (dec107 (win os)) (op107_eq _ u)
+  have exit : (op107 u).pc = base+432 := by change u.pc+4 = _;rw [pc,BitVec.add_assoc];rfl
+  have sp : (op107 u).sp = stack s := by
+    change u.sp+288 = _
+    rw [h.sp];unfold work stack;bv_omega
+  obtain ⟨out,path,mem,stackEq,retPc,live,cursor,regs⟩ :=
+    restorePath (t:=op107 u) e ⟨exit,h.live,sp,h.stable⟩
+  refine ⟨t,t',u,out,first,left,right,step.trans path,rfl,live,retPc,stackEq,cursor.trans result,regs,?_⟩
+  rw [mem]
+  exact h.progress
+
+theorem equal (os : OS) (base : Address) : EqualAt os base := by
+  intro s t es et pub
+  obtain ⟨e,g⟩ := es
+  obtain ⟨f,j⟩ := et
+  obtain ⟨front,a,b,left,right,ha,hb⟩ :=
+    frontEqual e f g.extract j.extract pub
+  obtain ⟨client,c,d,l1,r1,hc,hd⟩ := clientPair e f g j pub ha hb
+  obtain ⟨server,v,w,l2,r2,hv,hw,x,y⟩ := serverPair e f g j pub hc hd
+  have first := complete e left l1 l2 hv x
+  have second := complete f right r1 r2 hw y
+  unfold endLog stack at first second
+  rw [pub.1] at first
+  exact ⟨_,first,second⟩
+
+#print axioms equal
+end Quic.InitialDerive.ARM64
