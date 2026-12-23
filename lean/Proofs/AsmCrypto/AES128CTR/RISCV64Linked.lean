@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.AES128CTR.RISCV64RegisterFrame
 import Proofs.AsmCrypto.HMACSHA256.RISCV64Borrowing
 
@@ -9,44 +10,12 @@ open Crypto.ARM64.Imported (address_reconstruct address_delta read8_of_cell read
 open Crypto.Baseline (BorrowScope CallAccess)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions permitted_access_borrow)
 
-inductive CtrRoutine
-  | wrapper | expand | xor | encrypt | bitslice | sbox | mix
-  deriving DecidableEq
-
-def CtrRoutine.offset : CtrRoutine → Nat
-  | .wrapper => ctrOffset
-  | .expand => expandOffset
-  | .xor => ctrXorOffset
-  | .encrypt => encrypt4Offset
-  | .bitslice => bitsliceOffset
-  | .sbox => sboxOffset
-  | .mix => mixOffset
-
-def CtrRoutine.bytes : CtrRoutine → List (Array UInt8)
-  | .wrapper => ctrInstructions
-  | .expand => expandInstructions
-  | .xor => ctrXorInstructions
-  | .encrypt => encrypt4Instructions
-  | .bitslice => bitsliceInstructions
-  | .sbox => sboxInstructions
-  | .mix => mixInstructions
-
-def CtrRoutine.address (r : CtrRoutine) (base : Addr) : Addr := base + BitVec.ofNat 64 r.offset
-
 def CtrRoutine.decode (r : CtrRoutine) (off : Nat) : Option Op :=
   instructionAt (decodeSequence decodeChunk Op.width (byteLength r.bytes) 0 r.bytes) off
-
-private def readCode (m : Crypto.RISCV64.Memory) (p : Addr) : UInt8 := UInt8.ofBitVec (m.read8 p)
 
 def CtrRoutine.fetch (r : CtrRoutine) (base : Addr) (s : CPU) : Option Op := do
   let op ← r.decode (s.pc - r.address base).toNat
   decodeChunk (fetchBytes (readCode s.mem) s.pc op.width)
-
-structure CtrCodeLoaded (base : Addr) (m : Crypto.RISCV64.Memory) : Prop where
-  bytes : ∀ r : CtrRoutine, CodeLoaded (readCode m) (r.address base) r.bytes
-  readOnly : ∀ (r : CtrRoutine) (i : Nat), i < byteLength r.bytes →
-    let p := m.perm (r.address base + BitVec.ofNat 64 i)
-    (p.w && !p.x) = false
 
 private theorem CtrRoutine.decoded_bytes {r : CtrRoutine} {off : Nat} {op : Op}
     (decoded : r.decode off = some op) : Nonempty (DecodedBytes decodeChunk Op.width r.bytes 0 off op) := by

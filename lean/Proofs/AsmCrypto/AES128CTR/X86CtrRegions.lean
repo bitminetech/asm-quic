@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.AES128CTR.X86CtrXorReplay
 import Proofs.AsmCrypto.AES128CTR.X86CalleeRegions
 
@@ -14,7 +15,6 @@ open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
 open Crypto.ARM64.Imported (caller_region_contains_offset)
 
 def ctrStackAllocation (s : Cpu) : Region := ⟨ctrXorStack s - 424#64, 552⟩
-def ctrCounterRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 16⟩
 def ctrScheduleRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 704⟩
 def ctrSourceRegion (s : Cpu) : Region := ⟨s.regs.get .rdx, (s.regs.get .r8).toNat⟩
 def ctrTargetRegion (s : Cpu) : Region := ⟨s.regs.get .rcx, (s.regs.get .r8).toNat⟩

@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.AES128CTR.RISCV64CtrXorReplay
 import Proofs.AsmCrypto.AES128CTR.RISCV64ExpandRegions
 
@@ -14,7 +15,6 @@ open Crypto.ChaCha20 (atByte atByte_add)
 
 def ctrStackRegion (s : CPU) : Region := stackRegion (s.reg 2#5) 608
 def ctrKeyRegion (s : CPU) : Region := ⟨s.reg 10#5, 704⟩
-def ctrCounterRegion (s : CPU) : Region := ⟨s.reg 11#5, 16⟩
 def ctrSourceRegion (s : CPU) : Region := ⟨s.reg 12#5, (s.reg 14#5).toNat⟩
 def ctrTargetRegion (s : CPU) : Region := ⟨s.reg 13#5, (s.reg 14#5).toNat⟩
 

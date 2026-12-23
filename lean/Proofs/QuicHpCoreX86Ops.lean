@@ -1,3 +1,4 @@
+import Expected.QuicHpCoreX86Grants
 import Proofs.QuicHpCoreX86Restore
 import Proofs.QuicInitialDeriveAllocation
 
@@ -13,8 +14,6 @@ attribute [local irreducible] x86Image x86Sites Crypto.X86_64.image
 
 variable {os : OS} {w : Bool} {base : Val} {s t u : Cpu} {a : Val} {m : Mem} {i j k : Nat}
 variable {n ret : Nat} {v src : Val} {l : Mem}
-
-def spot (s : Cpu) (k : Nat) := atByte (bottom s) k
 
 set_option linter.unusedSimpArgs false
 

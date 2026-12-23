@@ -1,3 +1,4 @@
+import Expected.QuicHpCoreARM64Grants
 import Proofs.QuicHpCoreARM64Ops
 import Proofs.QuicCopyARM64
 
@@ -51,8 +52,6 @@ theorem Entry.stack (e : Entry os base s) : Stack (bottom s) 1616 := by
 theorem Local.code (h : Local s m) (e : Entry os base s) : HasImage (win os) base m :=
   h.stable.code e
 
-
-def staging (s : State) := s.sp-192
 
 theorem Entry.stageNat (e : Entry os base s) : (staging s).toNat = s.sp.toNat-192 :=
   minusNat _ 192 (by have := e.room; omega)

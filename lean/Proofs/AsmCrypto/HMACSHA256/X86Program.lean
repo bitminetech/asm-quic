@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Models.AsmCrypto.X86HMACSHA256
 import Proofs.AsmCrypto.HMACSHA256.X86CallSites
 import Proofs.AsmCrypto.HMACSHA256.X86LinkedExecution
@@ -24,11 +25,6 @@ theorem scalar_accesses {s : Cpu} {i : Instr} (scalar : ScalarLeaf i) :
   change op = form.op at shape
   subst op
   cases form <;> rfl
-
-def PermittedAccesses (authority : Authority) (s : Cpu) (i : Instr) (accesses : List DataAccess) : Prop :=
-  (∀ p, DataByte ⟨false, s.rip, i.len⟩ p → canonical p = true ∧ authority.executable p) ∧
-  (∀ a ∈ accesses, ∀ p, DataByte a p → canonical p = true ∧
-    if a.write then authority.writable p else authority.readable p)
 
 @[simp] theorem localAccesses_overlay (s : Cpu) (m : Mem) (i : Instr) :
     localAccesses {s with mem := m} i = localAccesses s i := by

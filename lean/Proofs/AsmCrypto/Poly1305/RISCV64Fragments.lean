@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.Poly1305.RISCV64Replay
 
 namespace Crypto.Poly1305.RISCV64
@@ -5,10 +6,6 @@ namespace Crypto.Poly1305.RISCV64
 open Crypto.RISCV64 (Addr CPU Access)
 open Crypto.ARM64.Imported (allPerm_true_iff read8_of_cell)
 open Crypto.Keccak256 (byteLength)
-
-structure CodeGrants (bytes : List (Array UInt8)) (base : Addr) (s : CPU) : Prop where
-  align : base.toNat % 2 = 0
-  executable : s.mem.canExec base (byteLength bytes) = true
 
 def checkFragment (bytes : List (Array UInt8)) : Nat → List Op → Bool
   | _, [] => true

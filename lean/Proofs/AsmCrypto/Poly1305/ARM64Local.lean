@@ -1,14 +1,9 @@
+import Models.AsmCrypto.AES128CTRARM64
 import Proofs.AsmCrypto.ARM64.ImportedInterleavingModel
 
 namespace Crypto.Poly1305.ARM64
 
 open Crypto.ARM64.Imported Crypto.Baseline
-
-def extraScalar : Arm64.Instr → Bool
-  | .addSubCarry .. | .dataProc3 .. | .condSelect .. => true
-  | _ => false
-
-def localInstruction (i : Arm64.Instr) : Bool := permittedInstruction i || extraScalar i
 
 def sequential (i : Arm64.Instr) : Bool := sequentialInstruction i || extraScalar i
 

@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.Poly1305.X86LeafPath
 import Proofs.AsmCrypto.Poly1305.X86BlockLoop
 
@@ -40,11 +41,6 @@ theorem operation_checked {i : Instr} (check : operationChecked i.op = true) : L
   · exact .multiplyMemory _ _ (by simpa using check) rfl
   · have ⟨⟨form, shape⟩, _⟩ := Option.isSome_iff_exists.mp check
     exact .scalar ⟨form, shape⟩
-
-structure CodeAuthority (bytes : List (Array UInt8)) (base : Val) (access : Authority) : Prop where
-  code : ∀ i < byteLength bytes,
-    canonical (base + BitVec.ofNat 64 i) = true ∧ access.executable (base + BitVec.ofNat 64 i)
-  separate : ∀ p, access.executable p → ¬access.writable p
 
 def DataGrants (access : Authority) : List Instr → Cpu → Prop
   | [], _ => True

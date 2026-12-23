@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Models.AsmCrypto.AES128CTRImage
 import Proofs.AsmCrypto.AES128CTR.Layout
 import Proofs.AsmCrypto.Poly1305.RISCV64Replay
@@ -7,29 +8,12 @@ namespace Crypto.AES128CTR.RISCV64
 open Crypto.HMACSHA256 (Routine Flow)
 open Crypto.RISCV64 (Addr Reg CPU Access)
 
-inductive Op where
-  | core (op : Crypto.Poly1305.RISCV64.Op)
-  | loadUnsignedWord (dst base : Reg) (offset : Addr)
-  | setIfZero (dst src : Reg)
-  | xorImmediate (dst src : Reg) (imm : Addr)
-  | branchNonnegative (src : Reg) (displacement : Addr)
-  deriving DecidableEq
-
-def Op.width : Op → Nat
-  | .core op => op.width
-  | _ => 4
-
 def Op.step : Op → CPU → CPU
   | .core op, s => op.step s
   | .loadUnsignedWord d b off, s => (s.advance 4).put d ((s.mem.read32 (s.reg b + off)).zeroExtend 64)
   | .setIfZero d r, s => (s.advance 4).put d (if s.reg r = 0 then 1 else 0)
   | .xorImmediate d r imm, s => (s.advance 4).put d (s.reg r ^^^ imm)
   | .branchNonnegative r disp, s => if 0 ≤ (s.reg r).toInt then {s with pc := s.pc + disp} else s.advance 4
-
-def Op.accesses : Op → CPU → List Access
-  | .core op, s => op.accesses s
-  | .loadUnsignedWord _ b off, s => [.fetch s.pc 4, .read (s.reg b + off) .word]
-  | _, s => [.fetch s.pc 4]
 
 private def field (word offset size : Nat) : Nat := (word >>> offset) % 2 ^ size
 private def reg (n : Nat) : Reg := BitVec.ofNat 5 n

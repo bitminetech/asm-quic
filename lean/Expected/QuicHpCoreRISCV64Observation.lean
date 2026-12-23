@@ -1,6 +1,5 @@
 import Expected.QuicTlsHashRISCV64Execution
-import Models.AsmCrypto.RISCV64SailDecodeAES
-import Proofs.AsmCrypto.AES128CTR.RISCV64Linked
+import Models.AsmCrypto.RISCV64ProjectionAES
 
 noncomputable section
 namespace Quic.HpCore.RISCV64.Linux
@@ -12,8 +11,7 @@ open Crypto.RISCV64 (Addr CPU Access)
 open Crypto.RISCV64.SailPort
 open Quic.TlsHash.RISCV64 (view)
 open Crypto.AES128CTR.RISCV64
-open Crypto.ARM64.Imported (address_reconstruct)
-open Crypto.Keccak256 (byteLength DecodedBytes decodeSequence instructionAt)
+open Crypto.Keccak256 (byteLength)
 set_option maxRecDepth 40000
 set_option maxHeartbeats 4000000
 variable {q : Scope} {m : Machine} {s : CPU}

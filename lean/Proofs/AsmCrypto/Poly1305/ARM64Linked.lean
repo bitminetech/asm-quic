@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRARM64
 import Proofs.AsmCrypto.Poly1305.ARM64Scheduling
 import Proofs.AsmCrypto.Poly1305.ARM64Code
 import Proofs.AsmCrypto.ChaCha20.ARM64Scheduling
@@ -34,10 +35,6 @@ def LinkedRoutine.bytes : LinkedRoutine → List (Array UInt8)
 def LinkedRoutine.address (r : LinkedRoutine) (base : Word) := base + BitVec.ofNat 64 r.offset
 def LinkedRoutine.program (r : LinkedRoutine) (base : Word) : Arm64.Program := routineImage r.bytes (r.address base)
 def LinkedRoutine.decode (r : LinkedRoutine) (off : Nat) : Option Arm64.Instr := decodeAt (routineImage r.bytes) off
-
-inductive LinkedOperation : Arm64.Instr → Prop where
-  | localStep {op : Arm64.Instr} (allowed : localInstruction op = true) : LinkedOperation op
-  | call (displacement : Word) : LinkedOperation (.bl displacement)
 
 inductive LinkedExecution (base : Word) : Arm64.State → List InstructionObservation → Arm64.State → Prop where
   | nil (s : Arm64.State) (running : s.status = .Running) : LinkedExecution base s [] s

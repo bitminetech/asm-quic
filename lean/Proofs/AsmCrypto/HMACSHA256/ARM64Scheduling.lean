@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRARM64
 import Proofs.AsmCrypto.HMACSHA256.ARM64NativeExecution
 import Proofs.AsmCrypto.ARM64.ImportedInterleavingModel
 
@@ -7,11 +8,6 @@ open Crypto.ARM64.Imported Crypto.Baseline
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
-
-structure ScopedPermissions (scope : BorrowScope) (m : Arm64.Memory) : Prop where
-  read : ∀ p, (m.perm p).r = true → scope.protected p
-  execute : ∀ p, (m.perm p).x = true → scope.protected p
-  write : ∀ p, ((m.perm p).w && !(m.perm p).x) = true → scope.exclusive p
 
 theorem ScopedPermissions.transport {scope : BorrowScope} {a b : Arm64.Memory}
     (g : ScopedPermissions scope a) (same : ∀ p, b.perm p = a.perm p) : ScopedPermissions scope b :=

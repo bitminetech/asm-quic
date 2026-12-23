@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Models.AsmCrypto.ChaCha20Image
 import Proofs.AsmCrypto.Keccak256.RISCV64Code
 
@@ -5,15 +6,6 @@ namespace Crypto.ChaCha20.RISCV64
 
 open Crypto.HMACSHA256
 open Crypto.RISCV64 (Addr Reg CPU Instruction)
-
-inductive Op where
-  | core (instruction : HMACSHA256.RISCV64.Op)
-  | addImmediateWord (dst src : Reg) (imm : BitVec 32) (width : Nat)
-  deriving DecidableEq
-
-def Op.width : Op → Nat
-  | .core op => op.width
-  | .addImmediateWord _ _ _ width => width
 
 def Op.step : Op → CPU → CPU
   | .core op, cpu => op.step cpu

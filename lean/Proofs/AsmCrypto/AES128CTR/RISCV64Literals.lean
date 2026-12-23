@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.AES128CTR.RISCV64Linked
 import Proofs.AsmCrypto.AES128CTR.RISCV64RawLoop
 
@@ -5,13 +6,6 @@ namespace Crypto.AES128CTR.RISCV64
 
 open Crypto.RISCV64 (CPU)
 open Crypto.ARM64.Imported (read8_of_cell)
-
-def literalAddress (base : BitVec 64) (i : Fin 10) : BitVec 64 :=
-  base + BitVec.ofNat 64 literalsOffset + BitVec.ofNat 64 i.val
-
-structure CtrLiteralsLoaded (base : BitVec 64) (mem : Arm64.Memory) : Prop where
-  bytes : ∀ i : Fin 10, mem.read8 (literalAddress base i) = literals[i.val].toBitVec
-  immutable : ∀ i : Fin 10, ((mem.perm (literalAddress base i)).w && !(mem.perm (literalAddress base i)).x) = false
 
 theorem CtrNativeRun.keeps_literals {base : BitVec 64} {s t : CPU} {events : List (List Crypto.RISCV64.Access)}
     (run : CtrNativeRun base s events t) (loaded : CtrLiteralsLoaded base s.mem) :

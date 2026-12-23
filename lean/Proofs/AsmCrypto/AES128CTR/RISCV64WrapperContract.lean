@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.AES128CTR.RISCV64WrapperGeometry
 import Proofs.AsmCrypto.AES128CTR.RISCV64Schedule
 import Proofs.AsmCrypto.HMACSHA256.EncodedByteList
@@ -11,11 +12,6 @@ open Crypto.RISCV64 (CPU)
 open Crypto.HMACSHA256 (EncodedByteList)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions frameSlot)
 open Crypto.ChaCha20 (atByte)
-
-def wrapperScope (base : BitVec 64) (s : CPU) (m n : Nat) : BorrowScope where
-  shared p := (expandInputRegion s).Contains p ∨ (ctrCounterRegion s).Contains p ∨ (wrapperInputRegion s m).Contains p ∨
-    codeBytes base p ∨ (constantRegion base).Contains p
-  exclusive p := (wrapperAllocation s).Contains p ∨ (wrapperOutputRegion s n).Contains p
 
 structure WrapperInvocation (base : BitVec 64) where
   cpu : CPU

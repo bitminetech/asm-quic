@@ -1,3 +1,4 @@
+import Expected.QuicHpCoreRISCV64Grants
 import Proofs.QuicHkdfExtractDelta
 import Proofs.QuicHpCoreRISCV64Branch
 
@@ -48,8 +49,6 @@ theorem storedWord (e : Entry p base s perm) (ok : writeAt p s a 8) (v : Address
     (p.physical (offset a (bit / 8))).toNat]?).getD 0).getLsbD _ = _
   rw [e.contiguous a 8 ok _ byteFits,offset,patchWord_byte _ _ _ _ byteFits]
   simp [BitVec.getLsbD_ushiftRight, inside, bitSplit]
-
-def slot (s : RAMMachine) (i : Nat) := offset (stack s) (8 * i)
 
 theorem stackNat (e : Entry p base s perm) :
     (stack s).toNat = (stackPointer s).toNat - 208 := by

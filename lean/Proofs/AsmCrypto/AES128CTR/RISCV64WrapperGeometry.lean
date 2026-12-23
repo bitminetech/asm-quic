@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.AES128CTR.RISCV64WrapperReplay
 import Proofs.AsmCrypto.AES128CTR.RISCV64CtrGeometry
 import Proofs.AsmCrypto.AES128CTR.RISCV64ExpandGeometry
@@ -13,20 +14,6 @@ open Crypto.HMACSHA256 (stackRegion stackRegion_valid stackRegion_slice frame_ba
 open Crypto.HMACSHA256.ARM64 (writeWords_outside writeWords_perm)
 open Crypto.Poly1305.RISCV64 (savedBase)
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset read8_of_cell)
-
-structure WrapperCallRegions (base : BitVec 64) (s : CPU) (inputExtent outputExtent : Nat) : Prop where
-  entry : WrapperEntryRegions s inputExtent outputExtent
-  expand : WrapperExpandRegions base s
-  xor : WrapperXorRegions s inputExtent
-  capacity : (wrapperOutputCapacity s).toNat ≤ outputExtent
-  outputWrite : ∀ p, (wrapperOutputRegion s outputExtent).Contains p → s.mem.canWrite p 1 = true
-  stackInput : (wrapperAllocation s).Disjoint (wrapperInputRegion s inputExtent)
-  stackOutput : (wrapperAllocation s).Disjoint (wrapperOutputRegion s outputExtent)
-  stackKey : (wrapperAllocation s).Disjoint (expandInputRegion s)
-  stackCounter : (wrapperAllocation s).Disjoint (ctrCounterRegion s)
-  stackConstants : (wrapperAllocation s).Disjoint (constantRegion base)
-  inputOutput : (wrapperInputRegion s inputExtent).Disjoint (wrapperOutputRegion s outputExtent)
-  counterOutput : (ctrCounterRegion s).Disjoint (wrapperOutputRegion s outputExtent)
 
 private theorem allocation_slice (s : CPU) (off len : Nat) (fit : off ≤ 1488) :
     regionSlice (wrapperAllocation s) off len = ⟨s.reg 2#5 - BitVec.ofNat 64 (1488 - off), len⟩ :=

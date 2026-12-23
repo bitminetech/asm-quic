@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.AES128CTR.X86WrapperCallees
 import Proofs.AsmCrypto.AES128CTR.X86CtrFrameRegions
 
@@ -10,22 +11,6 @@ open Crypto.ChaCha20 (atByte)
 open Crypto.ChaCha20.X86_64 (execute)
 open Crypto.Poly1305.X86_64 (Readable Writable DataPermitted callerStack move move_effect)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside)
-
-def wrapperAllocation (s : Cpu) : Region := ⟨wrapperStack s - 664#64, 1432⟩
-
-structure WrapperSuccessRegions (base : Val) (a : Authority) (s : Cpu) (inputExtent outputExtent : Nat) : Prop where
-  entry : WrapperEntryRegions a s inputExtent outputExtent
-  stackValid : (wrapperAllocation s).Valid
-  stackRead : ∀ p, (wrapperAllocation s).Contains p → Readable a p
-  stackWrite : ∀ p, (wrapperAllocation s).Contains p → Writable a p
-  keyValid : (expandKeyRegion s).Valid
-  keyRead : ∀ p, (expandKeyRegion s).Contains p → Readable a p
-  ctrCounterValid : (ctrCounterRegion s).Valid
-  ctrCounterRead : ∀ p, (ctrCounterRegion s).Contains p → Readable a p
-  inputPayload : (s.mem.readSize .q (s.regs.get .rdx + 8#64)).toNat + (wrapperInputCount s).toNat ≤ inputExtent
-  outputCapacity : (wrapperOutputCapacity s).toNat ≤ outputExtent
-  outputWrite : ∀ p, (wrapperOutputRegion s outputExtent).Contains p → Writable a p
-  literals : CtrLiteralsAuthority base a
 
 private theorem call_slot (s : Cpu) :
     wrapperStack s - 8#64 = (wrapperAllocation s).base + BitVec.ofNat 64 656 := by

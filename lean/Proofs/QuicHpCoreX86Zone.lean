@@ -1,3 +1,4 @@
+import Expected.QuicHpCoreX86Grants
 import Proofs.QuicHpCoreX86Ops
 import Proofs.QuicHkdfExtractDelta
 
@@ -59,8 +60,6 @@ theorem Fixed.write (f : Fixed s m) (e : Entry os base s) (v : Val)
   · intro p hp
     refine (unchanged p ?_).trans (f.stable p hp)
     exact hp.imp And.left And.left
-
-def staging (s : Cpu) := s.regs.rsp-184
 
 theorem Fixed.store (f : Fixed s m) (e : Entry os base s) (v : Val) (i : Nat)
     (fit : i+8 ≤ 136) : Fixed s (m.writeSize .q (staging s + BitVec.ofNat 64 i) v) := by

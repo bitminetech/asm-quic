@@ -1,11 +1,10 @@
+import Models.AsmCrypto.AES128CTRCommon
 import Proofs.AsmCrypto.Poly1305.Bounds
 import Proofs.AsmCrypto.ChaCha20.KernelBV
 import Proofs.AsmCrypto.HMACSHA256.ARM64Memory
 import Reference.AsmCrypto.Poly1305
 
 namespace Crypto.Poly1305
-
-abbrev Word := BitVec 64
 
 def lowMask : Word := 0x0ffffffc0fffffff#64
 def highMask : Word := 0x0ffffffc0ffffffc#64

@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.AES128CTR.RISCV64WrapperSuccessReplay
 import Proofs.AsmCrypto.AES128CTR.RISCV64WrapperSetupData
 import Proofs.AsmCrypto.AES128CTR.RISCV64ExpandRegions
@@ -16,25 +17,6 @@ open Crypto.HMACSHA256 (stackRegion stackRegion_valid stackRegion_aligned region
 
 def wrapperXorBudget (s : CPU) : Nat :=
   79 + (344 + encrypt4Budget) * ctrBatches (ctrXorStart (wrapperReady s))
-
-def wrapperAllocation (s : CPU) : Region := stackRegion (s.reg 2#5) 1488
-
-structure WrapperExpandRegions (base : BitVec 64) (s : CPU) : Prop where
-  available : 1488 ≤ (s.reg 2#5).toNat
-  aligned : (s.reg 2#5).toNat % 16 = 0
-  stackRead : ∀ p, (wrapperAllocation s).Contains p → s.mem.canRead p 1 = true
-  stackWrite : ∀ p, (wrapperAllocation s).Contains p → s.mem.canWrite p 1 = true
-  keyValid : (expandInputRegion s).Valid
-  keyAligned : (s.reg 10#5).toNat % 8 = 0
-  keyRead : ∀ p, (expandInputRegion s).Contains p → s.mem.canRead p 1 = true
-  constValid : (constantRegion base).Valid
-  constRead : ∀ p, (constantRegion base).Contains p → s.mem.canRead p 1 = true
-
-structure WrapperXorRegions (s : CPU) (inputExtent : Nat) : Prop where
-  counterValid : (ctrCounterRegion s).Valid
-  counterRead : ∀ p, (ctrCounterRegion s).Contains p → s.mem.canRead p 1 = true
-  sourceAligned : (wrapperSource s).toNat % 8 = 0
-  inputPayload : (s.mem.read64 (s.reg 12#5 + 8#64)).toNat + (wrapperInputCount s).toNat ≤ inputExtent
 
 attribute [local irreducible] wrapperExpandEntry wrapperGuard executeExpand wrapperReady wrapperExpanded executeCtrXor
 

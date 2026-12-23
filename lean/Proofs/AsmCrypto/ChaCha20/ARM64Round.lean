@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRARM64
 import Proofs.AsmCrypto.ChaCha20.ARM64Code
 import Proofs.AsmCrypto.ChaCha20.Round
 import Proofs.AsmCrypto.ARM64.ImportedRound
@@ -98,9 +99,6 @@ private theorem extract_rotation (w : BitVec 32) (count : Rotation) :
   · exact extract_duplicate w 12 20 (by decide)
   · exact extract_duplicate w 8 24 (by decide)
   · exact extract_duplicate w 7 25 (by decide)
-
-def execute (instruction : Arm64.Instr) (cpu : Arm64.State) : Arm64.State :=
-  Arm64.execInstWithSvc Arm64.noSyscalls instruction cpu
 
 private theorem execute_word (cpu : Arm64.State) (op : WordInstruction) :
     ∃ (d : Slot) (v : UInt32),

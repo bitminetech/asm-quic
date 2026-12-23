@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Models.AsmCrypto.Update
 import Proofs.AsmCrypto.AES128CTR.X86SboxScratch
 
@@ -138,9 +139,6 @@ theorem sbox_operation_effect (s : Cpu) (op : SboxOperation) (live : s.ms = none
     · change (runMultiplication before (workspaceOffset slot) 8).rip = _
       rw [pc, cursor, BitVec.add_assoc]
       by_cases short : workspaceOffset slot < 128 <;> simp [sboxSpan, short]
-
-def canonicalSpan (base : Val) (length : Nat) : Prop :=
-  ∀ offset ≤ length, canonical (base + BitVec.ofNat 64 offset) = true
 
 theorem sbox_fold_effect (s : Cpu) (ops : List SboxOperation) (live : s.ms = none)
     (addresses : canonicalSpan s.rip ((ops.map sboxSpan).sum + 29)) :

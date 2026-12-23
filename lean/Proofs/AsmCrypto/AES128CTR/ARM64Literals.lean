@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRARM64
 import Proofs.AsmCrypto.AES128CTR.ARM64Linked
 import Proofs.AsmCrypto.AES128CTR.ARM64BitsliceIO
 import Proofs.AsmCrypto.AES128CTR.ARM64Mix
@@ -9,12 +10,6 @@ open Crypto.ARM64.Imported (InstructionObservation codeLoaded_iff)
 open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.HMACSHA256.ARM64 (programAt read64_byte)
 open Crypto.Poly1305.ARM64 (call_state local_codeLoaded)
-
-def literalAddress (base : BitVec 64) : BitVec 64 := base + BitVec.ofNat 64 literalsOffset
-
-def literalProgram (base : BitVec 64) : Arm64.Program := programAt ⟨literalsOffset, literals⟩ (literalAddress base)
-
-def CtrLiteralsLoaded (base : BitVec 64) (mem : Arm64.Memory) : Prop := (literalProgram base).CodeLoaded mem
 
 theorem CtrNativeRun.keeps_literals {base : BitVec 64} {s out : Arm64.State} {events : List InstructionObservation}
     (run : CtrNativeRun base s events out) (loaded : CtrLiteralsLoaded base s.mem) :

@@ -13,22 +13,6 @@ set_option maxRecDepth 18000
 set_option maxHeartbeats 2500000
 variable {os : OS} {base : Address} {s t u v : State} {scope : BorrowScope}
 
-def Outside (s : State) (program : Program) :=
-  ∀ i, i < program.code.length → stackFree s (program.base + BitVec.ofNat 64 i)
-
-structure Grants (os : OS) (base : Address) (s : State) (scope : BorrowScope) : Prop where
-  code : CtrCodeLoaded (childPC os base) s.mem
-  immutable : ∀ r : CtrRoutine, Outside s (r.program (childPC os base))
-  literals : CtrLiteralsLoaded (childPC os base) s.mem
-  table : Outside s (literalProgram (childPC os base))
-  permissions : ScopedPermissions scope s.mem
-  access : ∀ c : State, c.sp = staging s → reg c 0 = reg s 0 →
-    reg c 1 = staging s+80 → reg c 2 = staging s → reg c 3 = staging s+40 →
-    wrapperPayloadOffset c = 24 → inputCount c = 16 → outputCapacity c = 40 →
-    (∀ a, c.mem.perm a = s.mem.perm a) →
-    (∀ a width, s.mem.canRead a width = true → c.mem.canRead a width = true) →
-    WrapperSuccessRegions c 40 40
-
 abbrev keyBytes (s : State) := read16 s.mem.read8 (reg s 0)
 abbrev sampleBytes (s : State) := read16 s.mem.read8 (reg s 1)
 

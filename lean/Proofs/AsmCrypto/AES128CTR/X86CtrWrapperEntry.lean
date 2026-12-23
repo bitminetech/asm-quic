@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.AES128CTR.X86Capacity
 import Proofs.AsmCrypto.AES128CTR.X86CtrXorLeaf
 
@@ -10,10 +11,6 @@ open Crypto.Poly1305.X86_64 (callerEnter callerStack caller_enter_execution ente
 open Crypto.HMACSHA256.X86_64 (returnCode pushedMemory savedBase)
 
 def wrapperPC (base : Val) (offset : Nat) : Val := base + BitVec.ofNat 64 (ctrOffset + offset)
-def wrapperStack (s : Cpu) : Val := callerStack s 712#64
-def wrapperInputCount (s : Cpu) : Val := s.mem.readSize .q (s.regs.get .rdx + 16#64)
-def wrapperOutputCapacity (s : Cpu) : Val := s.mem.readSize .q (s.regs.get .rcx)
-
 def wrapperReadCode : List Instr :=
   [move .rbx .rdi, move .rbp .rsi, move .r12 .rdx, move .r13 .rcx,
     immediate .rax 1#64, loadWord .r14 .r12 16#64 5, loadWord .rcx .r13 0#64 4]

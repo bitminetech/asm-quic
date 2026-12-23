@@ -1,9 +1,7 @@
+import Models.AsmCrypto.AES128CTRCommon
 import Proofs.AsmCrypto.Keccak256.Code
 
 namespace Crypto.Keccak256
-
-def byteLength (chunks : List (Array UInt8)) : Nat :=
-  (chunks.flatMap Array.toList).length
 
 /-- A decoder result records the precise byte interval of its instruction.
 This lets a later execution proof use the same decoder on the fetched bytes. -/
@@ -66,17 +64,6 @@ theorem DecodedBytes.extract {Instr : Type} {decode : Array UInt8 → Option Ins
     ((chunks.flatMap Array.toList).drop (byteLength site.before)).take (width instr)) site.partition
   rw [offset]
   exact split.trans (by simp [byteLength, ← site.size])
-
-abbrev CodeAddress := BitVec 64
-
-/-- The loader binds the byte memory to the independently checked code
-image. Each step can therefore obtain its instruction from memory. -/
-def CodeLoaded (read : CodeAddress → UInt8) (base : CodeAddress) (chunks : List (Array UInt8)) : Prop :=
-  ∀ offset < byteLength chunks,
-    read (base + BitVec.ofNat 64 offset) = (chunks.flatMap Array.toList)[offset]!
-
-def fetchBytes (read : CodeAddress → UInt8) (pc : CodeAddress) (count : Nat) : Array UInt8 :=
-  ((List.range count).map fun i => read (pc + BitVec.ofNat 64 i)).toArray
 
 theorem DecodedBytes.fetch_code {Instr : Type} {decode : Array UInt8 → Option Instr} {width : Instr → Nat}
     {chunks : List (Array UInt8)} {pos : Nat} {instr : Instr}

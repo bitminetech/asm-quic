@@ -1,11 +1,9 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.X86_64.Observations
 
 namespace Crypto.X86_64
 open X86
 open Crypto.ARM64.Imported (DataAccess)
-
-def DataByte (access : DataAccess) (p : Val) : Prop :=
-  ∃ j < access.bytes, p = access.address + BitVec.ofNat 64 j
 
 def ObservedByte (accesses : List DataAccess) (write : Bool) (p : Val) : Prop :=
   ∃ access ∈ accesses, access.write = write ∧ DataByte access p
@@ -23,7 +21,6 @@ def MemoryEffect.apply : MemoryEffect → Mem → Mem
 def MemoryEffect.touches : MemoryEffect → Val → Prop
   | .none, _ => False
   | .write sz addr _, p => ∃ j < sz.bytes, p = addr + BitVec.ofNat 64 j
-
 
 private theorem write_bytes_frame (m : Mem) (a p v : Val) (n : Nat)
     (outside : ∀ j < n, p ≠ a + BitVec.ofNat 64 j) : (m.writeN a v n).read p = m.read p := by

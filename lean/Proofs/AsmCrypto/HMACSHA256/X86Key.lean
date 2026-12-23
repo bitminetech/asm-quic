@@ -57,7 +57,7 @@ theorem long_key_after_clear (base : Val) (s : Cpu) (input : ByteList) (extent :
     (zeroTail : ∀ i : Fin 64, 32 ≤ i.val →
       (longKeyCall s).mem.read (s.regs.get .rbp + BitVec.ofNat 64 i.val) = 0#8)
     (offStack : ∀ i : Fin 64, 32 ≤ i.val →
-      ¬ (stackRegion (longKeyCall s)).Contains (s.regs.get .rbp + BitVec.ofNat 64 i.val)) :
+      ¬ (Crypto.X86_64.stackRegion (longKeyCall s)).Contains (s.regs.get .rbp + BitVec.ofNat 64 i.val)) :
     ∃ out events, runRange key 0x39 3 s = some (longKeyCall s) ∧
       NativeSerial (shaAddress base) (longKeyCall s) out input extent authority events ∧
       (∀ i : Fin 64, out.mem.read (s.regs.get .rbp + BitVec.ofNat 64 i.val) =

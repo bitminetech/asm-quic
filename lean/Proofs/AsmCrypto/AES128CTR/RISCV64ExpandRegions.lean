@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.AES128CTR.RISCV64ExpandReplay
 import Proofs.AsmCrypto.AES128CTR.RISCV64EncryptRegions
 
@@ -31,10 +32,7 @@ theorem region_access_write (s : CPU) (r : Region) (valid : r.Valid)
   simpa only [Access.permitted, region_access_aligned r off w base offset, beq_self_eq_true, Bool.true_and] using write
 
 def expandStackRegion (s : CPU) : Region := stackRegion (s.reg 2#5) 672
-def expandInputRegion (s : CPU) : Region := ⟨s.reg 10#5, 16⟩
 def expandScheduleRegion (s : CPU) : Region := ⟨s.reg 11#5, 704⟩
-def constantRegion (base : BitVec 64) : Region := ⟨base + BitVec.ofNat 64 literalsOffset, 10⟩
-
 structure ExpandRegions (base : BitVec 64) (s : CPU) : Prop where
   available : 672 ≤ (s.reg 2#5).toNat
   aligned : (s.reg 2#5).toNat % 16 = 0

@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.HMACSHA256.RISCV64LinkedExecution
 import Models.AsmCrypto.HKDFSHA256Image
 import Models.AsmCrypto.RISCV64SHA256Fetch
@@ -20,12 +21,6 @@ def localBodies : List Routine :=
 theorem hmac_body_local {r : Routine} (body : r = entry ∨ r = key ∨ r = finish) :
     r ∈ localBodies := by
   rcases body with rfl | rfl | rfl <;> simp [localBodies]
-
-def Op.accesses (op : Op) (s : CPU) : List Access :=
-  let data := match op with
-    | .scalar i => i.op.accesses s
-    | _ => []
-  .fetch s.pc op.width :: data
 
 /-- One observed instruction in the linked QUIC program. Calls are ordinary
 JAL instructions. Instruction execution subsequently fetches from the called

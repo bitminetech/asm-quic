@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.AES128CTR.RISCV64WrapperFrame
 import Proofs.AsmCrypto.AES128CTR.RISCV64CtrXorLeaf
 
@@ -9,9 +10,6 @@ open Crypto.HMACSHA256.ARM64 (read64_eq_of_cells writeWords_outside)
 
 def wrapperPC (base : BitVec 64) (offset : Nat) : BitVec 64 :=
   base + BitVec.ofNat 64 (ctrOffset + offset)
-
-def wrapperInputCount (s : CPU) : BitVec 64 := s.mem.read64 (s.reg 12#5 + 16#64)
-def wrapperOutputCapacity (s : CPU) : BitVec 64 := s.mem.read64 (s.reg 13#5)
 
 private def scalar (op : Crypto.RISCV64.Op) (width : Nat) : Op := .core (Crypto.Poly1305.RISCV64.scalar op width)
 

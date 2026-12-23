@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRCommon
 import Proofs.AsmCrypto.Baseline
 import Proofs.AsmCrypto.ARM64.ImportedCallerEntry
 
@@ -86,10 +87,6 @@ theorem frame_base_end (sp : BitVec 64) (bytes : Nat) (reserved : bytes ≤ sp.t
   have within := sp.isLt
   rw [BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : bytes < 2 ^ 64)]
   omega
-
-/-- The half-open native stack allocation immediately below the incoming SP. -/
-def stackRegion (sp : BitVec 64) (size : Nat) : Region :=
-  ⟨sp - BitVec.ofNat 64 size, size⟩
 
 theorem stackRegion_valid (sp : BitVec 64) (size : Nat) (available : size ≤ sp.toNat) :
     (stackRegion sp size).Valid := by

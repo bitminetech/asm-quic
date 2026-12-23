@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Models.AsmCrypto.Bounded
 import Proofs.AsmCrypto.Poly1305.RISCV64Init
 import Proofs.AsmCrypto.ChaCha20.RISCV64BlockScheduling
@@ -38,11 +39,6 @@ theorem fetch_loaded {bytes : List (Array UInt8)} {base : Addr} {s : CPU} {off :
   unfold decoded at scanned
   obtain ⟨range⟩ := decodedBytes scanned present
   exact range.fetch_code code
-
-def Op.accesses (op : Op) (s : CPU) : List Access :=
-  match op with
-  | .core instruction => instruction.accesses s
-  | .mul .. | .sltu .. => [.fetch s.pc op.width]
 
 theorem Op.accesses_agree {P : Addr → Prop} {s t : CPU} (op : Op) (same : BorrowAgreement P s t) :
     op.accesses s = op.accesses t := by

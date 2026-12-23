@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.AES128CTR.RISCV64WrapperExpand
 
 namespace Crypto.AES128CTR.RISCV64
@@ -21,7 +22,6 @@ def wrapperXorCall : Op := aesCall 0x694#64
 def wrapperSuccessStatus : Op := scalar (.addi 10 0 0) 2
 
 def wrapperHeaderBase (s : CPU) : BitVec 64 := s.reg 13#5 + 8#64
-def wrapperSource (s : CPU) : BitVec 64 := s.mem.read64 (s.reg 12#5 + 8#64) + s.reg 12#5
 def wrapperTarget (s : CPU) : BitVec 64 := s.reg 13#5 + 24#64
 
 def writeWrapperHeader (s : CPU) (m : Crypto.RISCV64.Memory) : Crypto.RISCV64.Memory :=

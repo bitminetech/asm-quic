@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.AES128CTR.RISCV64Linked
 import Proofs.AsmCrypto.HMACSHA256.RISCV64Scheduling
 
@@ -7,9 +8,6 @@ open Crypto.Baseline
 open Crypto.RISCV64 (CPU Access BorrowAgreement MemorySchedule memoryEvent)
 open Crypto.HMACSHA256.RISCV64 (ScopedPermissions within_scope)
 open Crypto.Keccak256 (byteLength)
-
-def codeBytes (base : BitVec 64) (p : BitVec 64) : Prop :=
-  ∃ (r : CtrRoutine) (i : Nat), i < byteLength r.bytes + 2 ∧ p = r.address base + BitVec.ofNat 64 i
 
 structure CtrEnvironment (scope : BorrowScope) where
   schedule : MemorySchedule scope.protected

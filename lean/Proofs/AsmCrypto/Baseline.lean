@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRCommon
 import Reference.AsmCrypto.SHA256
 
 /-!
@@ -7,29 +8,7 @@ memory safety, ABI preservation, bounds, interference and confidentiality.
 -/
 namespace Crypto.Baseline
 
-abbrev Address := BitVec 64
 abbrev Memory := Address → BitVec 8
-
-structure Region where
-  base : Address
-  bytes : Nat
-
-def Region.Valid (region : Region) : Prop :=
-  region.base.toNat + region.bytes ≤ 2 ^ 64
-
-def Region.Contains (region : Region) (address : Address) : Prop :=
-  region.base.toNat ≤ address.toNat ∧ address.toNat < region.base.toNat + region.bytes
-
-def Region.Disjoint (left right : Region) : Prop :=
-  ∀ address, ¬(left.Contains address ∧ right.Contains address)
-
-/-- The environment's independently established memory grants. Accurate grants,
-ownership and lifetime are caller/environment assumptions, not facts inferred
-from a buffer's embedded header. -/
-structure Authority where
-  readable : Address → Prop
-  writable : Address → Prop
-  executable : Address → Prop
 
 structure Trace where
   fetches : List Address

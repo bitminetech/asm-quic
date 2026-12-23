@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRARM64
 import Proofs.AsmCrypto.Poly1305.ARM64Init
 import Proofs.AsmCrypto.Poly1305.ARM64Local
 import Proofs.AsmCrypto.ChaCha20.ARM64Replay
@@ -6,9 +7,6 @@ namespace Crypto.Poly1305.ARM64
 
 open Crypto.ARM64.Imported
 open Crypto.ChaCha20.ARM64 (execute)
-
-def routineImage (bytes : List (Array UInt8)) (base : Word) : Arm64.Program :=
-  Crypto.HMACSHA256.ARM64.programAt ⟨0, bytes.foldl (· ++ ·) #[]⟩ base
 
 abbrev initImage := routineImage initInstructions
 

@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.HMACSHA256.RISCV64Program
 import Proofs.AsmCrypto.RISCV64.Borrowing
 
@@ -6,14 +7,6 @@ namespace Crypto.HMACSHA256.RISCV64
 open Crypto.RISCV64
 open Crypto.Baseline (BorrowScope CallAccess EnvironmentAccess AccessEvent DataRace borrow_accesses_race_free)
 open Crypto.ARM64.Imported (allPerm_true_iff)
-
-/-- The modeled memory permissions are contained in the independently
-borrowed footprint. A successful instruction cannot use a grant outside it.
-The caller's physical binding supplies the alias-aware interpretation. -/
-structure ScopedPermissions (scope : BorrowScope) (m : Memory) : Prop where
-  read : ∀ p, (m.perm p).r = true → scope.protected p
-  exec : ∀ p, (m.perm p).x = true → scope.protected p
-  write : ∀ p, ((m.perm p).w && !(m.perm p).x) = true → scope.exclusive p
 
 theorem ScopedPermissions.preserved {scope : BorrowScope} {before after : Memory}
     (entry : ScopedPermissions scope before) (same : ∀ p, after.perm p = before.perm p) :

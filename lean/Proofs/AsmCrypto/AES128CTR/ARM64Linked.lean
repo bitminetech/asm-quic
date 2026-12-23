@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRARM64
 import Proofs.AsmCrypto.AES128CTR.ARM64RejectReplay
 import Proofs.AsmCrypto.AES128CTR.ARM64EmptyReplay
 import Proofs.AsmCrypto.Poly1305.ARM64Linked
@@ -10,42 +11,7 @@ open Crypto.ChaCha20.ARM64 (execute)
 open Crypto.Poly1305.ARM64 (Replay routineImage decodeAt checkStraightLine checkStraightLine_permitted fragment_replay
   LinkedOperation localInstruction local_codeLoaded local_permissions local_keeps_read call_state run_append)
 
-inductive CtrRoutine
-  | wrapper | expand | xor | encrypt | bitslice | sbox | mix
-  deriving DecidableEq
-
-def CtrRoutine.offset : CtrRoutine → Nat
-  | .wrapper => ctrOffset
-  | .expand => expandOffset
-  | .xor => ctrXorOffset
-  | .encrypt => encrypt4Offset
-  | .bitslice => bitsliceOffset
-  | .sbox => sboxOffset
-  | .mix => mixOffset
-
-def CtrRoutine.bytes : CtrRoutine → List (Array UInt8)
-  | .wrapper => ctrInstructions
-  | .expand => expandInstructions
-  | .xor => ctrXorInstructions
-  | .encrypt => encrypt4Instructions
-  | .bitslice => bitsliceInstructions
-  | .sbox => sboxInstructions
-  | .mix => mixInstructions
-
-def CtrRoutine.address (r : CtrRoutine) (base : BitVec 64) := base + BitVec.ofNat 64 r.offset
-def CtrRoutine.program (r : CtrRoutine) (base : BitVec 64) := routineImage r.bytes (r.address base)
 def CtrRoutine.decode (r : CtrRoutine) (off : Nat) := decodeAt (routineImage r.bytes) off
-
-def CtrCodeLoaded (base : BitVec 64) (m : Arm64.Memory) : Prop := ∀ r : CtrRoutine, (r.program base).CodeLoaded m
-
-inductive CtrNativeRun (base : BitVec 64) : Arm64.State → List InstructionObservation → Arm64.State → Prop where
-  | nil (s : Arm64.State) (running : s.status = .Running) : CtrNativeRun base s [] s
-  | step {s t : Arm64.State} {op : Arm64.Instr} {routine : CtrRoutine} {events : List InstructionObservation}
-      (allowed : LinkedOperation op) (running : s.status = .Running)
-      (expected : (routine.program base).fetch s.pc = some op)
-      (fetched : (routine.program base).fetchMem s.mem s.pc = some op)
-      (rest : CtrNativeRun base (execute op s) events t) :
-      CtrNativeRun base s (instructionObservation op s :: events) t
 
 theorem CtrNativeRun.append {base : BitVec 64} {s mid out : Arm64.State} {left right : List InstructionObservation}
     (front : CtrNativeRun base s left mid) (back : CtrNativeRun base mid right out) :

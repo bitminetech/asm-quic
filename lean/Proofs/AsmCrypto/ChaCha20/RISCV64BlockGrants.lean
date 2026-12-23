@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.ChaCha20.RISCV64BlockPath
 import Proofs.AsmCrypto.ChaCha20.XorMemory
 import Proofs.AsmCrypto.HMACSHA256.RISCV64Program
@@ -7,11 +8,6 @@ namespace Crypto.ChaCha20.RISCV64
 
 open Crypto.RISCV64 (Addr Reg CPU Width Access InRegion)
 open Crypto.ARM64.Imported (allPerm_true_iff)
-
-def Op.accesses (op : Op) (s : CPU) : List Access :=
-  match op with
-  | .core instruction => instruction.accesses s
-  | .addImmediateWord .. => [.fetch s.pc op.width]
 
 def dataObservations : List Op → CPU → List Access
   | [], _ => []

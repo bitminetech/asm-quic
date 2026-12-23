@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.AES128CTR.X86WrapperSuccessRegions
 import Proofs.AsmCrypto.AES128CTR.X86ExpandGeometry
 import Proofs.AsmCrypto.AES128CTR.X86CtrGeometry
@@ -11,17 +12,6 @@ open Crypto.ChaCha20 (atByte atByte_add)
 open Crypto.HMACSHA256.X86_64 (savedBase pushedMemory store64_outside)
 open Crypto.HMACSHA256 (regionSlice regionSlice_valid regionSlice_inside regionSlices_disjoint disjoint_subsets)
 open Crypto.ARM64.Imported (caller_outside_delta caller_region_contains_offset)
-
-structure WrapperCallRegions (base : Val) (a : Authority) (s : Cpu) (m n : Nat) : Prop where
-  grants : WrapperSuccessRegions base a s m n
-  stackInput : (wrapperAllocation s).Disjoint (wrapperInputRegion s m)
-  stackOutput : (wrapperAllocation s).Disjoint (wrapperOutputRegion s n)
-  stackKey : (wrapperAllocation s).Disjoint (expandKeyRegion s)
-  stackCounter : (wrapperAllocation s).Disjoint (ctrCounterRegion s)
-  stackLiterals : (wrapperAllocation s).Disjoint (literalRegion base)
-  inputOutput : (wrapperInputRegion s m).Disjoint (wrapperOutputRegion s n)
-  counterOutput : (ctrCounterRegion s).Disjoint (wrapperOutputRegion s n)
-  outputLiterals : (wrapperOutputRegion s n).Disjoint (literalRegion base)
 
 private theorem wrapper_saved_slice (s : Cpu) (size : Nat) :
     regionSlice (wrapperAllocation s) 1376 size = ⟨savedBase s, size⟩ := by
@@ -171,7 +161,6 @@ private theorem wrapper_io_access_of_regions {base : Val} {a : Authority} {s : C
       BitVec.ofNat 64 (64 * i.val + 8 * j.val + k.val) - wrapperHeaderBase s).toNat at away
     rw [wrapper_table_slice] at away
     simpa only [wrapperScheduleSlot, laneAddress, BitVec.ofNat_add, BitVec.add_assoc] using away
-
 
 set_option maxRecDepth 8192 in
 private theorem wrapper_helper_access (base : Val) (a : Authority) (s expanded call : Cpu) (key : AES128Key)

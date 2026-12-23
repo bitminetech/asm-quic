@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRCommon
 import Proofs.AsmCrypto.Baseline
 
 /-!
@@ -12,13 +13,6 @@ ImportedBorrowAccess connects these predicates to native SHA-256 observations;
 ImportedScheduledGuarantees establishes phase-sensitive race freedom.
 -/
 namespace Crypto.Baseline
-
-structure BorrowScope where
-  shared : Address → Prop
-  exclusive : Address → Prop
-
-def BorrowScope.protected (scope : BorrowScope) (p : Address) : Prop :=
-  scope.shared p ∨ scope.exclusive p
 
 structure AccessEvent where
   reads : Address → Prop

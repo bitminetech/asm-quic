@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRCommon
 import Models.AsmCrypto.EthLib.Cryptography.Hash.Keccak
 import Models.AsmCrypto.Keccak256Image
 import Proofs.AsmCrypto.HMACSHA256.LinkedCalls
@@ -10,21 +11,6 @@ open CryptoEth.Cryptography.Hash.Keccak
 
 def roundConstant (table : Array UInt8) (i : Fin ROUNDS) : Option UInt64 :=
   ((Routine.mk 0 table).readLittle (8 * i.val) 8).map UInt64.ofNat
-
-/-- Every chunk is decoded at byte zero and must be consumed in full. The
-result associates that instruction with its offset in the concatenated image. -/
-def decodeSequence {Instr : Type} (decode : Array UInt8 → Option Instr) (width : Instr → Nat)
-    (limit offset : Nat) : List (Array UInt8) → Option (List (Nat × Instr))
-  | [] => if offset = limit then some [] else none
-  | bytes :: rest => do
-    let instr ← decode bytes
-    guard (0 < width instr ∧ width instr = bytes.size)
-    let tail ← decodeSequence decode width limit (offset + width instr) rest
-    return (offset, instr) :: tail
-
-def instructionAt {Instr : Type} (decoded : Option (List (Nat × Instr))) (offset : Nat) : Option Instr := do
-  let instruction ← (← decoded).find? (fun entry => entry.1 == offset)
-  return instruction.2
 
 /-- A decoded sequence has contiguous fall-through by construction. Check
 that its only return is the recorded final instruction and all explicit edges

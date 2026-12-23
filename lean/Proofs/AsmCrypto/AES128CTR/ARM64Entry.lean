@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRARM64
 import Proofs.AsmCrypto.AES128CTR.ARM64Capacity
 import Proofs.AsmCrypto.Poly1305.ARM64CallerFrame
 
@@ -32,9 +33,6 @@ theorem ctr_frame_bound :
 theorem entry_arguments_bound :
     ((ctrInstructions.drop 8).take 7).mapM decodeChunk = some entryArguments := by
   decide +kernel
-
-def inputCount (s : Arm64.State) : BitVec 64 := s.mem.read64 (s.readReg64 .x2 + 16#64)
-def outputCapacity (s : Arm64.State) : BitVec 64 := s.mem.read64 (s.readReg64 .x3)
 
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 1800000 in

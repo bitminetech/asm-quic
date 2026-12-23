@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Models.AsmCrypto.Poly1305Image
 import Proofs.AsmCrypto.Poly1305.Layout
 import Proofs.AsmCrypto.ChaCha20.RISCV64Code
@@ -7,16 +8,6 @@ namespace Crypto.Poly1305.RISCV64
 open Crypto.RISCV64 (Addr Reg CPU)
 open Crypto.HMACSHA256 (Routine Flow)
 open Crypto.Keccak256 (decodeSequence instructionAt)
-
-inductive Op where
-  | core (op : Crypto.ChaCha20.RISCV64.Op)
-  | mul (high : Bool) (dst lhs rhs : Reg)
-  | sltu (dst lhs rhs : Reg)
-  deriving DecidableEq
-
-def Op.width : Op → Nat
-  | .core op => op.width
-  | .mul .. | .sltu .. => 4
 
 def Op.step : Op → CPU → CPU
   | .core op, s => op.step s

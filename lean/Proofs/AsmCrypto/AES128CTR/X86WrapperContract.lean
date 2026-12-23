@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.AES128CTR.X86WrapperGeometry
 import Proofs.AsmCrypto.AES128CTR.X86Schedule
 import Proofs.AsmCrypto.HMACSHA256.EncodedByteList
@@ -10,11 +11,6 @@ open Crypto.HMACSHA256 (EncodedByteList)
 open Crypto.HMACSHA256.X86_64 (ScopedAuthority)
 open Crypto.X86_64 (byteView savedReg)
 open Crypto.ChaCha20 (atByte)
-
-def wrapperScope (base : Val) (s : Cpu) (m n : Nat) : BorrowScope where
-  shared p := (expandKeyRegion s).Contains p ∨ (ctrCounterRegion s).Contains p ∨ (wrapperInputRegion s m).Contains p ∨
-    codeBytes base p ∨ (literalRegion base).Contains p
-  exclusive p := (wrapperAllocation s).Contains p ∨ (wrapperOutputRegion s n).Contains p
 
 structure WrapperInvocation (base : Val) where
   cpu : Cpu

@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.AES128CTR.X86WrapperRejectReplay
 import Proofs.AsmCrypto.AES128CTR.X86CtrWrapper
 import Proofs.AsmCrypto.Poly1305.X86MacStart
@@ -13,23 +14,6 @@ open Crypto.ChaCha20.X86_64 (execute fromReg)
 open Crypto.HMACSHA256.X86_64 (savedBase saveSlots returnSlots returnCode popInstruction pop_step restoreSlot release_step releaseFrame)
 open Crypto.Poly1305.X86_64 (Readable Writable callerEnter callerStack caller_enter_execution entered_caller_state push_grants
   move_effect loadWord load_word_effect immediate_effect)
-
-def wrapperInputRegion (s : Cpu) (bytes : Nat) : Region := ⟨s.regs.get .rdx, bytes⟩
-def wrapperOutputRegion (s : Cpu) (bytes : Nat) : Region := ⟨s.regs.get .rcx, bytes⟩
-def wrapperFrameRegion (s : Cpu) : Region := ⟨wrapperStack s, 768⟩
-
-structure WrapperEntryRegions (authority : Authority) (s : Cpu) (inputExtent outputExtent : Nat) : Prop where
-  inputValid : (wrapperInputRegion s inputExtent).Valid
-  outputValid : (wrapperOutputRegion s outputExtent).Valid
-  frameValid : (wrapperFrameRegion s).Valid
-  inputHeader : 24 ≤ inputExtent
-  outputHeader : 8 ≤ outputExtent
-  inputApart : (wrapperFrameRegion s).Disjoint (wrapperInputRegion s inputExtent)
-  outputApart : (wrapperFrameRegion s).Disjoint (wrapperOutputRegion s outputExtent)
-  inputRead : ∀ p, (wrapperInputRegion s inputExtent).Contains p → Readable authority p
-  outputRead : ∀ p, (wrapperOutputRegion s outputExtent).Contains p → Readable authority p
-  stackRead : ∀ p, (wrapperFrameRegion s).Contains p → Readable authority p
-  stackWrite : ∀ p, (wrapperFrameRegion s).Contains p → Writable authority p
 
 theorem wrapper_header_read_of_regions {a : Authority} {s : Cpu} {inputExtent outputExtent : Nat}
     (r : WrapperEntryRegions a s inputExtent outputExtent) : WrapperHeaderRead s := by

@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRARM64
 import Proofs.AsmCrypto.AES128CTR.ARM64CapacityTrace
 import Proofs.AsmCrypto.AES128CTR.ARM64NativeConformance
 import Proofs.AsmCrypto.HMACSHA256.RegionSlice
@@ -10,8 +11,6 @@ open Crypto.HMACSHA256.ARM64 (ScopedPermissions)
 open Crypto.ARM64.Imported (InstructionObservation caller_region_read caller_region_write
   caller_region_contains_offset caller_outside_delta)
 
-def wrapperInputRegion (s : Arm64.State) (bytes : Nat) : Region := ⟨s.readReg64 .x2, bytes⟩
-def wrapperOutputRegion (s : Arm64.State) (bytes : Nat) : Region := ⟨s.readReg64 .x3, bytes⟩
 def wrapperSavedRegion (s : Arm64.State) : Region := stackRegion s.sp 96
 
 structure WrapperEntryRegions (s : Arm64.State) (inputExtent outputExtent : Nat) : Prop where

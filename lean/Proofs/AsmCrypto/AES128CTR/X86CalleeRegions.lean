@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.AES128CTR.X86Literals
 import Proofs.AsmCrypto.AES128CTR.X86ExpandReplay
 import Proofs.AsmCrypto.AES128CTR.X86EncryptReplay
@@ -17,7 +18,6 @@ theorem expansion_constants_of_image (base : Val) (s : Cpu) (loaded : CtrLiteral
   · exact outside i
 
 def expandStackRegion (s : Cpu) : Region := ⟨expandStack s - 360#64, 664⟩
-def expandKeyRegion (s : Cpu) : Region := ⟨s.regs.get .rdi, 16⟩
 def expandScheduleRegion (s : Cpu) : Region := ⟨s.regs.get .rsi, 704⟩
 
 structure ExpandRegions (a : Authority) (s : Cpu) : Prop where

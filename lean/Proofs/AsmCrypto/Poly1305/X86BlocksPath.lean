@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.Poly1305.X86BlocksFrameAccess
 import Proofs.AsmCrypto.Poly1305.X86BlocksSerial
 
@@ -21,9 +22,6 @@ theorem select_checked : checkFragment blocksInstructions 0x62 selectTail = true
 theorem arithmetic_checked : checkFragment blocksInstructions 0x6a arithmeticPath = true := by decide +kernel
 theorem repeat_checked : checkFragment blocksInstructions 0xf0 [repeatBlocks] = true := by decide +kernel
 theorem finish_checked : checkFragment blocksInstructions 0xf5 blocksFinish = true := by decide +kernel
-
-def Readable (rights : Authority) (p : Word) : Prop := canonical p = true ∧ rights.readable p
-def Writable (rights : Authority) (p : Word) : Prop := canonical p = true ∧ rights.writable p
 
 private theorem permits_readWord {rights : Authority} {addr : Word}
     (read : ∀ j < 8, Readable rights (addr + BitVec.ofNat 64 j)) :

@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.AES128CTR.X86Linked
 
 namespace Crypto.AES128CTR.X86_64
@@ -7,9 +8,6 @@ open Crypto.HMACSHA256.X86_64 (ScopedAuthority PermittedAccesses)
 open Crypto.ARM64.Imported (DataAccess)
 open Crypto.X86_64 (Event Environment ReportedAccess)
 open Crypto.Keccak256 (byteLength)
-
-def codeBytes (base : Val) (p : Val) : Prop :=
-  ∃ (r : CtrRoutine) (i : Nat), i < byteLength r.bytes ∧ p = r.address base + BitVec.ofNat 64 i
 
 theorem CtrNativeRun.scheduled_borrowed {base : Val} {authority : Authority} {s out : Cpu} {events : List Event}
     (run : CtrNativeRun base authority s events out) {scope : BorrowScope} (env : Environment scope)

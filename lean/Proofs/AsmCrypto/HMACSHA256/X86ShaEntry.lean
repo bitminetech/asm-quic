@@ -15,11 +15,11 @@ structure ShaResources (base : Val) (s : Cpu) (message : ByteList) (extent : Nat
   inputAligned : (s.regs.get .rdi).toNat % 8 = 0
   inputValid : (inputRegion s extent).Valid
   outputValid : (outputRegion s).Valid
-  stackValid : (stackRegion s).Valid
+  stackValid : (Crypto.X86_64.stackRegion s).Valid
   imageValid : (imageRegion base).Valid
-  inputStack : (inputRegion s extent).Disjoint (stackRegion s)
-  imageStack : (imageRegion base).Disjoint (stackRegion s)
-  stackOutput : (stackRegion s).Disjoint (outputRegion s)
+  inputStack : (inputRegion s extent).Disjoint (Crypto.X86_64.stackRegion s)
+  imageStack : (imageRegion base).Disjoint (Crypto.X86_64.stackRegion s)
+  stackOutput : (Crypto.X86_64.stackRegion s).Disjoint (outputRegion s)
   imageOutput : (imageRegion base).Disjoint (outputRegion s)
   inputOutput : (inputRegion s extent).Disjoint (outputRegion s)
   imageCanonical : ∀ p, (imageRegion base).Contains p → canonical p = true

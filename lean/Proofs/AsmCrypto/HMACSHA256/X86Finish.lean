@@ -50,7 +50,7 @@ theorem finish_body (base : Val) (s : Cpu) (inner : ByteList) (key : HmacKeyBloc
     (keyAt : ∀ i : Fin 64,
       (innerCallState s).mem.read (s.regs.get .rsi + BitVec.ofNat 64 i.val) = key[i.val].toBitVec)
     (keyOffInnerStack : ∀ i : Fin 64,
-      ¬ (stackRegion (innerCallState s)).Contains (s.regs.get .rsi + BitVec.ofNat 64 i.val))
+      ¬ (Crypto.X86_64.stackRegion (innerCallState s)).Contains (s.regs.get .rsi + BitVec.ofNat 64 i.val))
     (keyOffInnerOutput : ∀ i : Fin 64,
       ¬ (outputRegion (innerCallState s)).Contains (s.regs.get .rsi + BitVec.ofNat 64 i.val))
     (keyOffHeader : ∀ i : Fin 64, 24 ≤

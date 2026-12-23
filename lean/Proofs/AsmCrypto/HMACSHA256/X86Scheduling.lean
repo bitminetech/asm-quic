@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.HMACSHA256.X86Ranges
 
 namespace Crypto.HMACSHA256.X86_64
@@ -96,12 +97,6 @@ theorem LinkedExecution.schedule {base : Val} {authority : Authority} {s out : C
     obtain ⟨last, following, same⟩ := ih (fun e h => owned e (List.mem_append_right _ h))
       (tick + seen.length) memory keep
     exact ⟨last, .hash scheduled following, same⟩
-
-
-structure ScopedAuthority (scope : BorrowScope) (a : Authority) : Prop where
-  read : ∀ p, a.readable p → scope.protected p
-  write : ∀ p, a.writable p → scope.exclusive p
-  exec : ∀ p, a.executable p → scope.protected p
 
 theorem authorized_event {scope : BorrowScope} {authority : Authority} {event : Event}
     (scopeRights : ScopedAuthority scope authority)

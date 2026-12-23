@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRARM64
 import Proofs.AsmCrypto.AES128CTR.ARM64WrapperRegions
 import Proofs.AsmCrypto.AES128CTR.ARM64ExpandRegions
 import Proofs.AsmCrypto.AES128CTR.ARM64CtrRegions
@@ -14,38 +15,9 @@ open Crypto.ChaCha20 (atByte)
 open Crypto.Reference (AES128Key aes128CtrXor aes128Expand)
 open CryptoEth.Cryptography.Aes (Block)
 
-def wrapperStackRegion (s : Arm64.State) : Region := stackRegion s.sp 1424
-def wrapperKeyRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x0, 16⟩
-def wrapperCounterRegion (s : Arm64.State) : Region := ⟨s.readReg64 .x1, 16⟩
-def wrapperPayloadOffset (s : Arm64.State) : BitVec 64 := s.mem.read64 (s.readReg64 .x2 + 8#64)
 def wrapperSource (s : Arm64.State) : Region :=
   ⟨s.readReg64 .x2 + wrapperPayloadOffset s, (inputCount s).toNat⟩
 def wrapperTarget (s : Arm64.State) : Region := ⟨s.readReg64 .x3 + 24#64, (inputCount s).toNat⟩
-
-structure WrapperSuccessRegions (s : Arm64.State) (inputExtent outputExtent : Nat) : Prop where
-  available : 1424 ≤ s.sp.toNat
-  aligned : s.sp.toNat % 16 = 0
-  inputValid : (wrapperInputRegion s inputExtent).Valid
-  outputValid : (wrapperOutputRegion s outputExtent).Valid
-  keyValid : (wrapperKeyRegion s).Valid
-  counterValid : (wrapperCounterRegion s).Valid
-  inputHeader : 24 ≤ (wrapperPayloadOffset s).toNat
-  inputLength : (wrapperPayloadOffset s).toNat + (inputCount s).toNat ≤ inputExtent
-  capacity : (outputCapacity s).toNat ≤ outputExtent
-  stackInput : (wrapperStackRegion s).Disjoint (wrapperInputRegion s inputExtent)
-  stackOutput : (wrapperStackRegion s).Disjoint (wrapperOutputRegion s outputExtent)
-  stackKey : (wrapperStackRegion s).Disjoint (wrapperKeyRegion s)
-  stackCounter : (wrapperStackRegion s).Disjoint (wrapperCounterRegion s)
-  outputInput : (wrapperOutputRegion s outputExtent).Disjoint (wrapperInputRegion s inputExtent)
-  outputCounter : (wrapperOutputRegion s outputExtent).Disjoint (wrapperCounterRegion s)
-  outputKey : (wrapperOutputRegion s outputExtent).Disjoint (wrapperKeyRegion s)
-  stackRead : ∀ p, (wrapperStackRegion s).Contains p → s.mem.canRead p 1 = true
-  stackWrite : ∀ p, (wrapperStackRegion s).Contains p → s.mem.canWrite p 1 = true
-  keyRead : ∀ p, (wrapperKeyRegion s).Contains p → s.mem.canRead p 1 = true
-  counterRead : ∀ p, (wrapperCounterRegion s).Contains p → s.mem.canRead p 1 = true
-  inputRead : ∀ p, (wrapperInputRegion s inputExtent).Contains p → s.mem.canRead p 1 = true
-  outputRead : ∀ p, (wrapperOutputRegion s outputExtent).Contains p → s.mem.canRead p 1 = true
-  outputWrite : ∀ p, (wrapperOutputRegion s outputExtent).Contains p → s.mem.canWrite p 1 = true
 
 private def scheduleRegion (s : Arm64.State) := regionSlice (wrapperStackRegion s) 624 704
 private def outputHeaderRegion (s : Arm64.State) (outputExtent : Nat) :=

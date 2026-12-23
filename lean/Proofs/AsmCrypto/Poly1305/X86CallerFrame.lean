@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.Poly1305.X86Linked
 import Proofs.AsmCrypto.HMACSHA256.X86FrameMemory
 import Proofs.AsmCrypto.HMACSHA256.X86Return
@@ -22,8 +23,6 @@ theorem caller_frames_checked :
     checkFragment encryptInstructions 0x157 (returnCode 168#64 7) = true ∧
     checkFragment decryptInstructions 0 (callerEnter 168#64 7) = true ∧
     checkFragment decryptInstructions 0x176 (returnCode 168#64 7) = true := by decide +kernel
-
-def callerStack (s : Cpu) (bytes : Word) : Word := s.regs.get .rsp - 48#64 - bytes
 
 def enteredCaller (s : Cpu) (bytes : Word) (len : Nat) : Cpu :=
   let saved := saveSlots.foldl saveRegister s

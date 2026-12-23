@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.AES128CTR.RISCV64Linked
 import Proofs.AsmCrypto.Poly1305.RISCV64Fragments
 
@@ -81,9 +82,6 @@ theorem data_grants_append (one other : List Op) (s : CPU) :
   | nil => simp [DataGrants, runDecoded]
   | cons op tail ih =>
     simp only [List.cons_append, DataGrants, ih, runDecoded, List.foldl_cons, and_assoc]
-
-abbrev CodeExecutable (base : Addr) (s : CPU) : Prop :=
-  ∀ r : CtrRoutine, CodeGrants r.bytes (r.address base) s
 
 theorem CodeExecutable.after_step {base : Addr} {s : CPU} (entry : CodeExecutable base s) (op : Op) :
     CodeExecutable base (op.step s) := by

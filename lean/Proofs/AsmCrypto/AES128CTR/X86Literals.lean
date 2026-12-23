@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Proofs.AsmCrypto.AES128CTR.X86BitsliceCoreReplay
 import Proofs.AsmCrypto.AES128CTR.X86MixRowReplay
 import Proofs.AsmCrypto.AES128CTR.X86ExpandEntry
@@ -13,16 +14,6 @@ open Crypto.ARM64.Imported (caller_region_contains_offset)
 open Crypto.X86_64 (byteView_read64 byteView_read DataByte)
 open Crypto.HMACSHA256.ARM64 (read64_byte)
 open Crypto.Poly1305.X86_64 (DataPermitted Readable Writable)
-
-def literalRegion (base : Val) : Region := ⟨base + BitVec.ofNat 64 literalsOffset, literals.size⟩
-
-def CtrLiteralsLoaded (base : Val) (mem : Mem) : Prop :=
-  ∀ i : Fin literals.size, mem.read ((literalRegion base).base + BitVec.ofNat 64 i.val) = literals[i.val].toBitVec
-
-structure CtrLiteralsAuthority (base : Val) (a : Authority) : Prop where
-  valid : (literalRegion base).Valid
-  read : ∀ p, (literalRegion base).Contains p → Readable a p
-  immutable : ∀ p, (literalRegion base).Contains p → ¬a.writable p
 
 theorem data_read_of_region (a : Authority) (r : Region) (valid : r.Valid)
     (read : ∀ p, r.Contains p → Readable a p) (off width : Nat) (fits : off + width ≤ r.bytes) :

@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRX86
 import Models.AsmCrypto.X86Effects
 import Proofs.AsmCrypto.AES128CTR.X86Code
 import Proofs.AsmCrypto.Poly1305.X86Linked
@@ -11,45 +12,6 @@ open Crypto.X86_64 (DataByte Environment Event ScalarLeaf ScalarForm MemoryEffec
 open Crypto.HMACSHA256.X86_64 (PermittedAccesses ScopedAuthority authorized_event)
 open Crypto.Poly1305.X86_64 (CodeAuthority)
 open Crypto.Keccak256 (CodeLoaded byteLength fetchBytes decodeSequence instructionAt DecodedBytes decodedBytes)
-
-inductive CtrRoutine
-  | wrapper | expand | xor | encrypt | bitslice | sbox | mix
-  deriving DecidableEq
-
-def CtrRoutine.offset : CtrRoutine → Nat
-  | .wrapper => ctrOffset
-  | .expand => expandOffset
-  | .xor => ctrXorOffset
-  | .encrypt => encrypt4Offset
-  | .bitslice => bitsliceOffset
-  | .sbox => sboxOffset
-  | .mix => mixOffset
-
-def CtrRoutine.bytes : CtrRoutine → List (Array UInt8)
-  | .wrapper => ctrInstructions
-  | .expand => expandInstructions
-  | .xor => ctrXorInstructions
-  | .encrypt => encrypt4Instructions
-  | .bitslice => bitsliceInstructions
-  | .sbox => sboxInstructions
-  | .mix => mixInstructions
-
-def CtrRoutine.address (r : CtrRoutine) (base : Val) : Val := base + BitVec.ofNat 64 r.offset
-
-def CtrRoutine.decode (r : CtrRoutine) (off : Nat) : Option Instr :=
-  instructionAt (decodeSequence decodeChunk Instr.len (byteLength r.bytes) 0 r.bytes) off
-
-private def readCode (m : Mem) (p : Val) : UInt8 := UInt8.ofBitVec (m.read p)
-
-def CtrRoutine.fetch (r : CtrRoutine) (base : Val) (s : Cpu) : Option Instr := do
-  let i ← r.decode (s.rip - r.address base).toNat
-  decodeChunk (fetchBytes (readCode s.mem) s.rip i.len)
-
-def CtrCodeLoaded (base : Val) (s : Cpu) : Prop :=
-  ∀ r : CtrRoutine, CodeLoaded (readCode s.mem) (r.address base) r.bytes
-
-abbrev CtrCodeAuthority (base : Val) (authority : Authority) : Prop :=
-  ∀ r : CtrRoutine, CodeAuthority r.bytes (r.address base) authority
 
 private theorem CtrRoutine.decoded_bytes {r : CtrRoutine} {off : Nat} {i : Instr}
     (decoded : r.decode off = some i) : Nonempty (DecodedBytes decodeChunk Instr.len r.bytes 0 off i) := by
@@ -114,18 +76,6 @@ theorem CtrRoutine.fetch_agrees {scope : BorrowScope} {s : Cpu} {m : Mem} (r : C
     r.fetch base {s with mem := m} = r.fetch base s :=
   fetch_bytes_agree r.decode decodeChunk (fun _ _ => r.decode_extent) agree code
 
-inductive CtrLocalForm (i : Instr) : Prop where
-  | scalar (shape : ScalarLeaf i)
-  | call (d : Val) (shape : i = ⟨.call (.rel d), 5⟩)
-  | select (shape : i = ⟨.cmov .b .q .rcx (.reg .r13), 4⟩)
-  | lastRound (shape : i = ⟨.setcc .ne (.reg .rdx), 3⟩)
-  | complement (r : GPR) (shape : i = ⟨.un .not .q (.reg r), 3⟩)
-
-def ctrAccesses (s : Cpu) (i : Instr) : Option (List DataAccess) :=
-  match i.op with
-  | .setcc .ne (.reg .rdx false) | .un .not .q (.reg _ false) => some []
-  | _ => Crypto.HMACSHA256.X86_64.localAccesses s i
-
 theorem ctr_accesses_overlay (s : Cpu) (m : Mem) (i : Instr) :
     ctrAccesses {s with mem := m} i = ctrAccesses s i := by
   unfold ctrAccesses
@@ -173,14 +123,6 @@ private theorem CtrLocalForm.memory_effect {i : Instr} (form : CtrLocalForm i) (
     subst i
     rw [step_not_reg .q r live, step_not_reg .q r (by exact live)]
     exact ⟨.none, fun _ h => h.elim, rfl, rfl⟩
-
-inductive CtrNativeRun (base : Val) (authority : Authority) : Cpu → List Event → Cpu → Prop where
-  | nil (s : Cpu) : CtrNativeRun base authority s [] s
-  | step {s t : Cpu} {r : CtrRoutine} {i : Instr} {events : List Event} {data : List DataAccess}
-      (live : s.ms = none) (fetched : r.fetch base s = some i) (form : CtrLocalForm i)
-      (seen : ctrAccesses s i = some data) (grants : PermittedAccesses authority s i data)
-      (rest : CtrNativeRun base authority (X86.step i s) events t) :
-      CtrNativeRun base authority s ((s.rip, i, data) :: events) t
 
 theorem CtrNativeRun.append {base : Val} {authority : Authority} {s t u : Cpu} {a b : List Event}
     (front : CtrNativeRun base authority s a t) (back : CtrNativeRun base authority t b u) :

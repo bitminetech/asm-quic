@@ -1,3 +1,4 @@
+import Models.AsmCrypto.AES128CTRRISCV64
 import Proofs.AsmCrypto.AES128CTR.RISCV64WrapperData
 import Proofs.AsmCrypto.HMACSHA256.RegionSlice
 
@@ -10,26 +11,6 @@ open Crypto.HMACSHA256.RISCV64 (FrameSlot frameSlots)
 open Crypto.HMACSHA256.ARM64 (writeWords_canRead)
 open Crypto.Poly1305.RISCV64 (savedBase savedOffset frameSlotAddress)
 open Crypto.ARM64.Imported (caller_region_contains_offset caller_outside_delta caller_region_read caller_region_write)
-
-def wrapperInputRegion (s : CPU) (bytes : Nat) : Region := ⟨s.reg 12#5, bytes⟩
-def wrapperOutputRegion (s : CPU) (bytes : Nat) : Region := ⟨s.reg 13#5, bytes⟩
-def wrapperFrameRegion (s : CPU) : Region := stackRegion (s.reg 2#5) 816
-
-structure WrapperEntryRegions (s : CPU) (inputExtent outputExtent : Nat) : Prop where
-  inputValid : (wrapperInputRegion s inputExtent).Valid
-  outputValid : (wrapperOutputRegion s outputExtent).Valid
-  inputHeader : 24 ≤ inputExtent
-  outputHeader : 8 ≤ outputExtent
-  inputAligned : (s.reg 12#5).toNat % 8 = 0
-  outputAligned : (s.reg 13#5).toNat % 8 = 0
-  stackAligned : (s.reg 2#5).toNat % 16 = 0
-  stackAvailable : 816 ≤ (s.reg 2#5).toNat
-  inputApart : (wrapperFrameRegion s).Disjoint (wrapperInputRegion s inputExtent)
-  outputApart : (wrapperFrameRegion s).Disjoint (wrapperOutputRegion s outputExtent)
-  inputRead : ∀ p, (wrapperInputRegion s inputExtent).Contains p → s.mem.canRead p 1 = true
-  outputRead : ∀ p, (wrapperOutputRegion s outputExtent).Contains p → s.mem.canRead p 1 = true
-  stackRead : ∀ p, (wrapperFrameRegion s).Contains p → s.mem.canRead p 1 = true
-  stackWrite : ∀ p, (wrapperFrameRegion s).Contains p → s.mem.canWrite p 1 = true
 
 theorem wrapper_frame_base (s : CPU) : (wrapperFrameRegion s).base = wrapperStack s := rfl
 
