@@ -36,7 +36,7 @@ theorem initializedStore (h : Native.Initialized t) :
   rw [patch_regs]
   exact Native.initialized_put h .nextPC next r hr hn hs
 
-theorem slotFrame (e : Entry p base s perm) (hi : i < 14)
+theorem slotFrame (e : Entry p base s perm) (hi : i < 28)
     (h : Frame s t (outer p s))
     (full : Frame s (store p t next (slot s i) 8 v) (writes p s)) :
     Frame s (store p t next (slot s i) 8 v) (outer p s) := by

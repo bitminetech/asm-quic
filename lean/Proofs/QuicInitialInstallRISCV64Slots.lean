@@ -57,7 +57,7 @@ theorem stackNat (e : Entry p base s perm) :
   rw [stack,BitVec.toNat_sub]
   simp; omega
 
-theorem slotAligned (e : Entry p base s perm) (hi : i < 14) :
+theorem slotAligned (e : Entry p base s perm) (hi : i < 28) :
     (slot s i).toNat % 8 = 0 := by
   have := e.spAligned
   have low := e.lower
@@ -65,15 +65,15 @@ theorem slotAligned (e : Entry p base s perm) (hi : i < 14) :
   rw [slot,offset,offset_nat _ _ (by omega)]
   omega
 
-theorem slotGrant (e : Entry p base s perm) (hi : i < 14) : writeAt p s (slot s i) 8 :=
+theorem slotGrant (e : Entry p base s perm) (hi : i < 28) : writeAt p s (slot s i) 8 :=
    .inl ⟨.inr rfl,8 * i,by omega,rfl,slotAligned e hi⟩
 
-theorem slotOwn (p : Placement) (s : RAMMachine) (hi : i < 14) (hj : j < 8) :
+theorem slotOwn (p : Placement) (s : RAMMachine) (hi : i < 28) (hj : j < 8) :
     outer p s (p.physical (offset (slot s i) j)).toNat := by
   refine ⟨8 * i+j,by omega,?_⟩
   simp only [slot,stack,offset,BitVec.ofNat_add,BitVec.add_assoc]
 
-theorem slotOther (e : Entry p base s perm) (hi : i < 14) (hj : j < 14) (ne : i ≠ j) :
+theorem slotOther (e : Entry p base s perm) (hi : i < 28) (hj : j < 28) (ne : i ≠ j) :
     mappedBytes (view p (store p t next (slot s i) 8 v)) (slot s j) 8 =
       mappedBytes (view p t) (slot s j) 8 := by
   apply mapped_agrees
@@ -89,7 +89,7 @@ theorem slotOther (e : Entry p base s perm) (hi : i < 14) (hj : j < 14) (ne : i 
 def Slots (p : Placement) (s t : RAMMachine) (n : Nat := 13) :=
   ∀ i < n, mappedBytes (view p t) (slot s i) 8 = snapshot s i
 
-theorem Slots.save (e : Entry p base s perm) (h : Slots p s t n) (hn : n ≤ i) (hi : i < 14) :
+theorem Slots.save (e : Entry p base s perm) (h : Slots p s t n) (hn : n ≤ i) (hi : i < 28) :
     Slots p s (store p t next (slot s i) 8 v) n := by
   intro j hj
   rw [slotOther e hi (by omega) (by omega)]
