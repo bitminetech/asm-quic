@@ -62,17 +62,36 @@ quic_initial_install(dcid)
 |---|---|---|
 | `dcid` | input | [`ConnectionId`](packet-protection.md#type-connectionid) |
 
+### Caller must
+
+- Supply a connection aligned to eight bytes with role 0 or 1 and a readable, eight-byte-aligned 32-byte ID record with length 0 through 20. The record may be at connection +104 or +232, or separate from the connection.
+- Meet the [memory and stack conditions](../formal/quic-initial-install.md). Keep the input stable and the destination exclusive until return.
+- Treat addresses, length and role as public. Protect the ID bytes, keys and stack residue.
+
 ### Function does
 
-- Derives the Initial keys and gives each direction its role.
+- Derives the client and server Initial records from the first 0 through 20 bytes of the connection ID.
+- Writes the peer's 48-byte record at connection +616 and the local record at +664. Role 0 is the client and role 1 is the server.
+- Sets the low two bits of the 64-bit flags at connection +344, preserving all other bits.
+- Returns without a status value.
 
 ### Function never
 
-- Makes an OS call.
+- Writes outside the two key records, the flag word and its stack.
+- Makes an OS call, invokes a callback or leaves pending work.
 
 ### Limits
 
 - Stack of its own: 208 bytes on x86-64 (return address included), 208 bytes on ARM64, 224 bytes on RISC-V.
+- Including callees, the stack bounds are 2144 bytes on x86-64, 2112 bytes on ARM64 and 2272 bytes on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicInitialInstall.lean) specifies both records and the resulting flag word.
+
+### Proofs
+
+- The [`equal` proof](../formal/quic-initial-install.md) covers both roles, the core ABI and paired traces. The expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicInitialInstallX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicInitialInstallARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicInitialInstallRISCV64Registered.lean).
 
 ### ABI
 

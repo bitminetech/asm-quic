@@ -54,6 +54,7 @@ import check_install_keys_linked as install_keys
 import check_next_rx_keys_linked as next_rx_keys
 import check_app_keys_linked as app_keys
 import check_key_update_linked as key_update
+import check_initial_install_linked as initial_install
 import check_initial_keys_linked as initial_keys
 import check_initial_derive_linked as initial_derive
 import check_on_fin_linked as on_fin
@@ -797,6 +798,11 @@ IMAGES = {
         "arm64": "791b6d75dc03218464c903502d841d07d232ee8564dedef7dd67c2882dca8ef3",
         "riscv64": "1aae9ac9a737166c27e4c1e976993a471ae8c847266c43c6d3070b168805c6b5"
     },
+    "InitialInstall": {
+        "x86_64": "f6f5e499853ba98990c81ea2ae4391e145f9e015600a1d3bb58cff1a414cc002",
+        "arm64": "4dfda116016ed1bbd25ca449ddd27377efb894d26258b4590a2abbdb0f74a340",
+        "riscv64": "d7a3a61fa718685cabc14566021a130650a497c1fe7909b058f58bcdf79fce2d"
+    },
     "InitialKeys": {
         "x86_64": "59d5c6ffd2c6eabd4b65d3b5e2eeb0da65cb04086bd721d9b4d0951a2a6de693",
         "arm64": "e11fb233b71aae2aa20660f933c15abdc9459f0e7a9e10a76f2c58adcbf6d776",
@@ -1200,7 +1206,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate", "FinishedMac", "FinMessage", "OnFin", "InitialDerive", "InitialKeys"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate", "FinishedMac", "FinMessage", "OnFin", "InitialDerive", "InitialKeys", "InitialInstall"):
         return f"Quic{name}{suffix}Registered"
     if name in ("FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
@@ -1287,7 +1293,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate", "FinishedMac", "FinMessage", "OnFin", "InitialDerive", "InitialKeys"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate", "FinishedMac", "FinMessage", "OnFin", "InitialDerive", "InitialKeys", "InitialInstall"):
         return f"Quic{name}{suffix}Registered"
     if name == "OnStreamWrite":
         return "QuicOnStreamWrite" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1356,7 +1362,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"HkdfExtract": "quic_hkdf_extract", "ExpandLabel": "quic_expand_label", "DeriveSecret": "quic_derive_secret", "DeriveKeys": "quic_derive_keys", "InstallKeys": "quic_install_keys", "NextRxKeys": "quic_next_rx_keys", "AppKeys": "quic_app_keys", "HandshakeKeys": "quic_handshake_keys", "KeyUpdate": "quic_key_update", "MaybeKeyUpdate": "quic_maybe_key_update", "FinishedMac": "quic_finished_mac", "FinMessage": "quic_fin_message", "OnFin": "quic_on_fin", "InitialDerive": "quic_initial_derive", "InitialKeys": "quic_initial_keys", "SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"HkdfExtract": "quic_hkdf_extract", "ExpandLabel": "quic_expand_label", "DeriveSecret": "quic_derive_secret", "DeriveKeys": "quic_derive_keys", "InstallKeys": "quic_install_keys", "NextRxKeys": "quic_next_rx_keys", "AppKeys": "quic_app_keys", "HandshakeKeys": "quic_handshake_keys", "KeyUpdate": "quic_key_update", "MaybeKeyUpdate": "quic_maybe_key_update", "FinishedMac": "quic_finished_mac", "FinMessage": "quic_fin_message", "OnFin": "quic_on_fin", "InitialDerive": "quic_initial_derive", "InitialKeys": "quic_initial_keys", "InitialInstall": "quic_initial_install", "SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -1649,6 +1655,20 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_key_update_linked_vectors.py",
                        "tests/verification/check_next_rx_keys_linked.py",
                        "tests/verification/check_derive_keys_linked.py",
+                       "tests/verification/check_expand_label_linked.py",
+                       "tests/verification/check_hkdf_dependency.py",
+                       "tests/verification/check_copy_linked.py",
+                       "tests/verification/tls_linked_core.py",
+                       "docs/models/hkdf-dependency.md", "docs/models/sha256-dependency.md", "platform/deps.sh"])
+    if name == "InitialInstall":
+        inputs.extend(["tests/verification/QuicInitialInstallReferenceVectors.lean",
+                       "tests/verification/quic_initial_install_vectors.c",
+                       "tests/verification/check_initial_install_linux.sh",
+                       "tests/verification/check_initial_install_linked.py",
+                       "tests/verification/check_initial_install_linked_vectors.py",
+                       "tests/verification/check_initial_derive_linked.py",
+                       "tests/verification/check_derive_keys_linked.py",
+                       "tests/verification/check_hkdf_extract_linked.py",
                        "tests/verification/check_expand_label_linked.py",
                        "tests/verification/check_hkdf_dependency.py",
                        "tests/verification/check_copy_linked.py",
@@ -1976,6 +1996,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "KeyUpdate":
         model, registrations = key_update.extract(job, isa)
         placements = key_update.check(args, manifest, model, registrations, prior)
+    elif name == "InitialInstall":
+        model, registrations = initial_install.extract(job, isa)
+        placements = initial_install.check(args, manifest, model, registrations, prior)
     elif name == "InitialKeys":
         model, registrations = initial_keys.extract(job, isa)
         placements = initial_keys.check(args, manifest, model, registrations, prior)
