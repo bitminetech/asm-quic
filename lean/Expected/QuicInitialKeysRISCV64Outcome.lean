@@ -20,6 +20,7 @@ def Available (p : Placement) (s t : RAMMachine) :=
 namespace Child
 open Quic.InitialDerive.RISCV64 (Lease bodies routinePC shaPC macLow)
 structure Resources (p : Placement) (base : Address) (s : RAMMachine) (perm : Native.Rights) : Prop where
+  extent : base.toNat + 344 ≤ 2^64
   before : 2960 ≤ base.toNat
   loaded : ∀ i, i < 344 → (view p s).byteAt (offset base i) = (Quic.InitialDerive.Registered.fetchImage .linuxRV)[i]!.toBitVec
   code : ∀ i, i < 344 → ¬ Quic.InitialDerive.RISCV64.writes p s (p.physical (offset base i)).toNat

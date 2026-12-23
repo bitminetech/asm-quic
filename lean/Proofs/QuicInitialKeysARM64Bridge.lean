@@ -39,7 +39,7 @@ theorem completeTo (e : Entry os base s) {front : Front} {client server : SideLo
     restorePath (t:=op107 u) e ⟨exit,h.live,sp,h.stable⟩
   refine ⟨out,t,t',u,first,left,right,step.trans path,rfl,live,retPc,stackEq,cursor.trans result,regs,?_⟩
   rw [mem]
-  exact ⟨h.stable.keep,h.progress⟩
+  exact ⟨h.stable,h.progress⟩
 
 theorem RunTo.run {log} (h : RunTo os base s t log) : Run os base s log := by
   obtain ⟨a,b,c,first,left,right,path,len,live,pc,sp,cursor,regs,_,post⟩ := h
