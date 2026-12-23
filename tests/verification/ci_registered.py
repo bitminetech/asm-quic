@@ -201,6 +201,7 @@ REGISTERED = {
     "FinMessage": (nested, "tls", False),
     "OnFin": (nested, "tls", False),
     "InitialDerive": (nested, "packet-protection", False),
+    "InitialKeys": (nested, "packet-protection", False),
     "SendVN": (nested, "packets", False),
     "MessageHash": (nested, "tls", False),
     "FrameAck": (nested, "packets", False),

@@ -63,8 +63,15 @@ quic_initial_keys(dcid, keys) -> status
 - `QUIC_OK`: `keys` holds the client keys, then the server keys.
 - `QUIC_INVALID_ARGUMENT`: The length of `dcid` is above 20.
 
+### Caller must
+
+- Supply a readable 32-byte connection ID and a separate writable 96-byte destination, both aligned to eight bytes.
+- Meet the [platform and stack conditions](../formal/quic-initial-keys.md). Keep the input stable and the output exclusive through return.
+- Treat addresses, length and status as public. Protect the payload, keys and stack residue.
+
 ### Function does
 
+- Rejects lengths above 20 before reading the payload. On rejection, preserves the destination.
 - Takes initial_secret = HKDF-Extract(initial_salt of QUIC version 1, the ID bytes).
 - Takes the client and server secrets with HKDF-Expand-Label "client in" and "server in", 32 bytes each.
 - Derives the key, IV and header protection key of each secret (`quic_derive_keys`).
@@ -72,11 +79,19 @@ quic_initial_keys(dcid, keys) -> status
 ### Function never
 
 - Writes outside `keys` and its own stack.
-- Makes an OS call.
+- Makes an OS call, invokes a callback or leaves pending work.
 
 ### Limits
 
-- Stack: 2032 bytes on x86-64 (return address included), 2000 bytes on ARM64, 2160 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 2032 bytes on x86-64 (return address included), 2000 bytes on ARM64, 2160 bytes on RISC-V, callees included.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicInitialKeys.lean) specifies both statuses and all 96 success bytes.
+
+### Proofs
+
+- The [`equal` proof](../formal/quic-initial-keys.md) covers both paths, the core ABI and paired traces. The expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicInitialKeysX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicInitialKeysARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicInitialKeysRISCV64Registered.lean).
 
 ### ABI
 
