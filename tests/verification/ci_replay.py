@@ -54,6 +54,7 @@ import check_install_keys_linked as install_keys
 import check_next_rx_keys_linked as next_rx_keys
 import check_app_keys_linked as app_keys
 import check_key_update_linked as key_update
+import check_initial_derive_linked as initial_derive
 import check_on_fin_linked as on_fin
 import check_fin_message_linked as fin_message
 import check_finished_mac_linked as finished_mac
@@ -795,6 +796,19 @@ IMAGES = {
         "arm64": "791b6d75dc03218464c903502d841d07d232ee8564dedef7dd67c2882dca8ef3",
         "riscv64": "1aae9ac9a737166c27e4c1e976993a471ae8c847266c43c6d3070b168805c6b5"
     },
+    "InitialDerive": {
+        "x86_64": {
+            "linux": "2dbe66122cf9429abc8918dd20e53bb5dd7658858f5a17ad74c78188cb512562",
+            "macos": "2dbe66122cf9429abc8918dd20e53bb5dd7658858f5a17ad74c78188cb512562",
+            "windows": "e5f2f409c62b520f5bc1189d74e2a4b55c9222ad00087b7a742ca063504f5018"
+        },
+        "arm64": {
+            "linux": "cd7412bac5766f91d6c83447be4ef464cdba321012ab1a3c1de416b035778995",
+            "macos": "cd7412bac5766f91d6c83447be4ef464cdba321012ab1a3c1de416b035778995",
+            "windows": "aebb1f6e996fe128ea1329467eaa75466017e2eb214165f6f1038e8f7655a2c8"
+        },
+        "riscv64": "8ce6308e6bfe98c0e12ee4dbb8e9a9ec00874037998a9ca5907ceff600a4b2e2"
+    },
     "OnFin": {
         "x86_64": "7d34d608369bab8e863fc36fce80a49b94effebe77e98b8ea4c9bd2c99c6850a",
         "arm64": "278e156cda4c2cfce6cc778605ef5ce8d7b6c326b8f8c17c457d4cd58eb32599",
@@ -1180,7 +1194,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate", "FinishedMac", "FinMessage", "OnFin"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate", "FinishedMac", "FinMessage", "OnFin", "InitialDerive"):
         return f"Quic{name}{suffix}Registered"
     if name in ("FrameAck", "OnAck", "ConnTell", "StreamTell", "PacketBuild", "FramesOut", "AppFrames", "StreamOut", "StreamFrame", "OnClientHello", "OnEE", "TPRead", "TPWrite", "AckFrame", "OnLossTimer"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
@@ -1267,7 +1281,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate", "FinishedMac", "FinMessage", "OnFin"):
+    if name in ("TlsHash", "MessageHash", "Reseed", "Random", "PeerIDOk", "SendVN", "HkdfExtract", "ExpandLabel", "DeriveSecret", "DeriveKeys", "InstallKeys", "NextRxKeys", "AppKeys", "HandshakeKeys", "KeyUpdate", "MaybeKeyUpdate", "FinishedMac", "FinMessage", "OnFin", "InitialDerive"):
         return f"Quic{name}{suffix}Registered"
     if name == "OnStreamWrite":
         return "QuicOnStreamWrite" + suffix.replace("X86_64", "X86") + "Machine"
@@ -1336,7 +1350,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"HkdfExtract": "quic_hkdf_extract", "ExpandLabel": "quic_expand_label", "DeriveSecret": "quic_derive_secret", "DeriveKeys": "quic_derive_keys", "InstallKeys": "quic_install_keys", "NextRxKeys": "quic_next_rx_keys", "AppKeys": "quic_app_keys", "HandshakeKeys": "quic_handshake_keys", "KeyUpdate": "quic_key_update", "MaybeKeyUpdate": "quic_maybe_key_update", "FinishedMac": "quic_finished_mac", "FinMessage": "quic_fin_message", "OnFin": "quic_on_fin", "SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"HkdfExtract": "quic_hkdf_extract", "ExpandLabel": "quic_expand_label", "DeriveSecret": "quic_derive_secret", "DeriveKeys": "quic_derive_keys", "InstallKeys": "quic_install_keys", "NextRxKeys": "quic_next_rx_keys", "AppKeys": "quic_app_keys", "HandshakeKeys": "quic_handshake_keys", "KeyUpdate": "quic_key_update", "MaybeKeyUpdate": "quic_maybe_key_update", "FinishedMac": "quic_finished_mac", "FinMessage": "quic_fin_message", "OnFin": "quic_on_fin", "InitialDerive": "quic_initial_derive", "SendVN": "quic_send_vn", "PeerIDOk": "quic_peer_id_ok", "OnClientHello": "quic_on_client_hello", "OnEE": "quic_on_ee", "TPRead": "quic_tp_read", "TPWrite": "quic_tp_write", "OnCR": "quic_on_cr", "TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -1629,6 +1643,19 @@ def validate(job, args, manifest, name, prior=()):
                        "tests/verification/check_key_update_linked_vectors.py",
                        "tests/verification/check_next_rx_keys_linked.py",
                        "tests/verification/check_derive_keys_linked.py",
+                       "tests/verification/check_expand_label_linked.py",
+                       "tests/verification/check_hkdf_dependency.py",
+                       "tests/verification/check_copy_linked.py",
+                       "tests/verification/tls_linked_core.py",
+                       "docs/models/hkdf-dependency.md", "docs/models/sha256-dependency.md", "platform/deps.sh"])
+    if name == "InitialDerive":
+        inputs.extend(["tests/verification/QuicInitialDeriveReferenceVectors.lean",
+                       "tests/verification/quic_initial_derive_vectors.c",
+                       "tests/verification/check_initial_derive_linux.sh",
+                       "tests/verification/check_initial_derive_linked.py",
+                       "tests/verification/check_initial_derive_linked_vectors.py",
+                       "tests/verification/check_derive_keys_linked.py",
+                       "tests/verification/check_hkdf_extract_linked.py",
                        "tests/verification/check_expand_label_linked.py",
                        "tests/verification/check_hkdf_dependency.py",
                        "tests/verification/check_copy_linked.py",
@@ -1929,6 +1956,9 @@ def validate(job, args, manifest, name, prior=()):
     elif name == "KeyUpdate":
         model, registrations = key_update.extract(job, isa)
         placements = key_update.check(args, manifest, model, registrations, prior)
+    elif name == "InitialDerive":
+        model, registrations = initial_derive.extract(job, isa)
+        placements = initial_derive.check(args, manifest, model, registrations, prior)
     elif name == "OnFin":
         model, registrations = on_fin.extract(job, isa)
         placements = on_fin.check(args, manifest, model, registrations, prior)

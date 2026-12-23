@@ -379,13 +379,34 @@ quic_initial_derive(keys, dcid)
 | `keys` | output | [`InitialKeys`](#type-initialkeys) |
 | `dcid` | input | [`ConnectionId`](#type-connectionid) of at most 20 bytes |
 
+### Caller must
+
+- Validate the DCID length of zero through 20 bytes and provide a readable 32-byte record.
+- Provide a separate writable 96-byte destination. Align both records to eight bytes.
+- Supply the [stack and platform resources](../formal/quic-initial-derive.md).
+
+### Function does
+
+- Derives the Initial secret from the QUIC v1 salt and the DCID bytes.
+- Writes the 48-byte client packet keys followed by the 48-byte server packet keys.
+
 ### Function never
 
+- Changes memory outside the destination and private stack.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 400 bytes on x86-64 (return address included), 400 bytes on ARM64, 416 bytes on RISC-V.
+- The wrapper uses 400 stack bytes on x86-64 including the return address, 400 on ARM64 and 416 on RISC-V.
+- Including callees the bounds are 1,936 bytes on x86-64, 1,904 on ARM64 and 2,048 on RISC-V.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicInitialDerive.lean) specifies all 96 bytes including the IV padding.
+
+### Proofs
+
+- The [`equal` proof](../formal/quic-initial-derive.md) covers the seven calls, memory effects and common traces. The expected statements cover Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicInitialDeriveX86_64Registered.lean) and [ARM64](../../lean/Expected/QuicInitialDeriveARM64Registered.lean), and Linux on [RISC-V](../../lean/Expected/QuicInitialDeriveRISCV64Registered.lean).
 
 ### ABI
 
@@ -393,6 +414,7 @@ quic_initial_derive(keys, dcid)
 - Symbol: `quic_initial_derive`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `keys`, `dcid`.
+- Returns the address after the output in rax, x0 or a0 and restores the stack and saved registers.
 
 ## Function `quic_nonce`
 
